@@ -38,6 +38,7 @@ What is inside (folder VST3):
     Halo-Cat   - a singing choir with planets that ring bells (hold one key: a whole progression)
     Hero-Cat   - a lead synth for game / anime melodies: chord lock, a waterfall arp, guitar / strings / flute / choir models
     Chop-Cat   - glitches drums in time: stutter, rolls, reverse, tape stop, scatter (live pads / MIDI keys, sequencer, chaos)
+    Master-Cat - mastering with an assistant: it listens, sets EQ, dynamics, width and loudness, and explains why
                  glide up forever (a Shepard spiral), or filters sweep through it; in time with the song, its own endless tone
     Negative   - a photo you can hear: a photo becomes sound (its spectrogram shows the photo),
                  exact / musical / texture, paint and write text on it, hide it in a song; an instrument, and a program (Negative.exe)

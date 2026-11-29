@@ -2001,6 +2001,31 @@ void testChopCat()
     fx->releaseResources();
 }
 
+/** Master-Cat: a mastering effect with latency - a quiet noise comes out louder, never over -1 dB. */
+void testMasterCat()
+{
+    std::cout << "\n== Master-Cat ==" << std::endl;
+    auto fx = loadPlugin (MASTERCAT_VST3);
+    if (fx == nullptr) { ++failures; return; }
+    check (! fx->getPluginDescription().isInstrument && fx->getTotalNumInputChannels() == 2, "Master-Cat is a stereo effect");
+    check (fx->getNumPrograms() == 12 && fx->getProgramName (0) == "Start Here (gentle)", "Master-Cat has its 12 presets");
+    fx->setCurrentProgram (8);    // Loud & Proud
+    fx->prepareToPlay (sampleRate, blockSize);
+    check (fx->getLatencySamples() > 0, "Master-Cat reports its look-ahead latency (" + juce::String (fx->getLatencySamples()) + " samples)");
+    juce::AudioBuffer<float> audio (2, blockSize);
+    juce::Random r (2);
+    float inPk = 0.0f, outPk = 0.0f;
+    for (int b = 0; b < 400; ++b)
+    {
+        for (int i = 0; i < blockSize; ++i) { const float x = (r.nextFloat() - 0.5f) * 0.2f; inPk = juce::jmax (inPk, std::abs (x)); audio.setSample (0, i, x); audio.setSample (1, i, x * 0.9f); }
+        juce::MidiBuffer midi;
+        fx->processBlock (audio, midi);
+        if (b > 20) outPk = juce::jmax (outPk, audio.getMagnitude (0, blockSize), audio.getMagnitude (1, blockSize));
+    }
+    check (outPk > inPk * 2.0f && outPk <= 0.8913f, "Master-Cat makes it louder and stays under -1 dB (peak " + juce::String (juce::Decibels::gainToDecibels (outPk), 2) + " dB)");
+    fx->releaseResources();
+}
+
 /** Halo-Cat: an instrument - one key held sings a chord with bells. */
 void testHaloCat()
 {
@@ -2186,6 +2211,7 @@ int main()
     testHaloCat();
     testHeroCat();
     testChopCat();
+    testMasterCat();
 
     std::cout << "\n" << (failures == 0 ? "ALL TESTS PASSED" : juce::String (failures) + " TEST(S) FAILED") << std::endl;
     return failures == 0 ? 0 : 1;
