@@ -2026,6 +2026,30 @@ void testMasterCat()
     fx->releaseResources();
 }
 
+/** Pinball-Cat: an instrument that plays by itself (the balls) and sends its notes as MIDI. */
+void testPinballCat()
+{
+    std::cout << "\n== Pinball-Cat ==" << std::endl;
+    auto syn = loadPlugin (PINBALLCAT_VST3);
+    if (syn == nullptr) { ++failures; return; }
+    check (syn->getPluginDescription().isInstrument && syn->getTotalNumOutputChannels() == 2 && syn->producesMidi(), "Pinball-Cat is a stereo instrument that sends MIDI");
+    check (syn->getNumPrograms() == 12 && syn->getProgramName (0) == "Arcade Night", "Pinball-Cat has its 12 presets");
+    syn->setCurrentProgram (0);
+    syn->prepareToPlay (sampleRate, blockSize);
+    juce::AudioBuffer<float> audio (2, blockSize);
+    float pk = 0.0f; int notes = 0;
+    for (int b = 0; b < (int) (sampleRate * 6 / blockSize); ++b)
+    {
+        juce::MidiBuffer midi;
+        audio.clear();
+        syn->processBlock (audio, midi);
+        for (const auto m : midi) notes += m.getMessage().isNoteOn() ? 1 : 0;
+        pk = juce::jmax (pk, audio.getMagnitude (0, blockSize));
+    }
+    check (pk > 0.01f && pk <= 1.0f && notes > 5, "Pinball-Cat plays by itself: " + juce::String (notes) + " notes in 6 s (peak " + juce::String (pk, 2) + ")");
+    syn->releaseResources();
+}
+
 /** Halo-Cat: an instrument - one key held sings a chord with bells. */
 void testHaloCat()
 {
@@ -2212,6 +2236,7 @@ int main()
     testHeroCat();
     testChopCat();
     testMasterCat();
+    testPinballCat();
 
     std::cout << "\n" << (failures == 0 ? "ALL TESTS PASSED" : juce::String (failures) + " TEST(S) FAILED") << std::endl;
     return failures == 0 ? 0 : 1;

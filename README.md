@@ -1,6 +1,6 @@
 # Cat Suite
 
-**Free music plug-ins and apps, each with its own cat.** Chords, patterns, drums, bass lines, choirs, singers, synths, tunings, granular clouds, lava, endless risers, photos you can hear, game-style leads: 28 plug-ins (VST3) for any DAW (Cubase, FL Studio, Ableton, Reaper, Bitwig, Studio One ...), plus apps that jam on their own.
+**Free music plug-ins and apps, each with its own cat.** Chords, patterns, drums, bass lines, choirs, singers, synths, tunings, granular clouds, lava, endless risers, photos you can hear, game-style leads: 29 plug-ins (VST3) for any DAW (Cubase, FL Studio, Ableton, Reaper, Bitwig, Studio One ...), plus apps that jam on their own.
 
 [![Windows](https://github.com/eduardo1345978/cat_suite/actions/workflows/build-windows.yml/badge.svg)](https://github.com/eduardo1345978/cat_suite/actions/workflows/build-windows.yml)
 [![Mac](https://github.com/eduardo1345978/cat_suite/actions/workflows/build-mac.yml/badge.svg)](https://github.com/eduardo1345978/cat_suite/actions/workflows/build-mac.yml)
@@ -14,7 +14,7 @@
 | | | |
 |---|---|---|
 | **Windows 10 / 11** | **[Cat-Suite-Setup.exe](https://github.com/eduardo1345978/cat_suite/releases/latest/download/Cat-Suite-Setup.exe)** | installs and updates everything (plug-ins + apps) |
-| **macOS 11+** (Apple Silicon and Intel) | **[Cat-Suite-Mac.zip](https://github.com/eduardo1345978/cat_suite/releases/latest/download/Cat-Suite-Mac.zip)** | all 28 plug-ins, *Install Cat Suite.command* |
+| **macOS 11+** (Apple Silicon and Intel) | **[Cat-Suite-Mac.zip](https://github.com/eduardo1345978/cat_suite/releases/latest/download/Cat-Suite-Mac.zip)** | all 29 plug-ins, *Install Cat Suite.command* |
 | **Linux** (64-bit, 2022+) | **[Cat-Suite-Linux.tar.gz](https://github.com/eduardo1345978/cat_suite/releases/latest/download/Cat-Suite-Linux.tar.gz)** | all plug-ins + apps, `./install.sh` |
 
 Step by step, the other downloads and what to do when Windows warns: **[Install](docs/Install.md)**. Then **[Using it in your DAW](docs/DAW.md)**.
@@ -64,6 +64,7 @@ Step by step, the other downloads and what to do when Windows warns: **[Install]
 <tr>
 <td width="33%" valign="top"><a href="docs/plugins/Chop-Cat.md"><img src="docs/screenshots/chop.jpg" alt="Chop-Cat"></a><br><b><a href="docs/plugins/Chop-Cat.md">Chop-Cat</a></b><br><sub>Glitches drums in time: stutter, rolls, reverse, tape stop - live pads, a sequencer and chaos.</sub></td>
 <td width="33%" valign="top"><a href="docs/plugins/Master-Cat.md"><img src="docs/screenshots/master.jpg" alt="Master-Cat"></a><br><b><a href="docs/plugins/Master-Cat.md">Master-Cat</a></b><br><sub>Mastering with an assistant: 3 versions, problems found, 8-band mid/side EQ, movable modules, a bubble mixer.</sub></td>
+<td width="33%" valign="top"><a href="docs/plugins/Pinball-Cat.md"><img src="docs/screenshots/pinball.jpg" alt="Pinball-Cat"></a><br><b><a href="docs/plugins/Pinball-Cat.md">Pinball-Cat</a></b><br><sub>Music from a pinball table: balls hit bumpers, every bumper is a note, the flippers kick on the beat.</sub></td>
 
 </tr>
 </table>
