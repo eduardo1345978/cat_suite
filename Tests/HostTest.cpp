@@ -2008,7 +2008,7 @@ void testMasterCat()
     auto fx = loadPlugin (MASTERCAT_VST3);
     if (fx == nullptr) { ++failures; return; }
     check (! fx->getPluginDescription().isInstrument && fx->getTotalNumInputChannels() == 2, "Master-Cat is a stereo effect");
-    check (fx->getNumPrograms() == 12 && fx->getProgramName (0) == "Start Here (gentle)", "Master-Cat has its 12 presets");
+    check (fx->getNumPrograms() == 13 && fx->getProgramName (0) == "Start Here (gentle)", "Master-Cat has its 13 presets");
     fx->setCurrentProgram (8);    // Loud & Proud
     fx->prepareToPlay (sampleRate, blockSize);
     check (fx->getLatencySamples() > 0, "Master-Cat reports its look-ahead latency (" + juce::String (fx->getLatencySamples()) + " samples)");

@@ -34,7 +34,7 @@
 | [**Halo-Cat**](plugins/Halo-Cat.md) | A singing choir with planets that ring bells: hold one key for a whole progression. |
 | [**Hero-Cat**](plugins/Hero-Cat.md) | A lead synth for game and anime melodies: chord lock, a waterfall arp, chaos, textures. |
 | [**Chop-Cat**](plugins/Chop-Cat.md) | Glitches drums in time: stutter, rolls, reverse, tape stop, scatter - live pads, a sequencer and chaos. |
-| [**Master-Cat**](plugins/Master-Cat.md) | Mastering with an assistant: it listens, sets EQ, dynamics, width and loudness, and explains why. |
+| [**Master-Cat**](plugins/Master-Cat.md) | Mastering with an assistant: 3 versions, problems found, 8-band mid/side EQ, movable modules, a bubble mixer. |
 
 ### Effects
 

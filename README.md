@@ -63,7 +63,7 @@ Step by step, the other downloads and what to do when Windows warns: **[Install]
 </tr>
 <tr>
 <td width="33%" valign="top"><a href="docs/plugins/Chop-Cat.md"><img src="docs/screenshots/chop.jpg" alt="Chop-Cat"></a><br><b><a href="docs/plugins/Chop-Cat.md">Chop-Cat</a></b><br><sub>Glitches drums in time: stutter, rolls, reverse, tape stop - live pads, a sequencer and chaos.</sub></td>
-<td width="33%" valign="top"><a href="docs/plugins/Master-Cat.md"><img src="docs/screenshots/master.jpg" alt="Master-Cat"></a><br><b><a href="docs/plugins/Master-Cat.md">Master-Cat</a></b><br><sub>Mastering with an assistant: it listens, sets EQ, dynamics, width and loudness, and explains why.</sub></td>
+<td width="33%" valign="top"><a href="docs/plugins/Master-Cat.md"><img src="docs/screenshots/master.jpg" alt="Master-Cat"></a><br><b><a href="docs/plugins/Master-Cat.md">Master-Cat</a></b><br><sub>Mastering with an assistant: 3 versions, problems found, 8-band mid/side EQ, movable modules, a bubble mixer.</sub></td>
 
 </tr>
 </table>

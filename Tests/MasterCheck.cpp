@@ -74,7 +74,7 @@ int main()
     mix (L, R, (int) sr * 8, 0.12f);
     {   // the chain with everything off and 0 dB: the sound, only 1.5 ms late
         master::Chain c; c.prepare (sr, block);
-        master::ChainSettings s; s.eqOn = s.dynOn = s.satOn = s.stereoOn = s.limOn = false; s.gainDb = 0.0f;
+        master::ChainSettings s; s.on.fill (false); s.limOn = false; s.gainDb = 0.0f;
         auto l = L, r = R;
         for (int i = 0; i + block <= (int) l.size(); i += block) c.process (l.data() + i, r.data() + i, block, s);
         const int lat = c.latency();
@@ -88,7 +88,7 @@ int main()
         {
             auto l = sine ((int) sr, f, 0.01f), r = l;
             master::Chain c; c.prepare (sr, block);
-            master::ChainSettings s; s.eqOn = s.satOn = s.stereoOn = s.limOn = false; s.gainDb = 0.0f; s.thLow = s.thMid = s.thHigh = 0.0f;
+            master::ChainSettings s; s.on.fill (false); s.on[master::Dyn] = true; s.limOn = false; s.gainDb = 0.0f; s.thLow = s.thMid = s.thHigh = 0.0f;
             for (int i = 0; i + block <= (int) l.size(); i += block) c.process (l.data() + i, r.data() + i, block, s);
             float pk = 0; for (int i = (int) sr / 2; i < (int) sr - block; ++i) pk = jmax (pk, std::abs (l[(size_t) i]));
             const float db = 20.0f * std::log10 (pk / 0.01f);
@@ -108,17 +108,16 @@ int main()
         check (master::measureLufs (l, r, sr) > master::measureLufs (L, R, sr) + 10.0f, "limiter: and it is much louder");
     }
     {   // AMOUNT 0: the EQ does nothing
-        master::ChainSettings s; s.lsGain = 5; s.hsGain = -5; s.amount = 0.0f;
-        std::array<master::Biquad, 6> f;
-        master::Chain::eqFilters (sr, s, f);
-        double m = 1.0; for (auto& q : f) m *= q.magnitude (sr, 15000.0);
+        master::ChainSettings s; s.bands[1].gain = 5; s.bands[5].gain = -5; s.amount = 0.0f;
+        double m = 1.0;
+        for (int k = 1; k < 6; ++k) { master::Biquad f; master::Chain::bandFilter (sr, s.bands[(size_t) k], s.amount, f); m *= f.magnitude (sr, 15000.0); }
         check (std::abs (20.0 * std::log10 (m)) < 0.05, "AMOUNT 0 %: the EQ is flat");
     }
 
     // --- the assistant
     for (int t = 0; t < 3; ++t)
     {
-        const float target = master::targetLufs (t, 0);
+        const float target = master::targetLufs (t);
         const auto sug = master::analyse (L, R, sr, 0, target);
         // run the suggestion on the mix and measure
         master::Chain c; c.prepare (sr, block);
@@ -127,7 +126,7 @@ int main()
         const float got = master::measureLufs (l, r, sr);
         check (std::abs (got - target) < 0.6f && peak (l) <= 0.892f, "assistant hits " + master::targetNames()[t] + ": " + String (got, 1) + " LUFS (mix was " + String (sug.inLufs, 1) + ")");
         bool small = true;
-        for (float g : { sug.s.lsGain, sug.s.b1Gain, sug.s.b2Gain, sug.s.b3Gain, sug.s.hsGain }) small = small && std::abs (g) <= 3.0f;
+        for (int k = 1; k <= 5; ++k) small = small && std::abs (sug.s.bands[(size_t) k].gain) <= 3.0f;
         if (t == 0) check (small && sug.notes.size() >= 4, "assistant: gentle EQ moves (max 3 dB) and " + String (sug.notes.size()) + " notes why");
     }
     {   // a dark mix gets more highs than a bright one
@@ -135,12 +134,13 @@ int main()
         mix (dl, dr, (int) sr * 6, 0.12f, -0.8f);
         mix (bl, br, (int) sr * 6, 0.12f, 0.8f);
         const auto d = master::analyse (dl, dr, sr, 0, -14.0f), b = master::analyse (bl, br, sr, 0, -14.0f);
-        check (d.s.hsGain > b.s.hsGain + 1.0f && d.s.hsGain > 0.0f && b.s.hsGain < 0.0f, "assistant: dark mix -> more highs (" + String (d.s.hsGain, 1) + " dB), bright mix -> less (" + String (b.s.hsGain, 1) + " dB)");
+        const float dh = d.s.bands[5].gain, bh = b.s.bands[5].gain;
+        check (dh > bh + 1.0f && dh > 0.0f && bh < 0.0f, "assistant: dark mix -> more highs (" + String (dh, 1) + " dB), bright mix -> less (" + String (bh, 1) + " dB)");
         std::vector<float> wl, wr;
         mix (wl, wr, (int) sr * 6, 0.12f, 0.0f, true);
         const auto w = master::analyse (wl, wr, sr, 0, -14.0f);
         const auto n = master::analyse (L, R, sr, 0, -14.0f);
-        check (w.s.monoBass > n.s.monoBass && w.notes.joinIntoString (" ").contains ("bass is wide"), "assistant: a wide bass -> MONO BASS higher (" + String (w.s.monoBass, 0) + " Hz)");
+        check (w.s.ixLow > n.s.ixLow && w.s.wLow == 0.0f && w.notes.joinIntoString (" ").contains ("bass is wide"), "assistant: a wide bass -> mono lows up to " + String (w.s.ixLow, 0) + " Hz");
         const auto e = master::analyse (L, R, sr, 1, -14.0f), a = master::analyse (L, R, sr, 6, -14.0f);
         check (e.s.ratio > a.s.ratio, "assistant: EDM is compressed harder than Ambient");
         std::vector<float> silent ((size_t) sr * 6, 0.0f);
@@ -169,6 +169,13 @@ int main()
         play ((int) sr * 21);
         for (int i = 0; i < 300 && p.listenState() != MasterCatProcessor::Listen::idle; ++i) { p.poll(); std::this_thread::sleep_for (std::chrono::milliseconds (20)); }
         check (p.listenState() == MasterCatProcessor::Listen::idle && p.hasSuggestion && p.notes.size() >= 4, "LISTEN: 20 s heard, thought, set (" + String (p.notes.size()) + " notes)");
+        check (p.snaps[0].isValid() && p.snaps[1].isValid() && p.snaps[2].isValid() && p.currentSnap.load() == 1, "LISTEN: 3 versions in snapshots A, B, C - B is on");
+        {
+            p.recallSnap (2); const float loudGain = p.settings().gainDb;
+            p.recallSnap (0); const float softGain = p.settings().gainDb;
+            p.recallSnap (1);
+            check (loudGain > softGain + 3.0f, "snapshot C (loud) has much more gain than A (gentle): " + String (loudGain, 1) + " vs " + String (softGain, 1) + " dB");
+        }
         play ((int) sr * 12);
         const float out = p.outMeter.integrated();
         check (std::abs (out - (-14.0f)) < 1.0f && p.outMeter.truePeakDb() <= -0.8f, "after LISTEN the plug-in plays at " + String (out, 1) + " LUFS, true peak " + String (p.outMeter.truePeakDb(), 2) + " dB");
@@ -191,6 +198,78 @@ int main()
         MasterCatProcessor q;
         q.setStateInformation (mb.getData(), (int) mb.getSize());
         check (std::abs (q.settings().gainDb - p.settings().gainDb) < 0.01f && q.notes.size() == p.notes.size(), "the state comes back (settings and the notes)");
+    }
+    {   // M/S EQ: a +6 dB band on the SIDES does nothing to a mono sound, and boosts a stereo one
+        master::ChainSettings s; s.on.fill (false); s.on[master::EQ] = true; s.limOn = false; s.gainDb = 0.0f;
+        for (auto& b : s.bands) b.on = false;
+        s.bands[2] = { true, master::Bell, 1000.0f, 6.0f, 0.8f, 2 };
+        auto run1 = [&] (std::vector<float> l, std::vector<float> r)
+        {
+            master::Chain c; c.prepare (sr, block);
+            for (int i = 0; i + block <= (int) l.size(); i += block) c.process (l.data() + i, r.data() + i, block, s);
+            float pl = 0, pr = 0; for (int i = (int) sr / 2; i < (int) sr - block; ++i) { pl = jmax (pl, std::abs (l[(size_t) i])); pr = jmax (pr, std::abs (r[(size_t) i])); }
+            return std::pair<float, float> { pl, pr };
+        };
+        const auto mono = run1 (sine ((int) sr, 1000.0, 0.1f), sine ((int) sr, 1000.0, 0.1f));
+        auto neg = sine ((int) sr, 1000.0, 0.1f); for (auto& x : neg) x = -x;
+        const auto side = run1 (sine ((int) sr, 1000.0, 0.1f), neg);
+        check (std::abs (mono.first - 0.1f) < 0.002f && std::abs (20.0f * std::log10 (side.first / 0.1f) - 6.0f) < 0.3f,
+               "SIDE EQ: mono untouched, the sides +6 dB (" + String (20.0f * std::log10 (side.first / 0.1f), 2) + " dB)");
+    }
+    {   // the order matters: saturation before or after a big EQ boost sounds different
+        master::ChainSettings a; a.on.fill (false); a.on[master::EQ] = true; a.on[master::Sat] = true; a.sat = 1.0f; a.limOn = false; a.gainDb = 0.0f;
+        for (auto& b : a.bands) b.on = false;
+        a.bands[3] = { true, master::Bell, 1000.0f, 12.0f, 0.7f, 0 };
+        auto b = a; b.order = { master::Sat, master::EQ, master::Dyn, master::Transient, master::Exciter, master::Imager };
+        auto runS = [&] (const master::ChainSettings& s) { auto l = sine ((int) sr / 2, 1000.0, 0.2f), r = l; master::Chain c; c.prepare (sr, block);
+                                                            for (int i = 0; i + block <= (int) l.size(); i += block) c.process (l.data() + i, r.data() + i, block, s); return peak (l); };
+        const float pa = runS (a), pb = runS (b);
+        check (std::abs (pa - pb) > 0.05f, "module ORDER changes the sound (EQ then saturation " + String (pa, 2) + ", saturation then EQ " + String (pb, 2) + ")");
+    }
+    {   // the assistant finds problems
+        std::vector<float> cl, cr;
+        mix (cl, cr, (int) sr * 6, 0.6f);
+        for (auto* v : { &cl, &cr }) for (auto& x : *v) x = jlimit (-1.0f, 1.0f, x * 2.5f);
+        const auto c = master::analyse (cl, cr, sr, 0, -14.0f);
+        bool clip = false; for (auto& p : c.problems) clip = clip || (p.severity == 3 && p.text.contains ("CLIPS"));
+        check (clip, "problems: a clipping mix is found");
+        std::vector<float> pl, pr;
+        mix (pl, pr, (int) sr * 6, 0.12f);
+        for (size_t i = 0; i < pr.size(); ++i) pr[i] = -0.9f * pr[i] + 0.1f * pl[i];
+        const auto ph = master::analyse (pl, pr, sr, 0, -14.0f);
+        bool mono = false; for (auto& p : ph.problems) mono = mono || p.text.contains ("MONO");
+        check (mono, "problems: out of phase (it vanishes in mono) is found");
+        std::vector<float> rl, rr;
+        mix (rl, rr, (int) sr * 6, 0.12f);
+        auto ring = sine ((int) sr * 6, 1230.0, 0.08f);
+        for (size_t i = 0; i < rl.size(); ++i) { rl[i] += ring[i]; rr[i] += ring[i]; }
+        const auto rs = master::analyse (rl, rr, sr, 0, -14.0f);
+        bool res = false; for (auto& p : rs.problems) res = res || (p.text.contains ("RESONANCE") && std::abs (p.freq - 1230.0f) < 30.0f);
+        check (res && rs.s.bands[6].on && std::abs (rs.s.bands[6].freq - 1230.0f) < 30.0f && rs.s.bands[6].gain < 0.0f,
+               "problems: a ringing 1230 Hz is found, and a narrow cut goes there (" + String (rs.s.bands[6].freq, 0) + " Hz, " + String (rs.s.bands[6].gain, 1) + " dB)");
+        const auto clean = master::analyse (L, R, sr, 0, -14.0f);
+        bool serious = false; for (auto& p : clean.problems) serious = serious || p.severity >= 3;
+        check (! serious, "problems: a clean mix has no serious ones");
+    }
+    {   // TRACK role: volume, pan, mute, solo; the master can see it
+        MasterCatProcessor t1, t2;
+        for (auto* t : { &t1, &t2 }) { t->setPlayConfigDetails (2, 2, sr, block); t->apvts.getParameter ("role")->setValueNotifyingHost (1.0f); t->prepareToPlay (sr, block); }
+        auto set = [] (MasterCatProcessor& t, const char* id, float v) { auto* p = t.apvts.getParameter (id); p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        set (t1, "tGain", -6.0f); set (t1, "tPan", 1.0f);
+        AudioBuffer<float> buf (2, block); MidiBuffer midi;
+        float pl = 0, pr = 0;
+        for (int b = 0; b < 40; ++b)
+        {
+            for (int i = 0; i < block; ++i) { buf.setSample (0, i, 0.5f); buf.setSample (1, i, 0.5f); }
+            t1.processBlock (buf, midi);
+            if (b > 20) { pl = buf.getSample (0, 0); pr = buf.getSample (1, 0); }
+        }
+        check (std::abs (pl) < 1e-4f && std::abs (pr - 0.5f * 0.501f) < 0.01f && t1.getLatencySamples() == 0, "TRACK: -6 dB, panned right (L " + String (pl, 3) + ", R " + String (pr, 3) + "), no latency");
+        int seen = 0; TrackRegistry::get().forEachTrack ([&] (TrackNode&) { ++seen; });
+        check (seen >= 2, "TRACK: the master sees the tracks (" + String (seen) + ")");
+        set (t2, "tSolo", 1.0f);
+        for (int b = 0; b < 40; ++b) { for (int i = 0; i < block; ++i) { buf.setSample (0, i, 0.5f); buf.setSample (1, i, 0.5f); } t1.processBlock (buf, midi); }
+        check (std::abs (buf.getSample (1, 0)) < 1e-3f, "TRACK: another track on SOLO mutes this one");
     }
     for (int i = 0; i < (int) MasterCatProcessor::presets().size(); ++i)
     {
