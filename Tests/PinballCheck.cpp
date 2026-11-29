@@ -60,6 +60,28 @@ int main()
 {
     ScopedJuceInitialiser_GUI gui;
 
+    // PINBALL_WAV=<file> [PINBALL_PRESET=n]: 20 s of a preset into a WAV (to listen to) and stop
+    if (auto wav = SystemStats::getEnvironmentVariable ("PINBALL_WAV", {}); wav.isNotEmpty())
+    {
+        auto p = make (SystemStats::getEnvironmentVariable ("PINBALL_PRESET", "0").getIntValue());
+        File f (wav); f.deleteFile();
+        WavAudioFormat fmt;
+        std::unique_ptr<AudioFormatWriter> w (fmt.createWriterFor (f.createOutputStream().release(), sr, 2, 16, {}, 0));
+        AudioBuffer<float> buf (2, block);
+        Head head; p->setPlayHead (&head);
+        MidiBuffer held;
+        for (int pos = 0; pos < (int) (20.0 * sr); pos += block)
+        {
+            head.ppq = pos / sr * 2.0;
+            MidiBuffer midi;
+            if (pos == 0 && p->getCurrentProgram() == 11) for (int n : { 57, 60, 64 }) midi.addEvent (MidiMessage::noteOn (1, n, (uint8) 100), 0);
+            p->processBlock (buf, midi);
+            w->writeFromAudioSampleBuffer (buf, 0, block);
+        }
+        p->setPlayHead (nullptr);
+        return 0;
+    }
+
     {   // the notes: of C major pentatonic, on the 1/16 grid
         auto p = make (0);      // Arcade Night: pentatonic, quantize 1/16
         const auto r = run (*p, 12.0);
