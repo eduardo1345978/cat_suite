@@ -167,7 +167,7 @@ int Engine::activeVoices() const { int n = 0; for (auto& v : voices) n += v.acti
 //==============================================================================
 void Engine::initOsc (Osc& o, const OscSettings& s, double hz, float vel)
 {
-    for (int u = 0; u < maxUnison; ++u) { o.ph[(size_t) u] = rng.nextDouble(); o.ph2[(size_t) u] = 0.0; o.fb[(size_t) u] = 0.0f; }
+    for (int u = 0; u < maxUnison; ++u) { o.ph[(size_t) u] = rng.nextDouble(); o.ph2[(size_t) u] = rng.nextDouble(); o.ph3[(size_t) u] = rng.nextDouble(); o.fb[(size_t) u] = 0.0f; }
     o.n1 = o.n2 = o.f1a = o.f1b = o.f2a = o.f2b = o.f3a = o.f3b = 0.0f; o.chipStep = 0;
     if (s.type == String)
     {
@@ -204,7 +204,7 @@ float Engine::oscSample (Osc& o, const OscSettings& s, int u, double dt, float w
             static const double off[7] = { -1.0, -0.66, -0.33, 0.0, 0.33, 0.66, 1.0 };
             // 7 saws inside one: the phases live in ph (u = 0) and the 6 next unison slots' ph2
             double* phs[7] = { &ph, &o.ph2[0], &o.ph2[1], &o.ph2[2], &o.ph2[3], &o.ph2[4], &o.ph2[5] };
-            if (u > 0) { phs[1] = &o.ph2[6]; }   // (stacked unison copies only use 2 saws)
+            if (u > 0) { phs[1] = &o.ph3[(size_t) u]; }   // (stacked unison copies: 2 saws each, each with its own phase)
             const int n = u == 0 ? 7 : 2;
             for (int k = 0; k < n; ++k)
             {
@@ -348,7 +348,7 @@ void Engine::drawCycle (const OscSettings& s, std::array<float, 128>& out)
     const double hz = sr / 128.0;
     OscSettings s2 = s;
     initOsc (o, s2, hz, 1.0f);
-    for (int u = 0; u < maxUnison; ++u) { o.ph[(size_t) u] = 0.0; o.ph2[(size_t) u] = 0.0; }
+    for (int u = 0; u < maxUnison; ++u) { o.ph[(size_t) u] = 0.0; o.ph2[(size_t) u] = 0.0; o.ph3[(size_t) u] = 0.0; }
     // run a few cycles (so strings and filters settle), keep the last
     for (int c = 0; c < 4; ++c)
         for (int i = 0; i < 128; ++i)
@@ -383,15 +383,35 @@ void Engine::startVoice (Voice& v, int note, float vel, const Settings& s, bool 
     v.note = note; v.targetHz = hz;
     if (legato && v.active && ! v.released) return;            // legato: only the pitch glides
     if (s.glide <= 0.001f || ! v.active) v.hz = hz;
+    // a voice that still sounds is NOT reset to zero (that is a click): the envelopes start again from where they are,
+    // the filter and the oscillators keep running - like a real analog synth retriggering
+    const bool sounding = v.active && v.ampEnv > 0.0005f;
     v.active = true; v.released = false;
     v.vel = vel; v.rnd = rng.nextFloat() * 2.0f - 1.0f;
-    v.ampEnv = 0.0f; v.modEnv = 0.0f; v.ampStage = 0; v.modStage = 0;
-    v.cyc = 0.0f; v.cycStage = 0;
+    // still sounding: a 1.5 ms dip first (stage 4), then the attack from (almost) zero - punchy like a fresh note, but no click
+    v.ampStage = sounding ? 4 : 0; v.modStage = 0;
+    v.cycStage = 0;
     v.age = ++voiceCounter;
-    for (auto& x : v.s) x = 0.0f;
-    v.svf1 = v.svf2 = 0.0f;
-    initOsc (v.a, s.a, hz, vel);
-    initOsc (v.b, s.b, hz, vel);
+    if (! sounding)
+    {
+        v.ampEnv = 0.0f; v.modEnv = 0.0f; v.cyc = 0.0f;
+        for (auto& x : v.s) x = 0.0f;
+        for (auto& x : v.sR) x = 0.0f;
+        v.svf1 = v.svf2 = v.svfR1 = v.svfR2 = 0.0f;
+        v.gNow = -1.0f;
+        for (size_t k = 0; k < v.drift.size(); ++k) { v.drift[k] = rng.nextFloat() * 2.0f - 1.0f; v.driftTo[k] = rng.nextFloat() * 2.0f - 1.0f; }
+        initOsc (v.a, s.a, hz, vel);
+        initOsc (v.b, s.b, hz, vel);
+        // the first copy of both oscillators and the sub start together (like "osc reset" on a hardware synth):
+        // B and the sub often sit on the same pitch - with random phases they would cancel on one note and add up on the next
+        v.a.ph[0] = v.b.ph[0] = 0.0; v.subPh = 0.0;
+    }
+    else
+    {
+        // only the string needs a new pluck
+        if (s.a.type == String) initOsc (v.a, s.a, hz, vel);
+        if (s.b.type == String) initOsc (v.b, s.b, hz, vel);
+    }
 }
 
 void Engine::noteOn (int note, float vel, const Settings& s)
@@ -414,6 +434,9 @@ void Engine::noteOn (int note, float vel, const Settings& s)
         startVoice (*pick, note, vel, s, false);
         return;
     }
+    // mono / legato with the arp / sequencer: the arp is the player - one note at a time, no key stack
+    // (the stack holds YOUR keys then; mixing the two made the arp notes never let go)
+    if (s.arpMode != ArpOff) { startVoice (voices[0], note, vel, s, s.voiceMode == 2); return; }
     // mono / legato: one voice, a stack of held notes (the last one plays)
     stack.erase (std::remove (stack.begin(), stack.end(), note), stack.end());
     if (stack.size() < stack.capacity()) stack.push_back (note);
@@ -427,8 +450,9 @@ void Engine::noteOff (int note, const Settings& s)
         for (auto& v : voices) if (v.active && v.note == note && ! v.released) { v.released = true; v.ampStage = 3; v.modStage = 3; }
         return;
     }
-    stack.erase (std::remove (stack.begin(), stack.end(), note), stack.end());
     auto& v = voices[0];
+    if (s.arpMode != ArpOff) { if (v.active && v.note == note) { v.released = true; v.ampStage = 3; v.modStage = 3; } return; }
+    stack.erase (std::remove (stack.begin(), stack.end(), note), stack.end());
     if (! stack.empty()) { if (v.active && v.note == note) startVoice (v, stack.back(), v.vel, s, true); }
     else if (v.active && v.note == note) { v.released = true; v.ampStage = 3; v.modStage = 3; }
 }
@@ -443,6 +467,7 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
     const float cRise = 1.0f / (secs (s.cycRise, 4.0f) * (float) sr), cFall = 1.0f / (secs (s.cycFall, 4.0f) * (float) sr);
     const float glideC = s.glide > 0.001f && s.voiceMode != 0 ? std::exp (-1.0f / ((0.005f + s.glide * s.glide * 0.8f) * (float) sr)) : 0.0f;
     const int uni = jlimit (1, maxUnison, s.unison);
+    const float dipC = std::exp (-1.0f / (0.0004f * (float) sr));
 
     for (int start = 0; start < n; start += 16)
     {
@@ -456,6 +481,15 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
             if (v.cycStage == 0) { v.cyc += cRise; if (v.cyc >= 1.0f) { v.cyc = 1.0f; v.cycStage = 1; } }
             else if (v.cycStage == 1) { v.cyc -= cFall; if (v.cyc <= 0.0f) { v.cyc = 0.0f; v.cycStage = s.cycLoop ? 0 : 2; } }
         }
+        // ANALOG DRIFT: every unison copy wanders slowly around its tuning (a few cents), the cutoff breathes a little.
+        // Perfectly still, perfectly in tune oscillators are what makes a synth sound "digital".
+        if (--v.driftIn <= 0)
+        {
+            v.driftIn = 600 + rng.nextInt (900);   // a new goal every ~0.2-0.5 s
+            for (auto& d : v.driftTo) d = rng.nextFloat() * 2.0f - 1.0f;
+        }
+        for (size_t k = 0; k < v.drift.size(); ++k) v.drift[k] += (v.driftTo[k] - v.drift[k]) * 0.004f;
+        v.cutDrift += ((v.driftTo[0] * 0.5f + v.rnd * 0.5f) - v.cutDrift) * 0.002f;
         const float cycShaped = s.cycShape < 0.5f ? std::pow (v.cyc, 1.0f + (0.5f - s.cycShape) * 6.0f) : 1.0f - std::pow (1.0f - v.cyc, 1.0f + (s.cycShape - 0.5f) * 6.0f);
         const float cycBackup = v.cyc; v.cyc = cycShaped;
         for (auto& d : v.mods) d = 0.0f;
@@ -472,7 +506,10 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
         float fc = 20.0f * std::pow (2.0f, s.cutoff * 10.0f + s.envAmt * v.modEnv * 7.0f + md[DstCutoff] * 5.0f + keyOct);
         fc = jlimit (20.0f, (float) sr * 0.45f, fc);
         const float reso = jlimit (0.0f, 1.0f, s.reso + md[DstReso]);
-        const float g = std::tan (MathConstants<float>::pi * fc / (float) sr), G = g / (1.0f + g);
+        fc = jlimit (20.0f, (float) sr * 0.45f, fc * std::pow (2.0f, v.cutDrift * 0.06f));
+        const float gTarget = std::tan (MathConstants<float>::pi * fc / (float) sr);
+        if (v.gNow < 0.0f) v.gNow = gTarget;
+        const float gStep = (gTarget - v.gNow) / (float) m;
         const float ampMod = jmax (0.0f, 1.0f + md[DstAmp]);
         const float panMod = md[DstPan];
         const float velGain = 1.0f - s.velAmt + s.velAmt * v.vel;
@@ -482,7 +519,8 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
         {
             const int i = start + k;
             // the amp envelope, every sample (fast attacks must be smooth)
-            if (v.ampStage == 0) { v.ampEnv += aAtt; if (v.ampEnv >= 1.0f) { v.ampEnv = 1.0f; v.ampStage = 1; } }
+            if (v.ampStage == 4) { v.ampEnv *= dipC; if (v.ampEnv < 0.02f) v.ampStage = 0; }
+            else if (v.ampStage == 0) { v.ampEnv += aAtt; if (v.ampEnv >= 1.0f) { v.ampEnv = 1.0f; v.ampStage = 1; } }
             else if (v.ampStage == 1) v.ampEnv = s.aS + (v.ampEnv - s.aS) * aDec;
             else v.ampEnv *= aRel;
             if (v.ampStage == 3 && v.ampEnv < 0.0001f) { v.active = false; return; }
@@ -502,7 +540,11 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
                 {
                     // UNISON: each copy a little out of tune and somewhere else left / right
                     const float pos = un == 1 ? 0.0f : (float) u / (float) (un - 1) * 2.0f - 1.0f;
-                    const double hz = base * std::pow (2.0, pos * detune * 0.35 / 12.0);
+                    // the spread curve: the outer copies go further out (like the classic supersaw), up to +-0.8 semitone,
+                    // plus each copy's own drift (about +-4 cents, more when DETUNE is up)
+                    const float curve = pos * (0.35f + 0.65f * std::abs (pos));
+                    const float cents = curve * detune * detune * 80.0f + v.drift[(size_t) (which * maxUnison + u)] * (2.5f + detune * 4.0f);
+                    const double hz = base * std::pow (2.0, cents / 1200.0);
                     const float smp = oscSample (o, os, u, hz / sr, w, t, sh, hz) * os.level / std::sqrt ((float) un);
                     const float p = 0.5f + pos * s.spread * 0.5f;
                     l += smp * std::sqrt (1.0f - p); r += smp * std::sqrt (p);
@@ -511,22 +553,31 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
             // the sub (an octave down) and noise
             if (s.sub > 0.001f)
             {
-                const float sb = v.subPh < 0.5 ? s.sub * 0.7f : -s.sub * 0.7f;
-                adv (v.subPh, v.hz * pitchMul * 0.5 / sr);
+                const double sdt = v.hz * pitchMul * 0.5 / sr;
+                const float sb = (sqrB (v.subPh, sdt, 0.5) * 0.45f + fastSin (v.subPh) * 0.55f) * s.sub * 0.8f;   // half square, half sine: round and big
+                adv (v.subPh, sdt);
                 l += sb * 0.707f; r += sb * 0.707f;
             }
             if (noiseLv > 0.001f) { const float nz = (rng.nextFloat() * 2.0f - 1.0f) * noiseLv * 0.5f; l += nz; r += nz; }
 
-            // the filter
+            // the filter (its coefficient slides to the new value over these 16 samples - no steps you could hear)
+            v.gNow += gStep;
+            const float g = v.gNow, G = g / (1.0f + g);
             auto filt = [&] (float x, float* st, float& s1, float& s2)
             {
-                x = std::tanh (x * drive) / std::sqrt (drive);
+                // a slightly lopsided saturation (like a transistor): it adds even harmonics = warmth
+                x = (std::tanh (x * drive + 0.15f) - 0.1489f) / std::sqrt (drive);
                 if (s.filterType == 0)
                 {
                     // the ladder: 4 one-poles in a row, the output fed back for the resonance (the Moog sound)
                     const float u = x - reso * 3.9f * std::tanh (st[3]);
                     float y = u;
-                    for (int st4 = 0; st4 < 4; ++st4) { const float vv = (y - st[st4]) * G; y = vv + st[st4]; st[st4] = y + vv; }
+                    for (int st4 = 0; st4 < 4; ++st4)
+                    {
+                        // each stage saturates a little, like the transistors in a real ladder: loud notes get rounder, not harsher
+                        const float in = st4 == 0 ? y : std::tanh (y * 0.8f) * 1.25f;
+                        const float vv = (in - st[st4]) * G; y = vv + st[st4]; st[st4] = y + vv;
+                    }
                     return y * (1.0f + reso * 0.8f);
                 }
                 const float kk = 2.0f - 1.95f * reso;
@@ -738,7 +789,7 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
     }
     if (s.reverb > 0.001f && buffer.getNumChannels() > 1)
     {
-        Reverb::Parameters rp; rp.roomSize = 0.6f + 0.38f * s.reverb; rp.damping = 0.45f; rp.wetLevel = s.reverb * 0.4f; rp.dryLevel = 1.0f; rp.width = 1.0f;
+        Reverb::Parameters rp; rp.roomSize = 0.6f + 0.38f * s.reverb; rp.damping = 0.7f; rp.wetLevel = s.reverb * 0.4f; rp.dryLevel = 1.0f; rp.width = 1.0f;
         verb.setParameters (rp);
         verb.processStereo (L, R, n);
     }
@@ -746,6 +797,9 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
     for (int i = 0; i < n; ++i)
     {
         const float g = outS.getNextValue();
+        // a DC blocker: takes away the offset the lopsided saturation leaves (you would not hear it, but it eats headroom)
+        { const float x = L[i]; dcYL = x - dcXL + 0.9995f * dcYL; dcXL = x; L[i] = dcYL; }
+        { const float x = R[i]; dcYR = x - dcXR + 0.9995f * dcYR; dcXR = x; R[i] = dcYR; }
         const float mid = 0.5f * (L[i] + R[i]), side = 0.5f * (L[i] - R[i]) * (1.0f + s.width);
         L[i] = (mid + side) * g;
         if (buffer.getNumChannels() > 1) R[i] = (mid - side) * g;

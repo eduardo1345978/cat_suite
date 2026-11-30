@@ -70,6 +70,45 @@ private:
     FatCatProcessor& processor;
 };
 
+/** Hardware-style knobs: a dark knurled cap with a light pointer, the value as a coloured arc around it. */
+class FatLaf : public cat::CatLookAndFeel
+{
+public:
+    void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
+    void drawComboBox (juce::Graphics&, int w, int h, bool down, int, int, int, int, juce::ComboBox&) override;
+};
+
+/** The shape of an envelope, drawn from its 4 knobs (so you SEE what A D S R do). */
+class EnvView : public juce::Component
+{
+public:
+    EnvView (FatCatProcessor& p, juce::String prefix, juce::Colour c) : processor (p), pre (prefix), col (c) {}
+    void paint (juce::Graphics&) override;
+private:
+    FatCatProcessor& processor; juce::String pre; juce::Colour col;
+};
+
+/** The filter's response: which frequencies pass, with the resonance peak. */
+class FilterView : public juce::Component
+{
+public:
+    explicit FilterView (FatCatProcessor& p) : processor (p) {}
+    void paint (juce::Graphics&) override;
+private:
+    FatCatProcessor& processor;
+};
+
+/** The output meter (top right). */
+class OutMeter : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit OutMeter (FatCatProcessor& p) : processor (p) {}
+    void paint (juce::Graphics&) override;
+    void tick() { const float l = processor.engine.level.load(); shown = juce::jmax (l, shown * 0.88f); hold = l > hold ? l : hold * 0.995f; repaint(); }
+private:
+    FatCatProcessor& processor; float shown = 0, hold = 0;
+};
+
 class FatCatEditor : public juce::Component, private juce::Timer
 {
 public:
@@ -81,7 +120,7 @@ public:
 private:
     void timerCallback() override;
     void showCategory (int category);
-    struct Panel { juce::String title; juce::Rectangle<int> r; };
+    struct Panel { juce::String title; juce::Rectangle<int> r; juce::Colour accent; };
     std::vector<Panel> panels;
 
     FatCatProcessor& processor;
@@ -92,6 +131,10 @@ private:
     MatrixView matrix { processor };
     SeqView seq { processor };
     TouchStrip strip { processor };
+    FatLaf laf;
+    EnvView ampView { processor, "a", juce::Colour (0xffff7a1a) }, modView { processor, "e", juce::Colour (0xffffb347) };
+    FilterView filterView { processor };
+    OutMeter meter { processor };
 
     using K = cat::Knob;
     using L = cat::LineSlider;

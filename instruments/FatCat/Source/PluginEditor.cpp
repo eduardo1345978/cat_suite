@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <complex>
 
 using namespace juce;
 
@@ -303,6 +304,139 @@ void TouchStrip::paint (Graphics& g)
 void TouchStrip::mouseDrag (const MouseEvent& e) { processor.engine.touch = jlimit (0.0f, 1.0f, e.position.x / (float) getWidth()); repaint(); }
 void TouchStrip::mouseUp (const MouseEvent&) { processor.engine.touch = 0.0f; repaint(); }
 
+
+//==============================================================================
+void FatLaf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float start, float end, Slider& sl)
+{
+    const auto col = sl.findColour (Slider::rotarySliderFillColourId);
+    const float d = (float) jmin (w, h) - 6.0f;
+    const Point<float> c ((float) x + (float) w * 0.5f, (float) y + (float) h * 0.5f);
+    const float r = d * 0.5f, ang = start + pos * (end - start);
+    // the scale: 11 ticks round the knob
+    for (int i = 0; i <= 10; ++i)
+    {
+        const float a = start + (float) i / 10.0f * (end - start);
+        g.setColour (Colour (0xff57525c));
+        g.drawLine (c.x + std::sin (a) * (r + 1.0f), c.y - std::cos (a) * (r + 1.0f), c.x + std::sin (a) * (r + 3.5f), c.y - std::cos (a) * (r + 3.5f), 1.0f);
+    }
+    // the track and the value arc (from the middle for knobs that go - / +)
+    const bool bipolar = sl.getMinimum() < 0.0 && sl.getMaximum() > 0.0;
+    const float from = bipolar ? (start + end) * 0.5f : start;
+    Path track; track.addCentredArc (c.x, c.y, r - 2.0f, r - 2.0f, 0, start, end, true);
+    g.setColour (Colour (0xff141316)); g.strokePath (track, PathStrokeType (3.5f, PathStrokeType::curved, PathStrokeType::rounded));
+    Path arc; arc.addCentredArc (c.x, c.y, r - 2.0f, r - 2.0f, 0, jmin (from, ang), jmax (from, ang), true);
+    g.setColour (col.withAlpha (0.3f)); g.strokePath (arc, PathStrokeType (7.0f, PathStrokeType::curved, PathStrokeType::rounded));
+    g.setColour (col); g.strokePath (arc, PathStrokeType (3.5f, PathStrokeType::curved, PathStrokeType::rounded));
+    // the cap: shadow, knurled rim, a slightly lit top
+    const float cr = r - 7.0f;
+    g.setColour (Colours::black.withAlpha (0.5f)); g.fillEllipse (c.x - cr, c.y - cr + 2.0f, cr * 2, cr * 2);
+    g.setGradientFill (ColourGradient (Colour (0xff4a4650), c.x, c.y - cr, Colour (0xff1c1b1f), c.x, c.y + cr, false));
+    g.fillEllipse (c.x - cr, c.y - cr, cr * 2, cr * 2);
+    g.setColour (Colour (0xff111013));
+    for (int i = 0; i < 24; ++i)
+    {
+        const float a = (float) i / 24.0f * MathConstants<float>::twoPi;
+        g.drawLine (c.x + std::sin (a) * (cr - 2.0f), c.y - std::cos (a) * (cr - 2.0f), c.x + std::sin (a) * cr, c.y - std::cos (a) * cr, 1.0f);
+    }
+    const float tr = cr * 0.72f;
+    g.setGradientFill (ColourGradient (Colour (0xff3d3a42), c.x, c.y - tr, Colour (0xff262429), c.x, c.y + tr, false));
+    g.fillEllipse (c.x - tr, c.y - tr, tr * 2, tr * 2);
+    // the pointer
+    g.setColour (Colour (0xfff1e9dc));
+    g.drawLine (c.x + std::sin (ang) * cr * 0.25f, c.y - std::cos (ang) * cr * 0.25f, c.x + std::sin (ang) * (cr - 1.5f), c.y - std::cos (ang) * (cr - 1.5f), 2.2f);
+}
+
+void FatLaf::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox& box)
+{
+    auto r = Rectangle<float> (0, 0, (float) w, (float) h).reduced (0.5f);
+    g.setColour (Colour (0xff141316)); g.fillRoundedRectangle (r, 4.0f);
+    g.setColour (box.hasKeyboardFocus (false) ? orange : edgeC); g.drawRoundedRectangle (r, 4.0f, 1.0f);
+    Path arrow; const float ax = (float) w - 14.0f, ay = (float) h * 0.5f;
+    arrow.addTriangle (ax - 4.0f, ay - 2.0f, ax + 4.0f, ay - 2.0f, ax, ay + 3.0f);
+    g.setColour (orange); g.fillPath (arrow);
+}
+
+//==============================================================================
+void EnvView::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (Colour (0xff121114)); g.fillRoundedRectangle (r, 4.0f);
+    auto get = [this] (const char* k) { return processor.apvts.getRawParameterValue (pre + k)->load(); };
+    auto secs = [] (float x, float mx) { return 0.001f + x * x * mx; };
+    const float a = secs (get ("A"), 8.0f), d = secs (get ("D"), 8.0f), sus = get ("S"), rel = secs (get ("R"), 10.0f);
+    const float hold = 0.25f * (a + d + rel) + 0.05f;           // how long the key stays down, in the picture
+    const float total = a + d + hold + rel;
+    auto in = r.reduced (6.0f, 5.0f);
+    auto X = [&] (float t) { return in.getX() + in.getWidth() * std::sqrt (t / total); };   // a square-root time axis: short attacks stay visible
+    auto Y = [&] (float v) { return in.getBottom() - in.getHeight() * v; };
+    Path p;
+    p.startNewSubPath (X (0), Y (0));
+    p.lineTo (X (a), Y (1));
+    for (int i = 1; i <= 20; ++i) { const float t = d * (float) i / 20.0f; p.lineTo (X (a + t), Y (sus + (1.0f - sus) * std::exp (-4.0f * t / d))); }
+    p.lineTo (X (a + d + hold), Y (sus));
+    for (int i = 1; i <= 20; ++i) { const float t = rel * (float) i / 20.0f; p.lineTo (X (a + d + hold + t), Y (sus * std::exp (-5.0f * t / rel))); }
+    Path fill (p); fill.lineTo (X (total), Y (0)); fill.closeSubPath();
+    g.setGradientFill (ColourGradient (col.withAlpha (0.35f), 0, in.getY(), col.withAlpha (0.02f), 0, in.getBottom(), false));
+    g.fillPath (fill);
+    g.setColour (col); g.strokePath (p, PathStrokeType (1.8f));
+    g.setColour (dim.withAlpha (0.6f)); g.setFont (cat::catFont (9.0f, true));
+    g.drawText ("KEY UP", Rectangle<float> (X (a + d + hold) - 20.0f, in.getY(), 40.0f, 10.0f), Justification::centred);
+    g.drawVerticalLine ((int) X (a + d + hold), in.getY() + 11.0f, in.getBottom());
+}
+
+void FilterView::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (Colour (0xff121114)); g.fillRoundedRectangle (r, 4.0f);
+    auto get = [this] (const char* k) { return processor.apvts.getRawParameterValue (k)->load(); };
+    const float fc = 20.0f * std::pow (2.0f, get ("cutoff") * 10.0f), reso = get ("reso");
+    const int type = roundToInt (get ("fType"));
+    auto in = r.reduced (4.0f);
+    // grid: 100 Hz, 1 kHz, 10 kHz
+    g.setColour (Colour (0xff222025));
+    for (float f : { 100.0f, 1000.0f, 10000.0f }) { const float x = in.getX() + in.getWidth() * std::log2 (f / 20.0f) / 10.0f; g.drawVerticalLine ((int) x, in.getY(), in.getBottom()); }
+    Path p;
+    for (int i = 0; i <= 120; ++i)
+    {
+        const float f = 20.0f * std::pow (2.0f, 10.0f * (float) i / 120.0f);
+        const std::complex<float> s (0.0f, f / fc);
+        std::complex<float> h;
+        if (type == 0) h = 1.0f / (std::pow (1.0f + s, 4.0f) + reso * 3.9f) * (1.0f + reso * 0.8f);
+        else
+        {
+            const float K = 2.0f - 1.95f * reso;
+            const auto den = s * s + K * s + 1.0f;
+            h = type == 2 ? K * s / den : type == 3 ? s * s / den : type == 4 ? (s * s + 1.0f) / den : 1.0f / den;
+        }
+        const float db = jlimit (-36.0f, 18.0f, 20.0f * std::log10 (std::abs (h) + 1e-6f));
+        const float x = in.getX() + in.getWidth() * (float) i / 120.0f, y = in.getY() + in.getHeight() * (18.0f - db) / 54.0f;
+        if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+    }
+    Path fill (p); fill.lineTo (in.getRight(), in.getBottom()); fill.lineTo (in.getX(), in.getBottom()); fill.closeSubPath();
+    g.setGradientFill (ColourGradient (orange.withAlpha (0.35f), 0, in.getY(), orange.withAlpha (0.02f), 0, in.getBottom(), false));
+    g.fillPath (fill);
+    g.setColour (orange); g.strokePath (p, PathStrokeType (1.8f));
+    g.setColour (dim); g.setFont (cat::catFont (9.0f, true));
+    g.drawText (fc < 1000.0f ? String (roundToInt (fc)) + " Hz" : String (fc / 1000.0f, 1) + " kHz", in.removeFromTop (11.0f), Justification::topRight);
+}
+
+void OutMeter::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (Colour (0xff121114)); g.fillRoundedRectangle (r, 3.0f);
+    auto bar = r.reduced (3.0f);
+    auto toX = [&] (float lin) { const float db = Decibels::gainToDecibels (lin, -48.0f); return bar.getWidth() * (db + 48.0f) / 48.0f; };
+    const int segs = 24;
+    for (int i = 0; i < segs; ++i)
+    {
+        const float x0 = bar.getX() + bar.getWidth() * (float) i / segs;
+        const bool lit = x0 - bar.getX() < toX (shown);
+        const Colour c = i >= segs - 2 ? Colour (0xffff3b3b) : i >= segs - 6 ? amber : green;
+        g.setColour (lit ? c : c.withAlpha (0.12f));
+        g.fillRect (x0 + 0.5f, bar.getY(), bar.getWidth() / segs - 1.5f, bar.getHeight());
+    }
+    g.setColour (cream); g.fillRect (bar.getX() + toX (hold) - 1.0f, bar.getY(), 2.0f, bar.getHeight());
+}
 //==============================================================================
 FatCatEditor::K* FatCatEditor::add (const String& id, const String& caption, Colour col)
 {
@@ -330,7 +464,10 @@ FatCatEditor::C* FatCatEditor::addCombo (const String& id, const String& caption
 FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
 {
     setSize (designW, designH);
+    setLookAndFeel (&laf);
     addAndMakeVisible (presetBar);
+    for (auto* c : std::initializer_list<Component*> { &ampView, &modView, &filterView, &meter }) addAndMakeVisible (c);
+    meter.setTooltip ("OUTPUT: green is fine, yellow is loud, red is the limit (a safety limiter catches it)");
     for (int i = 0; i < 8; ++i)
     {
         auto& b = categoryButtons[(size_t) i];
@@ -387,7 +524,7 @@ FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
     startTimerHz (30);
 }
 
-FatCatEditor::~FatCatEditor() { stopTimer(); }
+FatCatEditor::~FatCatEditor() { stopTimer(); setLookAndFeel (nullptr); }
 
 void FatCatEditor::showCategory (int category)
 {
@@ -404,6 +541,8 @@ void FatCatEditor::timerCallback()
 {
     oled.refresh();
     seq.repaint();
+    meter.tick();
+    ampView.repaint(); modView.repaint(); filterView.repaint();
     undoButton.setEnabled (processor.canUndo());
     const int ta = roundToInt (processor.apvts.getRawParameterValue ("aType")->load()), tb = roundToInt (processor.apvts.getRawParameterValue ("bType")->load());
     if (ta != lastTypeA || tb != lastTypeB) { lastTypeA = ta; lastTypeB = tb; repaint(); }
@@ -429,7 +568,9 @@ void FatCatEditor::paint (Graphics& g)
         g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (pr.translated (0, 2), 7.0f);
         g.setColour (panelC); g.fillRoundedRectangle (pr, 7.0f);
         g.setColour (edgeC); g.drawRoundedRectangle (pr.reduced (0.5f), 7.0f, 1.0f);
-        g.setColour (orange); g.fillRect (pr.getX() + 12.0f, pr.getY() + 9.0f, 3.0f, 12.0f);
+        g.setColour (pnl.accent); g.fillRect (pr.getX() + 12.0f, pr.getY() + 9.0f, 3.0f, 12.0f);
+        g.setColour (pnl.accent.withAlpha (0.55f)); g.fillRect (pr.getX() + 7.0f, pr.getY(), pr.getWidth() - 14.0f, 1.5f);
+        g.setColour (Colours::black.withAlpha (0.25f)); g.drawHorizontalLine ((int) pr.getY() + 28, pr.getX() + 8.0f, pr.getRight() - 8.0f);
         g.setColour (cream); g.setFont (cat::catFont (12.5f, true));
         g.drawText (pnl.title, pr.getX() + 20.0f, pr.getY() + 6.0f, 200.0f, 18.0f, Justification::centredLeft);
         screws (g, pr);
@@ -448,11 +589,17 @@ void FatCatEditor::paint (Graphics& g)
 void FatCatEditor::resized()
 {
     panels.clear();
-    auto panel = [this] (const String& t, int x, int y, int w, int h) { panels.push_back ({ t, { x, y, w, h } }); return Rectangle<int> (x, y, w, h).reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (10); };
+    auto panel = [this] (const String& t, int x, int y, int w, int h)
+    {
+        // a colour per job: sound sources orange, shaping amber, movement pink, playing green, effects cyan
+        const Colour acc = t.startsWith ("OSC") || t.startsWith ("UNISON") ? orange : t == "FILTER" || t.contains ("ENVELOPE") ? amber
+                         : t.startsWith ("CYC") || t.startsWith ("LFO") || t.startsWith ("MOD") ? pinkC : t.startsWith ("ARP") || t == "VOICE" ? green : Colour (0xff4fd8ff);
+        panels.push_back ({ t, { x, y, w, h }, acc }); return Rectangle<int> (x, y, w, h).reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (10); };
 
     // top bar
     presetBar.setBounds (290, 10, 300, 30);
-    for (int i = 0; i < 8; ++i) categoryButtons[(size_t) i].setBounds (600 + i * 70, 12, 66, 26);
+    for (int i = 0; i < 8; ++i) categoryButtons[(size_t) i].setBounds (598 + i * 61, 12, 58, 26);
+    meter.setBounds (1092, 17, 72, 16);
     randomButton.setBounds (1170, 10, 80, 30);
     undoButton.setBounds (1254, 10, 56, 30);
 
@@ -479,17 +626,20 @@ void FatCatEditor::resized()
     // row 2: FILTER | AMP | ENV 2 | CYCLING | LFOs
     {
         auto r = panel ("FILTER", 12, 286, 372, 170);
-        place ("fType", r.removeFromTop (24).withWidth (170));
-        r.removeFromTop (8);
+        auto top = r.removeFromTop (46);
+        place ("fType", top.removeFromLeft (130).withHeight (24));
+        filterView.setBounds (top.withTrimmedLeft (8));
+        r.removeFromTop (2);
         const int kw = r.getWidth() / 5;
-        for (auto id : { "cutoff", "reso", "fDrive", "envAmt", "keyTrack" }) place (id, r.removeFromLeft (kw).reduced (2, 0).withHeight (96));
+        for (auto id : { "cutoff", "reso", "fDrive", "envAmt", "keyTrack" }) place (id, r.removeFromLeft (kw).reduced (2, 0));
     }
     auto env = [this, &panel] (const String& t, int x, const char* p)
     {
         auto r = panel (t, x, 286, 262, 170);
-        r.removeFromTop (30);
+        (String (p) == "a" ? ampView : modView).setBounds (r.removeFromTop (44));
+        r.removeFromTop (2);
         const int kw = r.getWidth() / 4;
-        for (auto s : { "A", "D", "S", "R" }) place (String (p) + s, r.removeFromLeft (kw).reduced (1, 0).withHeight (96));
+        for (auto s : { "A", "D", "S", "R" }) place (String (p) + s, r.removeFromLeft (kw).reduced (1, 0));
     };
     env ("AMP ENVELOPE", 392, "a");
     env ("ENVELOPE 2", 662, "e");

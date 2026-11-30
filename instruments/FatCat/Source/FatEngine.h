@@ -86,7 +86,7 @@ public:
 private:
     struct Osc
     {
-        std::array<double, maxUnison> ph {}, ph2 {};
+        std::array<double, maxUnison> ph {}, ph2 {}, ph3 {};
         std::array<float, maxUnison> fb {};
         std::vector<float> ks; int ksPos = 0; float ksLast = 0.0f;
         float n1 = 0.0f, n2 = 0.0f, f1a = 0, f1b = 0, f2a = 0, f2b = 0, f3a = 0, f3b = 0;
@@ -101,6 +101,9 @@ private:
         float cyc = 0.0f; int cycStage = 0;
         Osc a, b;
         double subPh = 0.0;
+        float gNow = -1.0f;                          // the filter coefficient, glided sample by sample (no zipper)
+        std::array<float, maxUnison * 2> drift {}, driftTo {};   // each copy's slowly wandering tuning (analog)
+        float cutDrift = 0.0f; int driftIn = 0;
         float s[4] {}, svf1 = 0, svf2 = 0, svfR1 = 0, svfR2 = 0, sR[4] {};
         long long age = 0;
         float mods[numDests] {};
@@ -132,6 +135,7 @@ private:
     int chW = 0, dlW = 0; double chPh = 0.0; float dlLp = 0, dlLp2 = 0;
     juce::Reverb verb;
     juce::SmoothedValue<float> outS;
+    float dcXL = 0, dcYL = 0, dcXR = 0, dcYR = 0;
     std::vector<float> tmpL, tmpR;
 };
 } // namespace fat

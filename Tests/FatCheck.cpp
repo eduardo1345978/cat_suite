@@ -65,13 +65,22 @@ static std::vector<double> onsets (const std::vector<float>& x)
 {
     std::vector<double> out;
     const int win = 96;
-    float prev = 0;
+    // a note starts where the level is 2.5x the quietest of the last 6 windows (a soft attack spreads over a few windows)
+    std::vector<float> hist;
     double lastOn = -1;
     for (size_t i = 0; i + win < x.size(); i += win)
     {
         float e = 0; for (int k = 0; k < win; ++k) e = jmax (e, std::abs (x[i + (size_t) k]));
-        if (e > 0.02f && e > prev * 2.5f && (lastOn < 0 || (double) i / sr - lastOn > 0.06)) { out.push_back ((double) i / sr); lastOn = (double) i / sr; }
-        prev = e;
+        float lo = 1e9f; for (size_t k = hist.size() > 6 ? hist.size() - 6 : 0; k < hist.size(); ++k) lo = jmin (lo, hist[k]);
+        if (hist.empty()) lo = 0;
+        if (e > 0.02f && e > lo * 2.5f && (lastOn < 0 || (double) i / sr - lastOn > 0.06))
+        {
+            // back to where it began rising
+            size_t j = hist.size(); while (j > 0 && hist[j - 1] > lo * 1.2f && hist.size() - j < 6) --j;
+            const double t = (double) (i - (hist.size() - j) * win) / sr;
+            out.push_back (t); lastOn = (double) i / sr;
+        }
+        hist.push_back (e);
     }
     return out;
 }
@@ -118,6 +127,25 @@ int main()
         return 0;
     }
 
+    // FAT_CALIBRATE=1: how loud every preset is (the same phrase as FAT_WAV), and the PATCH LEVEL that brings it to the target
+    if (SystemStats::getEnvironmentVariable ("FAT_CALIBRATE", {}).isNotEmpty())
+    {
+        for (int i = 0; i < (int) FatCatProcessor::presets().size(); ++i)
+        {
+            auto p = make (i);
+            if (SystemStats::getEnvironmentVariable ("FAT_CALIBRATE", {}) == "1") set (*p, "patchLevel", 0.0f);
+            const auto& pr = FatCatProcessor::presets()[(size_t) i];
+            const bool pad = pr.category == 2;
+            const auto r = run (*p, 3.0, pad ? std::vector<int> { 48, 55, 64 } : std::vector<int> { 48, 60 }, 2.0);
+            double sum = 0; int cnt = 0;
+            for (size_t k = 0; k < r.mono.size(); ++k) if (k < (size_t) (2.0 * sr)) { sum += r.mono[k] * r.mono[k]; ++cnt; }
+            const double db = 10.0 * std::log10 (sum / cnt + 1e-12);
+            const double target = pad ? -20.0 : (pr.category == 6 || pr.category == 7) ? -21.0 : -18.0;   // every patch about as loud as the others
+            std::printf ("CAL %d %.2f %.2f\n", i, db, jlimit (-12.0, 18.0, target - db));
+        }
+        return 0;
+    }
+
     check (FatCatProcessor::presets().size() >= 60, "60+ presets: " + String ((int) FatCatProcessor::presets().size()));
     {
         int perCat[8] {};
@@ -148,14 +176,13 @@ int main()
     }
     {   // poly: three notes louder than one; mono: three notes = one
         auto poly1 = make (0), poly3 = make (0), mono3 = make (0);
-        for (auto* p : { poly1.get(), poly3.get(), mono3.get() }) { set (*p, "voiceMode", 0.0f); set (*p, "reverb", 0.0f); set (*p, "delay", 0.0f); set (*p, "chorus", 0.0f); }
+        for (auto* p : { poly1.get(), poly3.get(), mono3.get() }) { set (*p, "unison", 1.0f); set (*p, "voiceMode", 0.0f); set (*p, "reverb", 0.0f); set (*p, "delay", 0.0f); set (*p, "chorus", 0.0f); }
         set (*mono3, "voiceMode", 1.0f);
         const auto r1 = run (*poly1, 0.6, { 60 }), r3 = run (*poly3, 0.6, { 60, 64, 67 }), m3 = run (*mono3, 0.6, { 60, 64, 67 });
         auto rms = [] (const Run& r) { double s = 0; for (size_t i = r.mono.size() / 2; i < r.mono.size(); ++i) s += r.mono[i] * r.mono[i]; return std::sqrt (s / (double) (r.mono.size() / 2)); };
         check (rms (r3) > rms (r1) * 1.3, "POLY: a chord is fuller than one note (" + String (rms (r1), 3) + " -> " + String (rms (r3), 3) + ")");
-        check (rms (m3) < rms (r1) * 1.25, "MONO: a chord plays one note (" + String (rms (m3), 3) + ")");
-        check (poly3->engine.activeVoices() >= 0, "voices counted");
-    }
+        check (rms (m3) < rms (r1) * 1.25, "MONO: a chord plays one note (" + String (rms (m3), 3) + " vs one note " + String (rms (r1), 3) + ", chord " + String (rms (r3), 3) + ")");
+            }
     {   // glide: the pitch slides
         auto p = make (0);
         set (*p, "voiceMode", 2.0f); set (*p, "glide", 0.6f); set (*p, "bLevel", 0.0f); set (*p, "sub", 0.0f); set (*p, "aType", 0.0f); set (*p, "aWave", 0.0f); set (*p, "cutoff", 1.0f); set (*p, "reverb", 0.0f); set (*p, "delay", 0.0f); set (*p, "chorus", 0.0f);
@@ -185,7 +212,7 @@ int main()
     }
     {   // the sequencer: steps off are silent, it follows the length
         auto p = make (0);
-        set (*p, "arpMode", 6.0f); set (*p, "arpRate", 1.0f); set (*p, "seqLength", 4.0f); set (*p, "aS", 0.0f); set (*p, "aD", 0.25f); set (*p, "arpGate", 0.4f);
+        set (*p, "unison", 1.0f); set (*p, "fDrive", 0.0f); set (*p, "sub", 0.0f); set (*p, "bLevel", 0.0f); set (*p, "aR", 0.05f); set (*p, "patchLevel", 0.0f); set (*p, "arpMode", 6.0f); set (*p, "arpRate", 1.0f); set (*p, "seqLength", 4.0f); set (*p, "aS", 0.0f); set (*p, "aD", 0.25f); set (*p, "arpGate", 0.4f);
         set (*p, "reverb", 0.0f); set (*p, "delay", 0.0f); set (*p, "chorus", 0.0f);
         for (int i = 0; i < 16; ++i) p->engine.steps[(size_t) i].on = i != 1;
         const auto r = run (*p, 2.0, { 60 }, 2.0);
