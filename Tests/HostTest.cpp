@@ -2050,6 +2050,30 @@ void testPinballCat()
     syn->releaseResources();
 }
 
+/** Fat-Cat: a poly synth - a chord sounds, 66 presets. */
+void testFatCat()
+{
+    std::cout << "\n== Fat-Cat ==" << std::endl;
+    auto syn = loadPlugin (FATCAT_VST3);
+    if (syn == nullptr) { ++failures; return; }
+    check (syn->getPluginDescription().isInstrument && syn->getTotalNumOutputChannels() == 2, "Fat-Cat is a stereo instrument");
+    check (syn->getNumPrograms() == 66 && syn->getProgramName (0) == "Bass: Fat Saw Bass", "Fat-Cat has its 66 presets");
+    syn->setCurrentProgram (20);
+    syn->prepareToPlay (sampleRate, blockSize);
+    juce::AudioBuffer<float> audio (2, blockSize);
+    float pk = 0.0f;
+    for (int b = 0; b < (int) (sampleRate * 2 / blockSize); ++b)
+    {
+        juce::MidiBuffer midi;
+        if (b == 0) for (int n : { 48, 55, 64 }) midi.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 100), 0);
+        audio.clear();
+        syn->processBlock (audio, midi);
+        pk = juce::jmax (pk, audio.getMagnitude (0, blockSize));
+    }
+    check (pk > 0.02f && pk <= 1.0f, "Fat-Cat plays a fat pad chord (peak " + juce::String (pk, 2) + ")");
+    syn->releaseResources();
+}
+
 /** Halo-Cat: an instrument - one key held sings a chord with bells. */
 void testHaloCat()
 {
@@ -2237,6 +2261,7 @@ int main()
     testChopCat();
     testMasterCat();
     testPinballCat();
+    testFatCat();
 
     std::cout << "\n" << (failures == 0 ? "ALL TESTS PASSED" : juce::String (failures) + " TEST(S) FAILED") << std::endl;
     return failures == 0 ? 0 : 1;

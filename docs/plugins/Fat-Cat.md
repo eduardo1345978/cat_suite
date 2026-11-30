@@ -1,0 +1,28 @@
+# Fat-Cat
+
+**Instrument** · A big, fat hybrid synth that looks and plays like a hardware box.
+
+![Fat-Cat](../screenshots/fat.jpg)
+
+## What it does
+
+> Instrument (VST3 > Synth). Load it, pick a preset from the category buttons (BASS, LEAD, PAD, KEYS, PLUCK, SEQ, FX, WEIRD) and play.
+
+- **2 oscillators**, each one of **11 kinds**: Basic, SuperSaw, Wavetable, FM, Harmonic, String (a plucked string), Vocal (vowels), Chip, Fold, Sync and Noise. Each kind has 3 knobs (WAVE, TIMBRE, SHAPE) that do something different; the orange labels above them tell you what.
+- **UNISON** (up to 7 copies, detuned and spread across left / right) + **SUB** + **NOISE**. This is the fat part.
+- **FILTER**: a Moog-style ladder with drive, or LP 12 / band pass / high pass / notch. ENV 2 and key tracking move it.
+- **AMP ENVELOPE**, **ENVELOPE 2**, a **CYCLING ENVELOPE** (rise and fall, looping like an LFO or running once), **2 LFOs** (sine, triangle, saw, square, random, wander).
+- **MOD MATRIX**: a grid of dots. Rows are what moves (LFO, envelope, velocity, wheel, pressure, random, the sequencer lane...), columns are what gets moved (pitch, wave, timbre, cutoff, pan, detune...). Click a dot to connect it, drag up / down to set how much, right-click to remove it. You can have up to 8 connections.
+- **VOICE**: Poly (up to 8 voices), Mono or Legato, with glide, velocity and bend range.
+- **ARP / SEQUENCER**: up, down, up-down, random or as played, 1 to 4 octaves, gate, swing and latch. Or a **16-step sequencer**: drag a step for its note, top light for accent, bottom light for on / off, and the green lane is a modulation you can route in the matrix. Hold a key and it transposes.
+- **TOUCH** strip: slide on it to send PRESSURE.
+- **EFFECTS**: drive, chorus, delay (synced to the tempo), reverb, width.
+- **RANDOM** makes a brand new patch that is still a playable bass, lead, pad, pluck or keys sound. **UNDO** brings the old one back.
+- The screen shows both waveforms, the output, the LFOs and the step that is playing.
+
+66 presets in 8 categories, from *Fat Saw Bass*, *Reese* and *Acid Line* to *Fat Supersaw Lead*, *Glass Wavetable*, *EP Tines*, *Berlin School*, *Laser*, *Alien Talk* and *Insect Swarm*.
+
+**Tip:** set ARP / SEQ to *Sequencer*, route **SEQ** to **CUT** in the matrix and draw the green lane. That gives you a Berlin-school filter line with one finger.
+
+---
+[All plug-ins](../README.md) · [Install](../Install.md) · [Every Cat can ...](../Every-Cat.md)
