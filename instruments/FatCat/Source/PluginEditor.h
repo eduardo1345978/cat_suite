@@ -109,6 +109,34 @@ private:
     FatCatProcessor& processor; float shown = 0, hold = 0;
 };
 
+/** BROWSE: every preset (factory + yours) with search, categories, favourites and tags worked out from the sound itself. */
+class PresetBrowser : public juce::Component, private juce::ListBoxModel
+{
+public:
+    explicit PresetBrowser (FatCatProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void refresh();
+    std::function<void()> onClose;
+    static juce::StringArray tagNames();
+private:
+    struct Row { juce::String name, category, key; int factory = -1; juce::File file; juce::StringArray tags; };
+    int getNumRows() override { return (int) shown.size(); }
+    void paintListBoxItem (int row, juce::Graphics&, int w, int h, bool selected) override;
+    void listBoxItemClicked (int row, const juce::MouseEvent&) override;
+    void listBoxItemDoubleClicked (int row, const juce::MouseEvent&) override;
+    static juce::StringArray tagsFor (const std::vector<std::pair<juce::String, float>>& values);
+    FatCatProcessor& processor;
+    std::vector<Row> all, shown;
+    juce::TextEditor search, saveName;
+    juce::ComboBox saveCategory;
+    juce::TextButton closeButton { "CLOSE" }, saveButton { "SAVE" };
+    juce::OwnedArray<juce::TextButton> catChips, tagChips;
+    juce::ListBox list { "presets", this };
+    int category = -1;       // -1 all, 0..7, 8 favourites, 9 yours
+    juce::StringArray activeTags;
+};
+
 class FatCatEditor : public juce::Component, private juce::Timer
 {
 public:
@@ -126,7 +154,8 @@ private:
     FatCatProcessor& processor;
     cat::PresetBar presetBar { processor.presetManager, "" };
     std::array<juce::TextButton, 8> categoryButtons;
-    juce::TextButton randomButton { "RANDOM" }, undoButton { "UNDO" }, diceButton { "DICE" };
+    juce::TextButton randomButton { "RANDOM" }, undoButton { "UNDO" }, diceButton { "DICE" }, browseButton { "BROWSE" };
+    PresetBrowser browser { processor };
     OledView oled { processor };
     MatrixView matrix { processor };
     SeqView seq { processor };

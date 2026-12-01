@@ -414,6 +414,36 @@ int main()
         q->applyPreset (presetIndex ("Reese"));
         check (! q->morphActive() && q->morphHas (false) && q->morphHas (true), "MORPH: loading a preset turns it off (A and B stay stored)");
     }
+    {   // MPE: a note on channel 2 bends by itself (+-48 semitones), a note on channel 3 does not move
+        auto pitchWith = [&] (bool mpe, int bendCh)
+        {
+            auto p = make (presetIndex ("Square Lead")); dry (*p);
+            for (auto [id, v] : std::vector<std::pair<const char*, float>> { { "unison", 1 }, { "glide", 0 }, { "cutoff", 0.45f }, { "m1amt", 0 }, { "m2amt", 0 }, { "voiceMode", 0 }, { "mpe", mpe ? 1.0f : 0.0f } }) set (*p, id, v);
+            AudioBuffer<float> buf (2, block); std::vector<float> x;
+            for (int pos = 0; pos < (int) sr; pos += block)
+            {
+                MidiBuffer midi;
+                if (pos == 0) { midi.addEvent (MidiMessage::noteOn (2, 48, (uint8) 100), 0); midi.addEvent (MidiMessage::pitchWheel (bendCh, 8192 + 2048), 1); }
+                buf.clear(); p->processBlock (buf, midi);
+                for (int i = 0; i < block; ++i) x.push_back (buf.getSample (0, i));
+            }
+            return pitchHz (x, (size_t) (0.3 * sr), (size_t) (0.6 * sr));
+        };
+        const double own = pitchWith (true, 2), other = pitchWith (true, 3), plain = pitchWith (false, 1);
+        check (own > other * 1.9 && own < other * 2.1 && other > 125.0 && other < 137.0,
+               "MPE: the note's own channel bends it an octave (" + String (other, 1) + " -> " + String (own, 1) + " Hz), another channel leaves it");
+        check (plain > other * 1.02 && plain < other * 1.04, "MPE off: the bend moves the whole synth by its BEND RANGE (+0.5 semitone here: " + String (plain, 1) + " Hz)");
+    }
+    {   // SEQ MOD LANE 1 -> CUTOFF: steps with +1 are brighter than steps with -1
+        auto p = make (presetIndex ("Square Lead")); dry (*p);
+        for (auto [id, v] : std::vector<std::pair<const char*, float>> { { "arpMode", 6 }, { "arpRate", 1 }, { "seqLength", 2 }, { "lane1Dst", (float) fat::DstCutoff }, { "lane1Amt", 1.0f },
+                                                                       { "cutoff", 0.4f }, { "aS", 1.0f }, { "arpGate", 0.95f }, { "unison", 1 }, { "m1amt", 0 }, { "m2amt", 0 }, { "patchLevel", 0 } }) set (*p, id, v);
+        for (int i = 0; i < 16; ++i) { p->engine.steps[(size_t) i].note = 0; p->engine.steps[(size_t) i].on = true; p->engine.steps[(size_t) i].mod = i % 2 == 0 ? 1.0f : -1.0f; }
+        const auto r = run (*p, 2.0, { 48 }, 2.0);
+        auto hfIn = [&] (double a, double b) { double h = 0, e = 0; for (size_t i = (size_t) (a * sr) + 1; i < (size_t) (b * sr); ++i) { const double d = r.mono[i] - r.mono[i - 1]; h += d * d; e += r.mono[i] * r.mono[i]; } return h / (e + 1e-12); };
+        const double up = hfIn (1.05, 1.2), down = hfIn (1.3, 1.45);
+        check (up > down * 1.5, "SEQ LANE 1 -> CUTOFF: the +1 steps are brighter (" + String (up, 4) + " vs " + String (down, 4) + ")");
+    }
     // every preset: safe, not silent, not too loud
     for (int i = 0; i < (int) FatCatProcessor::presets().size(); ++i)
     {

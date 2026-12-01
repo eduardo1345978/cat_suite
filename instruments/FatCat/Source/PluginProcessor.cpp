@@ -95,6 +95,11 @@ AudioProcessorValueTreeState::ParameterLayout FatCatProcessor::createLayout()
     amount ("swing", "Swing", 0.0f);
     l.add (std::make_unique<AudioParameterBool> (ParameterID { "latch", 1 }, "Latch", false));
     intP ("seqLength", "Seq Length", 1, fat::numSteps, 16);
+    choice ("lane1Dst", "Seq Lane 1 Target", fat::destNames(), 0);
+    bipolar ("lane1Amt", "Seq Lane 1 Amount", 0.5f);
+    choice ("lane2Dst", "Seq Lane 2 Target", fat::destNames(), 0);
+    bipolar ("lane2Amt", "Seq Lane 2 Amount", 0.5f);
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { "mpe", 1 }, "MPE", false));
     choice ("chord", "Chord", fat::chordNames(), 0);
     amount ("spice", "Spice", 0.0f);
     choice ("scale", "Scale Lock", fat::scaleNames(), 0);
@@ -398,6 +403,7 @@ fat::Settings FatCatProcessor::settings() const
     mac[jlimit (0, 3, c ("xyYDest"))] = jmax (mac[jlimit (0, 3, c ("xyYDest"))], p ("xyY"));
     const float bright = mac[0], fat = mac[1], motion = mac[2], space = mac[3];
     s.scale = c ("scale"); s.scaleRoot = c ("scaleRoot");
+    s.lane1Dst = c ("lane1Dst"); s.lane1Amt = p ("lane1Amt"); s.lane2Dst = c ("lane2Dst"); s.lane2Amt = p ("lane2Amt"); s.mpe = p ("mpe") > 0.5f;
     s.cutoff = jmin (1.0f, s.cutoff + bright * 0.35f); s.envAmt = jlimit (-1.0f, 1.0f, s.envAmt + bright * 0.15f); s.reso = jmin (0.95f, s.reso + bright * 0.08f);
     s.unison = jmax (s.unison, 1 + roundToInt (fat * 4.0f)); s.detune = jmin (1.0f, s.detune + fat * 0.3f); s.spread = jmin (1.0f, s.spread + fat * 0.7f);
     s.sub = jmin (1.0f, s.sub + fat * 0.35f); s.chorus = jmin (1.0f, s.chorus + fat * 0.4f);
@@ -434,7 +440,7 @@ void FatCatProcessor::getStateInformation (MemoryBlock& dest)
     st.setProperty ("preset", currentPreset.load(), nullptr);
     st.setProperty ("patchName", patchName, nullptr);
     String seq;
-    for (auto& x : engine.steps) seq << (x.on.load() ? 1 : 0) << "," << x.note.load() << "," << (x.accent.load() ? 1 : 0) << "," << String (x.mod.load(), 3) << ";";
+    for (auto& x : engine.steps) seq << (x.on.load() ? 1 : 0) << "," << x.note.load() << "," << (x.accent.load() ? 1 : 0) << "," << String (x.mod.load(), 3) << "," << String (x.mod2.load(), 3) << ";";
     st.setProperty ("seq", seq, nullptr);
     for (int w = 0; w < 2; ++w)
         if (morphHas (w == 1))
@@ -460,6 +466,7 @@ void FatCatProcessor::setStateInformation (const void* data, int size)
             if (v.size() < 4) continue;
             auto& x = engine.steps[(size_t) i];
             x.on = v[0].getIntValue() != 0; x.note = jlimit (-24, 24, v[1].getIntValue()); x.accent = v[2].getIntValue() != 0; x.mod = jlimit (-1.0f, 1.0f, v[3].getFloatValue());
+            x.mod2 = v.size() > 4 ? jlimit (-1.0f, 1.0f, v[4].getFloatValue()) : 0.0f;
         }
         hasA = false; hasB = false;
         for (int w = 0; w < 2; ++w)

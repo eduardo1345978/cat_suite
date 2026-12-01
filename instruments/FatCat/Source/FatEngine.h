@@ -62,7 +62,9 @@ struct Settings
     int voiceMode = 0, voices = 8; float glide = 0.0f, velAmt = 0.6f; int bendRange = 2;
     int arpMode = 0, arpRate = 2, arpOct = 1; float arpGate = 0.6f, swing = 0.0f; bool latch = false;
     int chord = 0; float spice = 0.0f, motion = 0.0f;
-    int scale = 0, scaleRoot = 0;                 // SCALE LOCK: every note snaps to the scale (0 = off)          // CHORD: one key plays a chord; SPICE: the arp / seq varies itself
+    int scale = 0, scaleRoot = 0;
+    int lane1Dst = 0, lane2Dst = 0; float lane1Amt = 0.0f, lane2Amt = 0.0f;   // the sequencer's 2 MOD LANES, each straight to a target
+    bool mpe = false;                              // MPE: every note on its own channel - its own bend, pressure and slide                 // SCALE LOCK: every note snaps to the scale (0 = off)          // CHORD: one key plays a chord; SPICE: the arp / seq varies itself
     float phaser = 0.0f, crush = 0.0f;
     float tape = 0.0f, shimmer = 0.0f, comp = 0.0f, eqLow = 0.0f, eqHigh = 0.0f;   // tape echo, shimmer reverb, bus compressor, EQ (dB)
     float fxDrive = 0.0f, chorus = 0.2f, delay = 0.15f, reverb = 0.25f, width = 0.3f, outDb = 0.0f; int delayTime = 2;
@@ -78,7 +80,7 @@ public:
     void process (juce::AudioBuffer<float>&, const juce::MidiBuffer&, const Settings&);
 
     /** the sequencer (the screen edits, the audio plays) */
-    struct Step { std::atomic<bool> on { true }; std::atomic<int> note { 0 }; std::atomic<bool> accent { false }; std::atomic<float> mod { 0.0f }; };
+    struct Step { std::atomic<bool> on { true }; std::atomic<int> note { 0 }; std::atomic<bool> accent { false }; std::atomic<float> mod { 0.0f }, mod2 { 0.0f }; };
     std::array<Step, numSteps> steps;
     std::atomic<int> seqLength { 16 };
     std::atomic<float> touch { 0.0f };      // the touch strip on the screen (like aftertouch)
@@ -108,7 +110,7 @@ private:
     struct Voice
     {
         bool active = false, released = false;
-        int note = 60; float vel = 1.0f, rnd = 0.0f;
+        int note = 60, channel = 1; float vel = 1.0f, rnd = 0.0f;
         double hz = 261.6, targetHz = 261.6;
         float ampEnv = 0.0f, modEnv = 0.0f; int ampStage = 0, modStage = 0;
         float cyc = 0.0f; int cycStage = 0;
@@ -139,7 +141,9 @@ private:
     long long voiceCounter = 0;
     float bend = 0.0f, wheel = 0.0f, pressure = 0.0f;
     double lfo1Ph = 0.0, lfo2Ph = 0.0; float lfo1 = 0, lfo2 = 0, lfo1Hold = 0, lfo2Hold = 0, wander1 = 0, wander2 = 0;
-    float seqMod = 0.0f;
+    float seqMod = 0.0f, seqMod2 = 0.0f;
+    int curChannel = 1;
+    std::array<float, 17> chBend {}, chPress {}, chSlide {};   // MPE: per MIDI channel
     std::array<int8_t, 128> chordOf {}, scaleOf {}, rootOf {};          // which chord each key started (so its note-off ends the same notes)
     void key (int note, float vel, bool on, const Settings&);
     // phaser + crusher

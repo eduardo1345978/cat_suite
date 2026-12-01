@@ -395,7 +395,7 @@ float Engine::modSource (int src, const Voice& v) const
         case SrcVel: return v.vel;
         case SrcKey: return (float) (v.note - 60) / 36.0f;
         case SrcWheel: return wheel;
-        case SrcPressure: return jmax (pressure, touch.load());
+        case SrcPressure: return jmax (pressure, touch.load(), chPress[(size_t) v.channel]);
         case SrcRandom: return v.rnd;
         case SrcSeq: return seqMod;
         default: return 0.0f;
@@ -406,6 +406,7 @@ void Engine::startVoice (Voice& v, int note, float vel, const Settings& s, bool 
 {
     const double hz = 440.0 * std::pow (2.0, (note - 69) / 12.0);
     v.note = note; v.targetHz = hz;
+    v.channel = jlimit (1, 16, curChannel);
     if (legato && v.active && ! v.released) return;            // legato: only the pitch glides
     if (s.glide <= 0.001f || ! v.active) v.hz = hz;
     // a voice that still sounds is NOT reset to zero (that is a click): the envelopes start again from where they are,
@@ -520,6 +521,14 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
         const float cycBackup = v.cyc; v.cyc = cycShaped;
         for (auto& d : v.mods) d = 0.0f;
         for (auto& sl : s.slots) if (sl.src > 0 && sl.dst > 0 && std::abs (sl.amt) > 0.001f) v.mods[sl.dst] += sl.amt * modSource (sl.src, v);
+        // the sequencer's MOD LANES, straight to their targets (no matrix needed)
+        if (s.arpMode == ArpSeq)
+        {
+            if (s.lane1Dst > 0 && s.lane1Dst < numDests) v.mods[s.lane1Dst] += seqMod * s.lane1Amt;
+            if (s.lane2Dst > 0 && s.lane2Dst < numDests) v.mods[s.lane2Dst] += seqMod2 * s.lane2Amt;
+        }
+        // MPE SLIDE (CC 74, moving your finger up / down the key) opens the filter and turns the timbre
+        if (s.mpe) { const float sl = chSlide[(size_t) v.channel]; v.mods[DstCutoff] += sl * 0.45f; v.mods[DstATimbre] += sl * 0.3f; }
         if (s.motion > 0.001f)
         {
             // the MOTION macro: LFO 1 breathes the filter, LFO 2 turns the timbre and sways the voice left / right
@@ -535,7 +544,7 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
         const float bTim = jlimit (0.0f, 1.0f, s.b.timbre + md[DstBTimbre]), bSh = jlimit (0.0f, 1.0f, s.b.shape + md[DstBShape]);
         const float detune = jlimit (0.0f, 1.0f, s.detune + md[DstDetune]);
         const float noiseLv = jlimit (0.0f, 1.0f, s.noise + md[DstNoise]);
-        const double pitchMul = std::pow (2.0, (md[DstPitch] * 12.0 + bend * s.bendRange) / 12.0);
+        const double pitchMul = std::pow (2.0, (md[DstPitch] * 12.0 + bend * s.bendRange + (s.mpe ? chBend[(size_t) v.channel] * 48.0f : 0.0f)) / 12.0);   // MPE bends +-48 semitones
         const float keyOct = s.keyTrack * (float) (v.note - 60) / 12.0f;
         float fc = 20.0f * std::pow (2.0f, s.cutoff * 10.0f + s.envAmt * v.modEnv * 7.0f + md[DstCutoff] * 5.0f + keyOct);
         fc = jlimit (20.0f, (float) sr * 0.45f, fc);
@@ -692,6 +701,7 @@ void Engine::dice (Random& r)
         st.on = r.nextFloat() < 0.78f;
         st.accent = r.nextFloat() < 0.25f;
         st.mod = r.nextFloat() * 2.0f - 1.0f;
+        st.mod2 = r.nextFloat() * 2.0f - 1.0f;
     }
     steps[0].on = true; steps[0].note = 0;      // the first step: the root, always - so it still sounds like YOUR key
 }
@@ -746,7 +756,7 @@ void Engine::arpStep (const Settings& s, int, int stepSamples)
         const int k = (int) (stepIdx % len);
         seqPos = k;
         auto& st = steps[(size_t) k];
-        seqMod = st.mod.load();
+        seqMod = st.mod.load(); seqMod2 = st.mod2.load();
         if (held.empty() || ! st.on.load()) return;
         const int base = held.back();
         if (arpNote >= 0) noteOff (arpNote, s);
@@ -813,8 +823,15 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
         for (; it != midi.cend() && (*it).samplePosition <= pos; ++it)
         {
             const auto m = (*it).getMessage();
-            if (m.isNoteOn()) key (m.getNoteNumber(), m.getFloatVelocity(), true, s);
+            // MPE: channel 1 is the whole instrument, channels 2-16 each carry ONE note with its own bend / pressure / slide
+            const int ch = jlimit (1, 16, m.getChannel());
+            const bool perNote = s.mpe && ch > 1;
+            curChannel = s.mpe ? ch : 1;
+            if (m.isNoteOn()) { if (perNote) { chBend[(size_t) ch] = 0.0f; } key (m.getNoteNumber(), m.getFloatVelocity(), true, s); }
             else if (m.isNoteOff()) key (m.getNoteNumber(), 0.0f, false, s);
+            else if (perNote && m.isPitchWheel()) chBend[(size_t) ch] = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
+            else if (perNote && m.isChannelPressure()) chPress[(size_t) ch] = (float) m.getChannelPressureValue() / 127.0f;
+            else if (perNote && m.isController() && m.getControllerNumber() == 74) chSlide[(size_t) ch] = (float) m.getControllerValue() / 127.0f;
             else if (m.isPitchWheel()) bend = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
             else if (m.isController() && m.getControllerNumber() == 1) wheel = (float) m.getControllerValue() / 127.0f;
             else if (m.isChannelPressure()) pressure = (float) m.getChannelPressureValue() / 127.0f;

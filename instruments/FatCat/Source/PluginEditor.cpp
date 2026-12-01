@@ -437,6 +437,192 @@ void OutMeter::paint (Graphics& g)
     }
     g.setColour (cream); g.fillRect (bar.getX() + toX (hold) - 1.0f, bar.getY(), 2.0f, bar.getHeight());
 }
+
+static String getFactoryName (int i) { return fat::categoryNames()[FatCatProcessor::presets()[(size_t) i].category] + ": " + FatCatProcessor::presets()[(size_t) i].name; }
+
+//==============================================================================
+StringArray PresetBrowser::tagNames() { return { "Dark", "Bright", "Hard", "Soft", "Wide", "Lo-Fi", "Moving", "Mono", "Chord", "Arp" }; }
+
+StringArray PresetBrowser::tagsFor (const std::vector<std::pair<String, float>>& values)
+{
+    // the tags come from the sound's own settings - nobody has to tag 100 presets by hand
+    auto get = [&values] (const char* id, float def) { float v = def; for (auto& [k, x] : values) if (k == id) v = x; return v; };
+    StringArray t;
+    const float cut = get ("cutoff", 0.7f) + get ("macroBright", 0.0f) * 0.35f;
+    if (cut < 0.42f) t.add ("Dark");
+    if (cut > 0.78f || get ("eqHigh", 0.0f) > 3.0f) t.add ("Bright");
+    if (get ("fDrive", 0.2f) > 0.45f || get ("fxDrive", 0.0f) > 0.25f || get ("reso", 0.2f) > 0.7f) t.add ("Hard");
+    if (get ("aA", 0.03f) > 0.2f) t.add ("Soft");
+    if (get ("unison", 1.0f) >= 3.0f || get ("chorus", 0.2f) > 0.45f || get ("macroFat", 0.0f) > 0.3f || get ("macroSpace", 0.0f) > 0.3f) t.add ("Wide");
+    if (get ("crush", 0.0f) > 0.1f || get ("tape", 0.0f) > 0.2f || get ("aType", 0.0f) == 7.0f) t.add ("Lo-Fi");
+    if (get ("m2src", 0.0f) > 0.0f || get ("macroMotion", 0.0f) > 0.2f || get ("phaser", 0.0f) > 0.2f) t.add ("Moving");
+    if (get ("voiceMode", 0.0f) > 0.5f) t.add ("Mono");
+    if (get ("chord", 0.0f) > 0.5f) t.add ("Chord");
+    if (get ("arpMode", 0.0f) > 0.5f) t.add ("Arp");
+    return t;
+}
+
+PresetBrowser::PresetBrowser (FatCatProcessor& p) : processor (p)
+{
+    auto chip = [this] (OwnedArray<TextButton>& arr, const String& text)
+    {
+        auto* b = arr.add (new TextButton (text));
+        b->setClickingTogglesState (false);
+        b->setColour (TextButton::buttonColourId, Colour (0xff2a282d));
+        b->setColour (TextButton::buttonOnColourId, orange);
+        b->setColour (TextButton::textColourOffId, cream);
+        b->setColour (TextButton::textColourOnId, Colours::black);
+        addAndMakeVisible (b);
+        return b;
+    };
+    auto* allChip = chip (catChips, "ALL");
+    allChip->onClick = [this] { category = -1; refresh(); };
+    for (int i = 0; i < 8; ++i) chip (catChips, fat::categoryNames()[i].toUpperCase())->onClick = [this, i] { category = category == i ? -1 : i; refresh(); };
+    chip (catChips, String::fromUTF8 ("\xe2\x98\x85 FAVOURITES"))->onClick = [this] { category = category == 8 ? -1 : 8; refresh(); };
+    chip (catChips, "YOURS")->onClick = [this] { category = category == 9 ? -1 : 9; refresh(); };
+    for (auto& t : tagNames())
+        chip (tagChips, t)->onClick = [this, t] { if (activeTags.contains (t)) activeTags.removeString (t); else activeTags.add (t); refresh(); };
+
+    for (auto* ed : { &search, &saveName })
+    {
+        ed->setColour (TextEditor::backgroundColourId, Colour (0xff141316));
+        ed->setColour (TextEditor::outlineColourId, edgeC);
+        ed->setColour (TextEditor::focusedOutlineColourId, orange);
+        ed->setColour (TextEditor::textColourId, cream);
+        ed->setFont (cat::catFont (15.0f, false));
+        addAndMakeVisible (ed);
+    }
+    search.setTextToShowWhenEmpty ("search...  (name, category or tag)", dim);
+    search.onTextChange = [this] { refresh(); };
+    saveName.setTextToShowWhenEmpty ("name of your sound", dim);
+    for (int i = 0; i < 8; ++i) saveCategory.addItem (fat::categoryNames()[i], i + 1);
+    saveCategory.setSelectedId (2, dontSendNotification);
+    addAndMakeVisible (saveCategory);
+    saveButton.setColour (TextButton::buttonColourId, orange);
+    saveButton.setColour (TextButton::textColourOffId, Colours::black);
+    saveButton.onClick = [this]
+    {
+        const auto nm = saveName.getText().trim();
+        if (nm.isEmpty()) { saveName.grabKeyboardFocus(); return; }
+        processor.presetManager.saveUser (saveCategory.getText() + "- " + nm);   // the category goes into the file name, so it survives anywhere
+        saveName.clear();
+        category = 9;
+        refresh();
+    };
+    addAndMakeVisible (saveButton);
+    closeButton.onClick = [this] { if (onClose) onClose(); };
+    addAndMakeVisible (closeButton);
+    list.setRowHeight (26);
+    list.setColour (ListBox::backgroundColourId, Colour (0xff141316));
+    addAndMakeVisible (list);
+}
+
+void PresetBrowser::refresh()
+{
+    all.clear();
+    const auto& ps = FatCatProcessor::presets();
+    for (int i = 0; i < (int) ps.size(); ++i)
+        all.push_back ({ ps[(size_t) i].name, fat::categoryNames()[ps[(size_t) i].category], cat::PresetManager::factoryKey (getFactoryName (i)), i, {}, tagsFor (ps[(size_t) i].values) });
+    for (auto& f : processor.presetManager.userPresets())
+    {
+        auto n = f.getFileNameWithoutExtension();
+        String c = "Yours";
+        if (n.contains ("- ") && fat::categoryNames().contains (n.upToFirstOccurrenceOf ("- ", false, false))) { c = n.upToFirstOccurrenceOf ("- ", false, false); n = n.fromFirstOccurrenceOf ("- ", false, false); }
+        all.push_back ({ n, c, cat::PresetManager::userKey (f), -1, f, {} });
+    }
+    shown.clear();
+    const auto q = search.getText().trim().toLowerCase();
+    for (auto& r : all)
+    {
+        if (category >= 0 && category < 8 && r.category != fat::categoryNames()[category]) continue;
+        if (category == 8 && ! processor.presetManager.isFavourite (r.key)) continue;
+        if (category == 9 && r.factory >= 0) continue;
+        bool tagsOk = true; for (auto& t : activeTags) tagsOk = tagsOk && r.tags.contains (t);
+        if (! tagsOk) continue;
+        if (q.isNotEmpty() && ! (r.name.toLowerCase().contains (q) || r.category.toLowerCase().contains (q) || r.tags.joinIntoString (" ").toLowerCase().contains (q))) continue;
+        shown.push_back (r);
+    }
+    for (int i = 0; i < catChips.size(); ++i) catChips[i]->setToggleState (i == 0 ? category < 0 : category == i - 1, dontSendNotification);
+    for (auto* t : tagChips) t->setToggleState (activeTags.contains (t->getButtonText()), dontSendNotification);
+    list.updateContent();
+    repaint();
+}
+
+void PresetBrowser::paint (Graphics& g)
+{
+    g.fillAll (Colours::black.withAlpha (0.6f));
+    auto r = getLocalBounds().reduced (60, 40).toFloat();
+    g.setColour (panelC); g.fillRoundedRectangle (r, 10.0f);
+    g.setColour (orange); g.drawRoundedRectangle (r, 10.0f, 1.5f);
+    g.setFont (cat::catFont (20.0f, true)); g.setColour (cream);
+    g.drawText ("PRESETS", r.reduced (20.0f, 12.0f).removeFromTop (26.0f), Justification::centredLeft);
+    g.setFont (cat::catFont (12.0f, false)); g.setColour (dim);
+    g.drawText (String ((int) shown.size()) + " of " + String ((int) all.size()) + " sounds", r.reduced (130.0f, 12.0f).removeFromTop (26.0f), Justification::centredLeft);
+    g.drawText ("SAVE YOUR SOUND:", r.reduced (20.0f, 14.0f).removeFromBottom (28.0f), Justification::centredLeft);
+}
+
+void PresetBrowser::resized()
+{
+    auto r = getLocalBounds().reduced (60, 40).reduced (20, 12);
+    auto top = r.removeFromTop (28);
+    closeButton.setBounds (top.removeFromRight (80));
+    search.setBounds (top.removeFromRight (360).reduced (10, 0));
+    r.removeFromTop (8);
+    auto cats = r.removeFromTop (26);
+    for (auto* c : catChips) { c->setBounds (cats.removeFromLeft (c->getBestWidthForHeight (26) + 14)); cats.removeFromLeft (4); }
+    r.removeFromTop (6);
+    auto tags = r.removeFromTop (24);
+    for (auto* t : tagChips) { t->setBounds (tags.removeFromLeft (t->getBestWidthForHeight (24) + 10)); tags.removeFromLeft (4); }
+    r.removeFromTop (8);
+    auto bottom = r.removeFromBottom (30);
+    bottom.removeFromLeft (140);
+    saveName.setBounds (bottom.removeFromLeft (280)); bottom.removeFromLeft (8);
+    saveCategory.setBounds (bottom.removeFromLeft (120)); bottom.removeFromLeft (8);
+    saveButton.setBounds (bottom.removeFromLeft (90));
+    r.removeFromBottom (8);
+    list.setBounds (r);
+}
+
+void PresetBrowser::paintListBoxItem (int row, Graphics& g, int w, int h, bool selected)
+{
+    if (! isPositiveAndBelow (row, (int) shown.size())) return;
+    const auto& it = shown[(size_t) row];
+    const bool current = (it.factory >= 0 && it.factory == processor.currentPreset.load() && processor.patchName.isEmpty());
+    g.setColour (selected || current ? orange.withAlpha (0.25f) : (row % 2 ? Colour (0xff19181b) : Colour (0xff141316)));
+    g.fillRect (0, 0, w, h);
+    const bool fav = processor.presetManager.isFavourite (it.key);
+    g.setFont (cat::catFont (16.0f, true)); g.setColour (fav ? amber : Colour (0xff4a464e));
+    g.drawText (String::fromUTF8 (fav ? "\xe2\x98\x85" : "\xe2\x98\x86"), 4, 0, 24, h, Justification::centred);
+    g.setFont (cat::catFont (14.0f, true)); g.setColour (cream);
+    g.drawText (it.name, 34, 0, 260, h, Justification::centredLeft);
+    g.setFont (cat::catFont (12.0f, false)); g.setColour (it.factory < 0 ? green : dim);
+    g.drawText (it.factory < 0 ? it.category + "  (yours)" : it.category, 300, 0, 140, h, Justification::centredLeft);
+    int x = 450;
+    g.setFont (cat::catFont (11.0f, true));
+    for (auto& t : it.tags)
+    {
+        const int tw = (int) GlyphArrangement::getStringWidth (g.getCurrentFont(), t) + 12;
+        g.setColour (Colour (0xff2e2b32)); g.fillRoundedRectangle ((float) x, 5.0f, (float) tw, (float) h - 10.0f, 4.0f);
+        g.setColour (dim); g.drawText (t, x, 0, tw, h, Justification::centred);
+        x += tw + 4;
+    }
+}
+
+void PresetBrowser::listBoxItemClicked (int row, const MouseEvent& e)
+{
+    if (! isPositiveAndBelow (row, (int) shown.size())) return;
+    const auto it = shown[(size_t) row];
+    if (e.x < 30) { processor.presetManager.toggleFavourite (it.key); refresh(); return; }   // the star
+    if (it.factory >= 0) { processor.applyPreset (it.factory); processor.updateHostDisplay (AudioProcessor::ChangeDetails().withProgramChanged (true)); }
+    else processor.presetManager.loadUser (it.file);
+    list.repaint();
+}
+
+void PresetBrowser::listBoxItemDoubleClicked (int row, const MouseEvent& e)
+{
+    listBoxItemClicked (row, e);
+    if (e.x >= 30 && onClose) onClose();
+}
 //==============================================================================
 FatCatEditor::K* FatCatEditor::add (const String& id, const String& caption, Colour col)
 {
@@ -486,6 +672,14 @@ FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
     undoButton.setColour (TextButton::textColourOffId, cream);
     undoButton.onClick = [this] { processor.undo(); oled.refresh(); };
     addAndMakeVisible (randomButton);
+    browseButton.setColour (TextButton::buttonColourId, Colour (0xff3a3540));
+    browseButton.setColour (TextButton::textColourOffId, amber);
+    browseButton.setTooltip ("BROWSE: search, favourites, tags, save your own sound into a category");
+    browseButton.onClick = [this] { browser.refresh(); browser.setVisible (true); browser.toFront (true); };
+    addAndMakeVisible (browseButton);
+    addChildComponent (browser);
+    browser.onClose = [this] { browser.setVisible (false); oled.refresh(); };
+    if (SystemStats::getEnvironmentVariable ("FAT_SHOW_BROWSER", {}).isNotEmpty()) { browser.refresh(); browser.setVisible (true); }   // for the docs screenshot
     addAndMakeVisible (undoButton);
 
     for (auto w : { String ("a"), String ("b") })
@@ -534,6 +728,7 @@ FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
     keys.setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, orange.withAlpha (0.3f));
     addAndMakeVisible (keys);
     resized();
+    browser.toFront (false);   // the browser lies over everything when it is open
     oled.refresh();
     startTimerHz (30);
 }
@@ -613,7 +808,9 @@ void FatCatEditor::resized()
 
     // top bar
     presetBar.setBounds (290, 10, 300, 30);
-    for (int i = 0; i < 8; ++i) categoryButtons[(size_t) i].setBounds (598 + i * 61, 12, 58, 26);
+    browseButton.setBounds (598, 12, 70, 26);
+    for (int i = 0; i < 8; ++i) categoryButtons[(size_t) i].setBounds (672 + i * 52, 12, 49, 26);
+    browser.setBounds (getLocalBounds());
     meter.setBounds (1092, 17, 72, 16);
     randomButton.setBounds (1170, 10, 80, 30);
     undoButton.setBounds (1254, 10, 56, 30);
