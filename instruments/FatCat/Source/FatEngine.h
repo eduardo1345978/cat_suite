@@ -132,7 +132,7 @@ private:
     juce::Random rng { 31337 };
     // fx
     std::vector<float> chL, chR, dlL, dlR;
-    int chW = 0, dlW = 0; double chPh = 0.0; float dlLp = 0, dlLp2 = 0;
+    int chW = 0, dlW = 0; double chPh = 0.0, chPh2 = 0.0; float dlLp = 0, dlLp2 = 0;
     juce::Reverb verb;
     juce::SmoothedValue<float> outS;
     float dcXL = 0, dcYL = 0, dcXR = 0, dcYR = 0;

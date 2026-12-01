@@ -485,10 +485,10 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
         // Perfectly still, perfectly in tune oscillators are what makes a synth sound "digital".
         if (--v.driftIn <= 0)
         {
-            v.driftIn = 600 + rng.nextInt (900);   // a new goal every ~0.2-0.5 s
+            v.driftIn = 4500 + rng.nextInt (6000);   // a new goal every ~1.5-3.5 s (slow, like a warming-up circuit)
             for (auto& d : v.driftTo) d = rng.nextFloat() * 2.0f - 1.0f;
         }
-        for (size_t k = 0; k < v.drift.size(); ++k) v.drift[k] += (v.driftTo[k] - v.drift[k]) * 0.004f;
+        for (size_t k = 0; k < v.drift.size(); ++k) v.drift[k] += (v.driftTo[k] - v.drift[k]) * 0.0006f;
         v.cutDrift += ((v.driftTo[0] * 0.5f + v.rnd * 0.5f) - v.cutDrift) * 0.002f;
         const float cycShaped = s.cycShape < 0.5f ? std::pow (v.cyc, 1.0f + (0.5f - s.cycShape) * 6.0f) : 1.0f - std::pow (1.0f - v.cyc, 1.0f + (s.cycShape - 0.5f) * 6.0f);
         const float cycBackup = v.cyc; v.cyc = cycShaped;
@@ -543,7 +543,7 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
                     // the spread curve: the outer copies go further out (like the classic supersaw), up to +-0.8 semitone,
                     // plus each copy's own drift (about +-4 cents, more when DETUNE is up)
                     const float curve = pos * (0.35f + 0.65f * std::abs (pos));
-                    const float cents = curve * detune * detune * 80.0f + v.drift[(size_t) (which * maxUnison + u)] * (2.5f + detune * 4.0f);
+                    const float cents = curve * detune * detune * 80.0f + v.drift[(size_t) (which * maxUnison + u)] * (un > 1 ? 0.6f + detune * 1.2f : 0.35f);   // about 1 cent - you feel it, you don't hear it as out of tune
                     const double hz = base * std::pow (2.0, cents / 1200.0);
                     const float smp = oscSample (o, os, u, hz / sr, w, t, sh, hz) * os.level / std::sqrt ((float) un);
                     const float p = 0.5f + pos * s.spread * 0.5f;
@@ -760,7 +760,10 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
         if (s.fxDrive > 0.001f) { const float k = 1.0f + s.fxDrive * 6.0f; l = std::tanh (l * k) / std::sqrt (k); r = std::tanh (r * k) / std::sqrt (k); }
         if (s.chorus > 0.001f)
         {
-            chPh += 0.5 / sr; if (chPh > 1.0) chPh -= 1.0;
+            // ENSEMBLE (like the chorus in a Juno or a string machine): 3 delayed copies per side, each swaying
+            // a third of a cycle apart, plus a fast shimmer - many slightly different copies = full, not louder
+            chPh += 0.6 / sr; if (chPh > 1.0) chPh -= 1.0;
+            chPh2 += 5.5 / sr; if (chPh2 > 1.0) chPh2 -= 1.0;
             chL[(size_t) chW] = l; chR[(size_t) chW] = r;
             auto rd = [&] (const std::vector<float>& b, double ms)
             {
@@ -768,10 +771,19 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
                 const int i0 = (int) rp; const float f = (float) (rp - i0);
                 return b[(size_t) i0] + f * (b[(size_t) ((i0 + 1) % 4096)] - b[(size_t) i0]);
             };
-            const float wl = rd (chL, 9.0 + 3.5 * std::sin (twoPi * chPh)), wr = rd (chR, 9.0 + 3.5 * std::cos (twoPi * chPh));
+            float wl = 0.0f, wr = 0.0f;
+            for (int t = 0; t < 3; ++t)
+            {
+                const double off = t / 3.0;
+                const double slow = std::sin (twoPi * (chPh + off)), fast = std::sin (twoPi * (chPh2 + off)) * 0.12;
+                wl += rd (chL, 11.0 + 4.0 * (slow + fast));
+                wr += rd (chL, 13.0 + 4.0 * (-slow + fast));   // the right side: the LEFT input, swaying the other way = wide even for a mono sound   // the right side sways the other way
+            }
             chW = (chW + 1) % 4096;
-            l = l * (1.0f - 0.25f * s.chorus) + wr * 0.55f * s.chorus;
-            r = r * (1.0f - 0.25f * s.chorus) + wl * 0.55f * s.chorus;
+            // equal power: as the wet copies come in, the dry goes down - the level stays, the sound gets wider
+            const float wet = s.chorus * 0.7f, dry = std::sqrt (1.0f - wet * wet * 0.6f);
+            l = l * dry + wl / 3.0f * wet * 1.25f;
+            r = r * dry + wr / 3.0f * wet * 1.25f;
         }
         if (s.delay > 0.001f)
         {

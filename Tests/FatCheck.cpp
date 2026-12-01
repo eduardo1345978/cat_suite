@@ -166,6 +166,36 @@ int main()
             check (r.finite && r.peak > 0.02f && r.peak <= 1.0f, "osc " + String (w).toUpperCase() + " " + fat::oscTypeNames()[t] + " sounds (peak " + String (r.peak, 2) + ")");
         }
 
+    {   // IN TUNE: A4 = 440 Hz, and it stays there (the analog drift is only about a cent)
+        auto p = make (0);
+        for (auto [id, v] : std::vector<std::pair<const char*, float>> { { "unison", 1 }, { "bLevel", 0 }, { "sub", 0 }, { "glide", 0 }, { "cutoff", 0.55f }, { "reso", 0 },
+                                                                       { "fDrive", 0 }, { "reverb", 0 }, { "delay", 0 }, { "chorus", 0 }, { "m1amt", 0 }, { "aS", 1 }, { "aD", 0 } })
+            set (*p, id, v);
+        AudioBuffer<float> buf (2, block); std::vector<float> x;
+        for (int pos = 0; pos < (int) (4.0 * sr); pos += block)
+        {
+            MidiBuffer midi; if (pos == 0) midi.addEvent (MidiMessage::noteOn (1, 69, (uint8) 100), 0);
+            buf.clear(); p->processBlock (buf, midi);
+            for (int i = 0; i < block; ++i) x.push_back (buf.getSample (0, i));
+        }
+        // the exact frequency in each half second: rising zero crossings, interpolated between samples
+        double worst = 0;
+        for (double t0 = 0.5; t0 + 0.5 <= 4.0; t0 += 0.5)
+        {
+            std::vector<double> cr;
+            float lp = 0, prev = 0;
+            for (size_t i = (size_t) (t0 * sr) - 2000; i < (size_t) ((t0 + 0.5) * sr); ++i)
+            {
+                lp += 0.15f * (x[i] - lp);
+                if (i >= (size_t) (t0 * sr) && prev <= 0 && lp > 0) cr.push_back ((double) i - 1.0 + prev / (prev - lp));
+                prev = lp;
+            }
+            if (cr.size() < 10) { worst = 999; break; }
+            const double hz = (double) (cr.size() - 1) / ((cr.back() - cr.front()) / sr);
+            worst = jmax (worst, std::abs (1200.0 * std::log2 (hz / 440.0)));
+        }
+        check (worst < 3.0, "IN TUNE: A4 stays at 440 Hz (worst " + String (worst, 2) + " cents over 4 s)");
+    }
     {   // UNISON: wider
         auto p1 = make (0), p7 = make (0);
         for (auto* p : { p1.get(), p7.get() }) { set (*p, "bLevel", 0.0f); set (*p, "spread", 1.0f); set (*p, "width", 0.0f); set (*p, "chorus", 0.0f); set (*p, "reverb", 0.0f); set (*p, "delay", 0.0f); }
@@ -185,7 +215,7 @@ int main()
             }
     {   // glide: the pitch slides
         auto p = make (0);
-        set (*p, "voiceMode", 2.0f); set (*p, "glide", 0.6f); set (*p, "bLevel", 0.0f); set (*p, "sub", 0.0f); set (*p, "aType", 0.0f); set (*p, "aWave", 0.0f); set (*p, "cutoff", 1.0f); set (*p, "reverb", 0.0f); set (*p, "delay", 0.0f); set (*p, "chorus", 0.0f);
+        set (*p, "voiceMode", 2.0f); set (*p, "glide", 0.6f); set (*p, "bLevel", 0.0f); set (*p, "sub", 0.0f); set (*p, "unison", 1.0f); set (*p, "aType", 0.0f); set (*p, "aWave", 0.0f); set (*p, "cutoff", 1.0f); set (*p, "reverb", 0.0f); set (*p, "delay", 0.0f); set (*p, "chorus", 0.0f);
         // the legato check: a held note, then a second one - the pitch passes through the middle
         AudioBuffer<float> buf (2, block); std::vector<float> mono;
         for (int pos = 0; pos < (int) (1.5 * sr); pos += block)
