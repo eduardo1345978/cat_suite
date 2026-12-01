@@ -20,7 +20,7 @@
 */
 namespace fat
 {
-enum OscType { Basic = 0, SuperSaw, Wavetable, FM, Harmonic, String, Vocal, Chip, Fold, Sync, NoiseOsc, numOscTypes };
+enum OscType { Basic = 0, SuperSaw, Wavetable, FM, Harmonic, String, Vocal, Chip, Fold, Sync, NoiseOsc, SampleOsc, GranularOsc, numOscTypes };
 juce::StringArray oscTypeNames();
 /** what WAVE / TIMBRE / SHAPE do for each kind, for the screen */
 juce::StringArray oscKnobNames (int type);
@@ -98,6 +98,15 @@ public:
     void dice (juce::Random&);
     int activeVoices() const;
 
+    /** SAMPLE + GRANULAR oscillators play this sound. Loading happens on the message thread: the new sound is
+        built completely, then swapped in with one atomic pointer (the old ones are kept, so the audio never reads freed memory). */
+    struct SampleData { std::vector<float> d; double rate = 48000.0; int rootNote = 60; juce::String name; };
+    bool loadSample (const juce::File&);
+    void useBuiltInSample();
+    juce::String sampleName() const { return sample.load()->name; }
+    juce::File samplePath;
+    const SampleData& currentSample() const { return *sample.load(); }
+
 private:
     struct Osc
     {
@@ -106,6 +115,9 @@ private:
         std::vector<float> ks; int ksPos = 0; float ksLast = 0.0f;
         float n1 = 0.0f, n2 = 0.0f, f1a = 0, f1b = 0, f2a = 0, f2b = 0, f3a = 0, f3b = 0;
         int chipStep = 0;
+        struct Grain { double pos = 0.0; int age = 0, len = 0; bool on = false; };
+        std::array<Grain, maxUnison * 4> grains {};
+        std::array<int, maxUnison> nextGrain {};
     };
     struct Voice
     {
@@ -132,6 +144,8 @@ private:
     void renderVoice (Voice&, float* L, float* R, int n, const Settings&);
     float oscSample (Osc&, const OscSettings&, int u, double dt, float wave, float timbre, float shape, double hz);
     void initOsc (Osc&, const OscSettings&, double hz, float vel);
+    std::atomic<SampleData*> sample { nullptr };
+    std::vector<std::unique_ptr<SampleData>> samples;     // every sound ever loaded (never freed while running)
     void arpStep (const Settings&, int pos, int stepSamples);
     float modSource (int src, const Voice&) const;
 

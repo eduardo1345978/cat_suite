@@ -98,6 +98,22 @@ private:
     FatCatProcessor& processor;
 };
 
+/** XY PAD: one finger moves two macros at once (the targets are picked next to it). Double-click = back to 0. */
+class XYPad : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit XYPad (FatCatProcessor& p) : processor (p) { setTooltip ("XY PAD: drag = 2 macros at once (pick X and Y targets on the left). Double-click = reset."); }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override { move (e); }
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+private:
+    void move (const juce::MouseEvent&);
+    void setParam (const char* id, float v);
+    FatCatProcessor& processor;
+};
+
 /** The output meter (top right). */
 class OutMeter : public juce::Component, public juce::SettableTooltipClient
 {
@@ -155,6 +171,13 @@ private:
     cat::PresetBar presetBar { processor.presetManager, "" };
     std::array<juce::TextButton, 8> categoryButtons;
     juce::TextButton randomButton { "RANDOM" }, undoButton { "UNDO" }, diceButton { "DICE" }, browseButton { "BROWSE" };
+    juce::TextButton f1Tab { "F1" }, f2Tab { "F2" }, setA { "SET A" }, setB { "SET B" }, morphOnButton { "MORPH" };
+    juce::TextButton loadA { "LOAD SAMPLE" }, loadB { "LOAD SAMPLE" };
+    std::unique_ptr<juce::FileChooser> chooser;
+    void loadSample();
+    void showFilter (bool two);
+    bool filterTwo = false;
+    XYPad xy { processor };
     PresetBrowser browser { processor };
     OledView oled { processor };
     MatrixView matrix { processor };

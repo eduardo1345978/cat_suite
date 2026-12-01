@@ -343,7 +343,10 @@ int main()
             const auto r = run (*p, 6.0, { 60 }, 0.5);
             const auto& ref = String (id) == "eqHigh" ? rOpen : r0;
             double d = 0, late = 0; for (size_t i = 0; i < r.mono.size(); ++i) { d += std::abs (r.mono[i] - ref.mono[i]); if (i > (size_t) (5.0 * sr)) late = jmax (late, (double) std::abs (r.mono[i])); }
-            check (r.finite && r.peak <= 1.0f && d / (double) r.mono.size() > 0.0005 && late < 0.5, String (what) + ": changes the sound, does not run away (late " + String (late, 3) + ")");
+            // EQ high: measure the highs themselves (the sample-to-sample change), they must drop
+            auto hf = [] (const Run& x) { double h = 0; for (size_t i = 1; i < x.mono.size(); ++i) { const double dd = x.mono[i] - x.mono[i - 1]; h += dd * dd; } return h; };
+            const bool changed = String (id) == "eqHigh" ? hf (r) < hf (ref) * 0.65 : d / (double) r.mono.size() > 0.0005;
+            check (r.finite && r.peak <= 1.0f && changed && late < 0.5, String (what) + ": changes the sound, does not run away (late " + String (late, 3) + ", highs " + String (hf (r) / (hf (ref) + 1e-12), 2) + "x, peak " + String (r.peak, 2) + ")");
         }
         {   // SHIMMER: the tail climbs an octave - there is energy around 2x the note
             auto p = make (presetIndex ("Square Lead")); dry (*p); set (*p, "shimmer", 1.0f); set (*p, "voiceMode", 0.0f);
@@ -443,6 +446,44 @@ int main()
         auto hfIn = [&] (double a, double b) { double h = 0, e = 0; for (size_t i = (size_t) (a * sr) + 1; i < (size_t) (b * sr); ++i) { const double d = r.mono[i] - r.mono[i - 1]; h += d * d; e += r.mono[i] * r.mono[i]; } return h / (e + 1e-12); };
         const double up = hfIn (1.05, 1.2), down = hfIn (1.3, 1.45);
         check (up > down * 1.5, "SEQ LANE 1 -> CUTOFF: the +1 steps are brighter (" + String (up, 4) + " vs " + String (down, 4) + ")");
+    }
+    {   // SAMPLE: a loaded file plays at the key's pitch (C4 = as recorded), GRANULAR makes a cloud of it, the state remembers the file
+        const File wav = File::getSpecialLocation (File::tempDirectory).getChildFile ("fatcheck_sine.wav");
+        {
+            wav.deleteFile();
+            WavAudioFormat fmt;
+            std::unique_ptr<AudioFormatWriter> w (fmt.createWriterFor (wav.createOutputStream().release(), 44100.0, 1, 16, {}, 0));
+            AudioBuffer<float> b (1, 44100 * 2);
+            for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.5f * (float) std::sin (MathConstants<double>::twoPi * 261.63 * i / 44100.0));
+            w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+        }
+        auto p = make (presetIndex ("Square Lead")); dry (*p);
+        check (p->engine.loadSample (wav) && p->engine.sampleName() == "fatcheck_sine", "SAMPLE: a WAV file loads");
+        for (auto [id, v] : std::vector<std::pair<const char*, float>> { { "aType", (float) fat::SampleOsc }, { "aWave", 0 }, { "aTimbre", 0.0f }, { "aShape", 0 }, { "unison", 1 },
+                                                                       { "glide", 0 }, { "cutoff", 1.0f }, { "m1amt", 0 }, { "m2amt", 0 }, { "voiceMode", 0 }, { "bLevel", 0 }, { "sub", 0 } }) set (*p, id, v);
+        auto pitchAt = [&] (int note) { const auto r = run (*p, 1.0, { note }, 1.0); return std::make_pair (pitchHz (r.mono, (size_t) (0.2 * sr), (size_t) (0.6 * sr)), r); };
+        const auto [c4, r4] = pitchAt (60);
+        const auto [c5, r5] = pitchAt (72);
+        if (auto dbg = SystemStats::getEnvironmentVariable ("FAT_DBG", {}); dbg.isNotEmpty())
+        {
+            const auto mode = SystemStats::getEnvironmentVariable ("FAT_DBG_MODE", "0").getIntValue();
+            if (mode == 1) { set (*p, "aType", 0.0f); set (*p, "aWave", 1.0f); }
+            if (mode == 2) { set (*p, "fDrive", 0.0f); }
+            if (mode == 3) { set (*p, "aType", 0.0f); set (*p, "aWave", 1.0f); set (*p, "fDrive", 0.0f); set (*p, "cutoff", 0.5f); }
+            const auto rr = run (*p, 1.0, { 60 }, 1.0);
+            FILE* fo = fopen (dbg.toRawUTF8(), "wb"); fwrite (rr.mono.data(), 4, rr.mono.size(), fo); fclose (fo);
+        }
+        check (std::abs (c4 - 261.63) < 3.0 && std::abs (c5 - 523.25) < 5.0 && r4.peak <= 1.0f, "SAMPLE: C4 plays it as recorded (" + String (c4, 1) + " Hz), C5 an octave up (" + String (c5, 1) + ")");
+        set (*p, "aType", (float) fat::GranularOsc); set (*p, "aWave", 0.5f); set (*p, "aTimbre", 0.5f); set (*p, "aShape", 0.4f);
+        const auto rg = run (*p, 2.0, { 60 }, 2.0);
+        double late = 0; for (size_t i = (size_t) (1.2 * sr); i < (size_t) (1.9 * sr); ++i) late += rg.mono[i] * rg.mono[i];
+        check (rg.finite && rg.peak <= 1.0f && late > 1.0, "GRANULAR: a steady cloud of grains (safe, still sounding after 1 s)");
+        MemoryBlock mb; p->getStateInformation (mb);
+        auto q = make (0); q->setStateInformation (mb.getData(), (int) mb.getSize());
+        check (q->engine.sampleName() == "fatcheck_sine", "SAMPLE: the project remembers which file was loaded");
+        auto m = make (0);
+        check (m->engine.sampleName().startsWith ("Meow"), "SAMPLE: without a file it plays the built-in MEOW");
+        wav.deleteFile();
     }
     // every preset: safe, not silent, not too loud
     for (int i = 0; i < (int) FatCatProcessor::presets().size(); ++i)

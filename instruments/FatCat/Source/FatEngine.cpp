@@ -1,17 +1,19 @@
 #include "FatEngine.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 
 using namespace juce;
 
 namespace fat
 {
-StringArray oscTypeNames()   { return { "Basic", "SuperSaw", "Wavetable", "FM", "Harmonic", "String", "Vocal", "Chip", "Fold", "Sync", "Noise" }; }
+StringArray oscTypeNames()   { return { "Basic", "SuperSaw", "Wavetable", "FM", "Harmonic", "String", "Vocal", "Chip", "Fold", "Sync", "Noise", "Sample", "Granular" }; }
 StringArray oscKnobNames (int t)
 {
     static const char* n[][3] = {
         { "SHAPE", "PULSE WIDTH", "WARMTH" }, { "SAW / SQUARE", "SPREAD", "SIDES" }, { "TABLE", "POSITION", "WARP" },
         { "RATIO", "INDEX", "FEEDBACK" }, { "STRETCH", "BRIGHTNESS", "ODD / EVEN" }, { "PLUCK", "DAMPING", "POSITION" },
         { "VOWEL", "FORMANT", "BREATH" }, { "DUTY", "BITS", "TRILL" }, { "SOURCE", "FOLD", "SYMMETRY" },
-        { "SAW / SQUARE", "SYNC", "WINDOW" }, { "COLOUR", "PITCH", "CRACKLE" } };
+        { "SAW / SQUARE", "SYNC", "WINDOW" }, { "COLOUR", "PITCH", "CRACKLE" },
+        { "START", "LOOP", "REVERSE" }, { "POSITION", "GRAIN SIZE", "SPRAY" } };
     const int i = jlimit (0, numOscTypes - 1, t);
     return { n[i][0], n[i][1], n[i][2] };
 }
@@ -152,8 +154,60 @@ const float vowelF[5][2] = { { 300, 870 }, { 570, 840 }, { 730, 1090 }, { 530, 1
 }
 
 //==============================================================================
+void Engine::useBuiltInSample()
+{
+    // the built-in sound when you have not loaded one: a synthetic "MEOW" (harmonics shaped by moving vowel formants: i -> a -> u)
+    auto sd = std::make_unique<SampleData>();
+    const double rate = 48000.0; const int n = (int) (rate * 0.9);
+    sd->d.assign ((size_t) n, 0.0f); sd->rate = rate; sd->rootNote = 72; sd->name = "Meow (built in)";
+    double ph = 0.0;
+    for (int i = 0; i < n; ++i)
+    {
+        const double t = i / rate, x = t / 0.9;
+        const double f0 = 520.0 + 180.0 * std::sin (MathConstants<double>::pi * jmin (1.0, x * 1.3)) - 90.0 * x;   // the cat's pitch: up, then down
+        ph += f0 / rate;
+        const double f1 = x < 0.4 ? 300.0 + x / 0.4 * 450.0 : 750.0 - (x - 0.4) / 0.6 * 420.0;                       // vowel: "i" -> "a" -> "u"
+        const double f2 = x < 0.4 ? 2300.0 - x / 0.4 * 1150.0 : 1150.0 - (x - 0.4) / 0.6 * 300.0;
+        double v = 0.0;
+        for (int k = 1; k <= 24; ++k)
+        {
+            const double hf = f0 * k;
+            if (hf > 9000.0) break;
+            const double a = std::exp (-std::pow (std::log (hf / f1) / 0.35, 2.0)) + 0.6 * std::exp (-std::pow (std::log (hf / f2) / 0.3, 2.0)) + 0.05;
+            v += a / std::sqrt ((double) k) * std::sin (twoPi * ph * k);
+        }
+        const double env = jmin (1.0, t / 0.04) * std::pow (1.0 - x, 0.6);
+        sd->d[(size_t) i] = (float) (v * env * 0.3);
+    }
+    float pk = 0.001f; for (auto v : sd->d) pk = jmax (pk, std::abs (v));
+    for (auto& v : sd->d) v *= 0.9f / pk;
+    sample = sd.get();
+    samples.push_back (std::move (sd));
+    samplePath = File();
+}
+
+bool Engine::loadSample (const File& f)
+{
+    AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<AudioFormatReader> r (fm.createReaderFor (f));
+    if (r == nullptr || r->lengthInSamples < 64) return false;
+    const int n = (int) jmin<int64> (r->lengthInSamples, (int64) (r->sampleRate * 20.0));   // at most 20 seconds
+    AudioBuffer<float> buf ((int) jmax (1u, r->numChannels), n);
+    r->read (&buf, 0, n, 0, true, true);
+    auto sd = std::make_unique<SampleData>();
+    sd->d.assign ((size_t) n, 0.0f); sd->rate = r->sampleRate; sd->rootNote = 60; sd->name = f.getFileNameWithoutExtension();
+    for (int c = 0; c < buf.getNumChannels(); ++c) for (int i = 0; i < n; ++i) sd->d[(size_t) i] += buf.getSample (c, i) / (float) buf.getNumChannels();
+    float pk = 0.001f; for (auto v : sd->d) pk = jmax (pk, std::abs (v));
+    for (auto& v : sd->d) v *= 0.9f / pk;   // every sample about as loud
+    sample = sd.get();
+    samples.push_back (std::move (sd));
+    samplePath = f;
+    return true;
+}
+
 Engine::Engine()
 {
+    useBuiltInSample();
     tables();
     for (auto& a : scope) a = 0.0f;
     for (auto& v : voices) { v.a.ks.assign (4096, 0.0f); v.b.ks.assign (4096, 0.0f); }
@@ -194,6 +248,13 @@ void Engine::initOsc (Osc& o, const OscSettings& s, double hz, float vel)
 {
     for (int u = 0; u < maxUnison; ++u) { o.ph[(size_t) u] = rng.nextDouble(); o.ph2[(size_t) u] = rng.nextDouble(); o.ph3[(size_t) u] = rng.nextDouble(); o.fb[(size_t) u] = 0.0f; }
     o.n1 = o.n2 = o.f1a = o.f1b = o.f2a = o.f2b = o.f3a = o.f3b = 0.0f; o.chipStep = 0;
+    if (s.type == SampleOsc)
+    {
+        const auto& sd = *sample.load();
+        const double len = (double) sd.d.size();
+        for (int u = 0; u < maxUnison; ++u) o.ph[(size_t) u] = s.shape > 0.5f ? len - 2.0 - s.wave * (len - 64.0) : s.wave * (len - 64.0);
+    }
+    if (s.type == GranularOsc) { for (auto& g : o.grains) g.on = false; for (auto& ng : o.nextGrain) ng = 0; }
     if (s.type == String)
     {
         // the string: one period of noise (bright or dull), the pluck
@@ -362,6 +423,74 @@ float Engine::oscSample (Osc& o, const OscSettings& s, int u, double dt, float w
             adv (ph, dt);
             break;
         }
+        case SampleOsc:
+        {
+            // SAMPLE: your sound, played at the key's pitch (root = C4 for a loaded file). START = where it begins,
+            // LOOP = 0: once / more: loops that much of what follows, REVERSE = plays it backwards
+            const auto& sd = *sample.load();
+            const double len = (double) sd.d.size();
+            const double ratio = hz / (440.0 * std::pow (2.0, (sd.rootNote - 69) / 12.0)) * sd.rate / sr;
+            const bool rev = shape > 0.5f;
+            const double start = wave * (len - 64.0);
+            auto at = [&sd, len] (double p) { if (p < 0.0 || p >= len - 1.0) return 0.0f; const int i = (int) p; const float f = (float) (p - i); return sd.d[(size_t) i] + (sd.d[(size_t) i + 1] - sd.d[(size_t) i]) * f; };
+            out = at (ph);
+            if (timbre > 0.05f)
+            {
+                const double loopLen = jmax (64.0, (len - start - 2.0) * timbre);
+                const double xf = jmin (256.0, loopLen * 0.25);
+                if (! rev)
+                {
+                    const double end = start + loopLen;
+                    if (ph > end - xf) { const float w = (float) ((ph - (end - xf)) / xf); out = out * (1.0f - w) + at (ph - loopLen) * w; }
+                    if (ph >= end) ph -= loopLen;
+                }
+                else
+                {
+                    const double hiEnd = len - 2.0 - start, lo = hiEnd - loopLen;
+                    if (ph < lo + xf) { const float w = (float) ((lo + xf - ph) / xf); out = out * (1.0f - w) + at (ph + loopLen) * w; }
+                    if (ph <= lo) ph += loopLen;
+                }
+            }
+            ph += rev ? -ratio : ratio;
+            break;
+        }
+        case GranularOsc:
+        {
+            // GRANULAR: many tiny slices ("grains", 10-250 ms) from around POSITION, each faded in and out, overlapping -
+            // the sound freezes into a cloud you can play. SPRAY scatters where the grains come from.
+            const auto& sd = *sample.load();
+            const int len = (int) sd.d.size();
+            const double ratio = hz / (440.0 * std::pow (2.0, (sd.rootNote - 69) / 12.0)) * sd.rate / sr;
+            const int gLen = (int) (sr * (0.01 + timbre * timbre * 0.24));
+            const int every = jmax (16, gLen / 4);    // 4 grains at once
+            auto& next = o.nextGrain[(size_t) u];
+            if (--next <= 0)
+            {
+                next = every + rng.nextInt (jmax (1, every / 3));
+                for (int k = 0; k < 4; ++k)
+                {
+                    auto& g = o.grains[(size_t) (u * 4 + k)];
+                    if (g.on) continue;
+                    const double centre = wave * (len - 1) + (rng.nextFloat() * 2.0f - 1.0f) * shape * (float) len * 0.5f;
+                    g.pos = jlimit (0.0, (double) len - 2.0, centre); g.age = 0; g.len = gLen; g.on = true;
+                    break;
+                }
+            }
+            for (int k = 0; k < 4; ++k)
+            {
+                auto& g = o.grains[(size_t) (u * 4 + k)];
+                if (! g.on) continue;
+                const int i = (int) g.pos;
+                if (i >= len - 1) { g.on = false; continue; }
+                const float f = (float) (g.pos - i);
+                const float x = sd.d[(size_t) i] + (sd.d[(size_t) i + 1] - sd.d[(size_t) i]) * f;
+                const float w = std::sin (MathConstants<float>::pi * (float) g.age / (float) g.len);   // the fade: a smooth hump, no clicks
+                out += x * w * w * 0.7f;
+                g.pos += ratio;
+                if (++g.age >= g.len) g.on = false;
+            }
+            break;
+        }
         default: break;
     }
     return out;
@@ -369,6 +498,18 @@ float Engine::oscSample (Osc& o, const OscSettings& s, int u, double dt, float w
 
 void Engine::drawCycle (const OscSettings& s, std::array<float, 128>& out)
 {
+    if (s.type == SampleOsc || s.type == GranularOsc)
+    {
+        // the whole sample, squeezed into 128 points (the loudest point of each slice, alternating up / down)
+        const auto& sd = *sample.load();
+        const size_t len = sd.d.size();
+        for (size_t i = 0; i < 128; ++i)
+        {
+            float pk = 0.0f; for (size_t k = i * len / 128; k < (i + 1) * len / 128; ++k) pk = jmax (pk, std::abs (sd.d[k]));
+            out[i] = (i % 2 ? -pk : pk);
+        }
+        return;
+    }
     Osc o; o.ks.assign (4096, 0.0f);
     const double hz = sr / 128.0;
     OscSettings s2 = s;
@@ -435,9 +576,9 @@ void Engine::startVoice (Voice& v, int note, float vel, const Settings& s, bool 
     }
     else
     {
-        // only the string needs a new pluck
-        if (s.a.type == String) initOsc (v.a, s.a, hz, vel);
-        if (s.b.type == String) initOsc (v.b, s.b, hz, vel);
+        // only the string needs a new pluck, and a sample has to start from its beginning again
+        if (s.a.type == String || s.a.type == SampleOsc) initOsc (v.a, s.a, hz, vel);
+        if (s.b.type == String || s.b.type == SampleOsc) initOsc (v.b, s.b, hz, vel);
     }
 }
 
@@ -548,10 +689,12 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
         const float keyOct = s.keyTrack * (float) (v.note - 60) / 12.0f;
         float fc = 20.0f * std::pow (2.0f, s.cutoff * 10.0f + s.envAmt * v.modEnv * 7.0f + md[DstCutoff] * 5.0f + keyOct);
         fc = jlimit (20.0f, (float) sr * 0.45f, fc);
-        const float reso = jlimit (0.0f, 1.0f, s.reso + md[DstReso]);
-        fc = jlimit (20.0f, (float) sr * 0.45f, fc * std::pow (2.0f, v.cutDrift * 0.06f));
+        // at most 18 kHz: right up near the top a resonant ladder starts to sing at ~19 kHz by itself (you barely hear it,
+        // but it eats headroom and makes the sound glassy) - so the top stays below that and the resonance fades out up there
+        fc = jlimit (20.0f, jmin (18000.0f, (float) sr * 0.375f), fc * std::pow (2.0f, v.cutDrift * 0.06f));
+        const float reso = jlimit (0.0f, 1.0f, s.reso + md[DstReso]) * (1.0f - 0.85f * jlimit (0.0f, 1.0f, (fc - 9000.0f) / 9000.0f));
         // FILTER 2 follows the same envelope, key tracking and modulation as filter 1, from its own cutoff
-        const float fc2 = jlimit (20.0f, (float) sr * 0.45f, 20.0f * std::pow (2.0f, s.f2Cutoff * 10.0f + s.envAmt * v.modEnv * 7.0f + md[DstCutoff] * 5.0f + keyOct));
+        const float fc2 = jlimit (20.0f, jmin (18000.0f, (float) sr * 0.375f), 20.0f * std::pow (2.0f, s.f2Cutoff * 10.0f + s.envAmt * v.modEnv * 7.0f + md[DstCutoff] * 5.0f + keyOct));
         const float g2Target = std::tan (MathConstants<float>::pi * fc2 / (float) sr);
         if (v.g2Now < 0.0f) v.g2Now = g2Target;
         const float g2Step = (g2Target - v.g2Now) / (float) m;

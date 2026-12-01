@@ -2050,14 +2050,14 @@ void testPinballCat()
     syn->releaseResources();
 }
 
-/** Fat-Cat: a poly synth - a chord sounds, 100 presets. */
+/** Fat-Cat: a poly synth - a chord sounds, 116 presets. */
 void testFatCat()
 {
     std::cout << "\n== Fat-Cat ==" << std::endl;
     auto syn = loadPlugin (FATCAT_VST3);
     if (syn == nullptr) { ++failures; return; }
     check (syn->getPluginDescription().isInstrument && syn->getTotalNumOutputChannels() == 2, "Fat-Cat is a stereo instrument");
-    check (syn->getNumPrograms() == 100 && syn->getProgramName (0) == "Bass: Fat Saw Bass", "Fat-Cat has its 100 presets");
+    check (syn->getNumPrograms() == 116 && syn->getProgramName (0) == "Bass: Fat Saw Bass", "Fat-Cat has its 116 presets");
     syn->setCurrentProgram (20);
     syn->prepareToPlay (sampleRate, blockSize);
     juce::AudioBuffer<float> audio (2, blockSize);

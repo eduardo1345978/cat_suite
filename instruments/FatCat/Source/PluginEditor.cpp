@@ -80,9 +80,10 @@ void OledView::paint (Graphics& g)
         g.strokePath (p, PathStrokeType (1.8f));
     };
     auto s = processor.settings();
-    drawWave (waves.removeFromLeft (waves.getWidth() * 0.5f - 3.0f), waveA, oledInk, "A " + fat::oscTypeNames()[s.a.type].toUpperCase(), s.a.level);
+    auto label = [this] (const char* w, int t) { return String (w) + " " + (t >= fat::SampleOsc ? fat::oscTypeNames()[t].toUpperCase() + ": " + processor.engine.sampleName().toUpperCase() : fat::oscTypeNames()[t].toUpperCase()); };
+    drawWave (waves.removeFromLeft (waves.getWidth() * 0.5f - 3.0f), waveA, oledInk, label ("A", s.a.type), s.a.level);
     waves.removeFromLeft (6.0f);
-    drawWave (waves, waveB, amber, "B " + fat::oscTypeNames()[s.b.type].toUpperCase(), s.b.level);
+    drawWave (waves, waveB, amber, label ("B", s.b.type), s.b.level);
     in.removeFromTop (6.0f);
 
     // the output scope
@@ -251,12 +252,16 @@ void SeqView::paint (Graphics& g)
         g.setColour (st.accent.load() ? pinkC : Colour (0xff3a373e)); g.fillRoundedRectangle (acc, 2.0f);
         auto on = Rectangle<float> (col.getX() + 4.0f, h - 30.0f, col.getWidth() - 8.0f, 10.0f);
         g.setColour (st.on.load() ? (i == pos ? cream : orange) : Colour (0xff3a373e)); g.fillRoundedRectangle (on, 2.0f);
-        auto lane = Rectangle<float> (col.getX() + 3.0f, h - 16.0f, col.getWidth() - 6.0f, 14.0f);
-        g.setColour (Colour (0xff121114)); g.fillRect (lane);
-        const float m = st.mod.load();
-        g.setColour (green.withAlpha (0.8f));
-        g.fillRect (m >= 0 ? lane.withTrimmedTop (lane.getHeight() * 0.5f * (1.0f - m)).withHeight (lane.getHeight() * 0.5f * m)
-                           : lane.withTrimmedTop (lane.getHeight() * 0.5f).withHeight (lane.getHeight() * 0.5f * -m));
+        // the 2 MOD LANES: green = lane 1, cyan = lane 2 (each a bar from its middle line)
+        for (int ln = 0; ln < 2; ++ln)
+        {
+            auto lane = Rectangle<float> (col.getX() + 3.0f, h - 18.0f + ln * 9.0f, col.getWidth() - 6.0f, 8.0f);
+            g.setColour (Colour (0xff121114)); g.fillRect (lane);
+            const float m = ln == 0 ? st.mod.load() : st.mod2.load();
+            g.setColour ((ln == 0 ? green : Colour (0xff4fd8ff)).withAlpha (0.85f));
+            g.fillRect (m >= 0 ? lane.withTrimmedTop (lane.getHeight() * 0.5f * (1.0f - m)).withHeight (lane.getHeight() * 0.5f * m)
+                               : lane.withTrimmedTop (lane.getHeight() * 0.5f).withHeight (lane.getHeight() * 0.5f * -m));
+        }
     }
 }
 
@@ -269,7 +274,7 @@ void SeqView::edit (const MouseEvent& e, bool first)
     {
         if (e.position.y < 12.0f) { st.accent = ! st.accent.load(); dragMode = 0; repaint(); return; }
         if (e.position.y > h - 32.0f && e.position.y < h - 18.0f) { st.on = ! st.on.load(); dragMode = 0; repaint(); return; }
-        dragMode = e.position.y >= h - 18.0f ? 2 : 1;
+        dragMode = e.position.y >= h - 9.0f ? 3 : e.position.y >= h - 18.0f ? 2 : 1;
     }
     if (dragMode == 1)
     {
@@ -277,13 +282,14 @@ void SeqView::edit (const MouseEvent& e, bool first)
         st.note = jlimit (-24, 24, roundToInt ((mid - e.position.y) / unit));
         st.on = true;
     }
-    if (dragMode == 2) st.mod = jlimit (-1.0f, 1.0f, ((h - 9.0f) - e.position.y) / 7.0f);
+    if (dragMode == 2) st.mod = jlimit (-1.0f, 1.0f, ((h - 14.0f) - e.position.y) / 4.0f);
+    if (dragMode == 3) st.mod2 = jlimit (-1.0f, 1.0f, ((h - 5.0f) - e.position.y) / 4.0f);
     repaint();
 }
 
 void SeqView::mouseDown (const MouseEvent& e)
 {
-    if (e.mods.isPopupMenu()) { auto& st = processor.engine.steps[(size_t) stepAt (e.position.x)]; st.note = 0; st.mod = 0.0f; repaint(); return; }
+    if (e.mods.isPopupMenu()) { auto& st = processor.engine.steps[(size_t) stepAt (e.position.x)]; st.note = 0; st.mod = 0.0f; st.mod2 = 0.0f; repaint(); return; }
     edit (e, true);
 }
 void SeqView::mouseDrag (const MouseEvent& e) { if (dragMode != 0) edit (e, false); }
@@ -412,12 +418,73 @@ void FilterView::paint (Graphics& g)
         const float x = in.getX() + in.getWidth() * (float) i / 120.0f, y = in.getY() + in.getHeight() * (18.0f - db) / 54.0f;
         if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
     }
+    // filter 2 (if on): its own curve in amber, and what you hear (serial = both multiplied) in orange
+    const int t2 = roundToInt (get ("f2Type"));
+    if (t2 > 0)
+    {
+        const float fc2 = 20.0f * std::pow (2.0f, get ("f2Cutoff") * 10.0f), r2 = get ("f2Reso");
+        const bool serial = roundToInt (get ("f2Route")) == 0;
+        Path p2, both;
+        for (int i = 0; i <= 120; ++i)
+        {
+            const float f = 20.0f * std::pow (2.0f, 10.0f * (float) i / 120.0f);
+            const std::complex<float> s1 (0.0f, f / fc), s2 (0.0f, f / fc2);
+            std::complex<float> h1, h2;
+            if (type == 0) h1 = 1.0f / (std::pow (1.0f + s1, 4.0f) + reso * 3.9f) * (1.0f + reso * 0.8f);
+            else { const float K = 2.0f - 1.95f * reso; const auto den = s1 * s1 + K * s1 + 1.0f; h1 = type == 2 ? K * s1 / den : type == 3 ? s1 * s1 / den : type == 4 ? (s1 * s1 + 1.0f) / den : 1.0f / den; }
+            const float K2 = 2.0f - 1.95f * r2; const auto d2 = s2 * s2 + K2 * s2 + 1.0f;
+            h2 = t2 == 5 ? std::complex<float> (0.6f + 0.4f * std::cos (MathConstants<float>::twoPi * f / fc2), 0.0f)
+               : t2 == 2 ? K2 * s2 / d2 * 1.4f : t2 == 3 ? s2 * s2 / d2 : t2 == 4 ? (s2 * s2 + 1.0f) / d2 : 1.0f / d2;
+            auto toY = [&] (std::complex<float> h) { const float db = jlimit (-36.0f, 18.0f, 20.0f * std::log10 (std::abs (h) + 1e-6f)); return in.getY() + in.getHeight() * (18.0f - db) / 54.0f; };
+            const float x = in.getX() + in.getWidth() * (float) i / 120.0f;
+            const float yb = toY (serial ? h1 * h2 : (h1 + h2) * 0.6f);
+            if (i == 0) { p2.startNewSubPath (x, toY (h2)); both.startNewSubPath (x, yb); } else { p2.lineTo (x, toY (h2)); both.lineTo (x, yb); }
+        }
+        g.setColour (amber.withAlpha (0.6f)); g.strokePath (p2, PathStrokeType (1.2f));
+        p = both;
+    }
     Path fill (p); fill.lineTo (in.getRight(), in.getBottom()); fill.lineTo (in.getX(), in.getBottom()); fill.closeSubPath();
     g.setGradientFill (ColourGradient (orange.withAlpha (0.35f), 0, in.getY(), orange.withAlpha (0.02f), 0, in.getBottom(), false));
     g.fillPath (fill);
     g.setColour (orange); g.strokePath (p, PathStrokeType (1.8f));
     g.setColour (dim); g.setFont (cat::catFont (9.0f, true));
     g.drawText (fc < 1000.0f ? String (roundToInt (fc)) + " Hz" : String (fc / 1000.0f, 1) + " kHz", in.removeFromTop (11.0f), Justification::topRight);
+}
+
+void XYPad::setParam (const char* id, float v)
+{
+    if (auto* prm = processor.apvts.getParameter (id)) prm->setValueNotifyingHost (prm->convertTo0to1 (jlimit (0.0f, 1.0f, v)));
+}
+void XYPad::mouseDown (const MouseEvent& e)
+{
+    for (auto id : { "xyX", "xyY" }) if (auto* prm = processor.apvts.getParameter (id)) prm->beginChangeGesture();
+    move (e);
+}
+void XYPad::mouseUp (const MouseEvent&) { for (auto id : { "xyX", "xyY" }) if (auto* prm = processor.apvts.getParameter (id)) prm->endChangeGesture(); }
+void XYPad::mouseDoubleClick (const MouseEvent&) { setParam ("xyX", 0.0f); setParam ("xyY", 0.0f); repaint(); }
+void XYPad::move (const MouseEvent& e)
+{
+    setParam ("xyX", e.position.x / (float) getWidth());
+    setParam ("xyY", 1.0f - e.position.y / (float) getHeight());
+    repaint();
+}
+void XYPad::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (Colour (0xff0f0e11)); g.fillRoundedRectangle (r, 6.0f);
+    g.setColour (Colour (0xff222025));
+    for (int i = 1; i < 4; ++i) { g.drawVerticalLine ((int) (r.getWidth() * i / 4), 2.0f, r.getBottom() - 2.0f); g.drawHorizontalLine ((int) (r.getHeight() * i / 4), 2.0f, r.getRight() - 2.0f); }
+    const float x = processor.apvts.getRawParameterValue ("xyX")->load(), y = processor.apvts.getRawParameterValue ("xyY")->load();
+    const Point<float> p (r.getX() + x * r.getWidth(), r.getBottom() - y * r.getHeight());
+    g.setColour (green.withAlpha (0.25f));
+    g.drawHorizontalLine ((int) p.y, r.getX(), r.getRight()); g.drawVerticalLine ((int) p.x, r.getY(), r.getBottom());
+    g.setColour (green.withAlpha (0.3f)); g.fillEllipse (p.x - 11, p.y - 11, 22, 22);
+    g.setColour (green); g.fillEllipse (p.x - 6, p.y - 6, 12, 12);
+    static const char* names[] = { "BRIGHT", "FAT", "MOTION", "SPACE" };
+    g.setFont (cat::catFont (9.0f, true)); g.setColour (dim);
+    g.drawText (String ("X: ") + names[roundToInt (processor.apvts.getRawParameterValue ("xyXDest")->load())], r.reduced (5.0f, 3.0f), Justification::bottomRight);
+    g.drawText (String ("Y: ") + names[roundToInt (processor.apvts.getRawParameterValue ("xyYDest")->load())], r.reduced (5.0f, 3.0f), Justification::topLeft);
+    g.setColour (edgeC); g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
 }
 
 void OutMeter::paint (Graphics& g)
@@ -717,6 +784,53 @@ FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
     diceButton.setTooltip ("DICE: a brand new sequence (notes from a minor pentatonic). Set ARP / SEQ to Sequencer and hold a key.");
     diceButton.onClick = [this] { Random r; processor.engine.dice (r); seq.repaint(); };
     addAndMakeVisible (diceButton);
+    // FILTER 2 (behind the F2 tab)
+    addCombo ("f2Type", "", 0); addCombo ("f2Route", "", 0);
+    add ("f2Cutoff", "CUTOFF 2", amber); add ("f2Reso", "RESO 2", amber);
+    for (auto* b : { &f1Tab, &f2Tab })
+    {
+        b->setClickingTogglesState (false);
+        b->setColour (TextButton::buttonColourId, Colour (0xff1a191c)); b->setColour (TextButton::buttonOnColourId, amber);
+        b->setColour (TextButton::textColourOffId, dim); b->setColour (TextButton::textColourOnId, Colours::black);
+        addAndMakeVisible (b);
+    }
+    f1Tab.onClick = [this] { showFilter (false); };
+    f2Tab.onClick = [this] { showFilter (true); };
+    f2Tab.setTooltip ("FILTER 2: a second filter after (serial) or next to (parallel) the first - e.g. LP + band pass like an Oberheim");
+    // SCALE LOCK, XY targets
+    addCombo ("scale", "SCALE", 40)->getCombo().setTooltip ("SCALE LOCK: every note snaps into the scale - you cannot play a wrong note");
+    addCombo ("scaleRoot", "", 0);
+    addCombo ("xyXDest", "X", 14); addCombo ("xyYDest", "Y", 14);
+    addAndMakeVisible (xy);
+    // MORPH
+    add ("morph", "MORPH", Colour (0xffc792ff))->getSlider().setTooltip ("MORPH: SET A on one sound, SET B on another, then slide between them");
+    for (auto* b : { &setA, &setB, &morphOnButton })
+    {
+        b->setColour (TextButton::buttonColourId, Colour (0xff2a282d)); b->setColour (TextButton::buttonOnColourId, Colour (0xffc792ff));
+        b->setColour (TextButton::textColourOffId, cream); b->setColour (TextButton::textColourOnId, Colours::black);
+        addAndMakeVisible (b);
+    }
+    setA.onClick = [this] { processor.captureMorph (false); };
+    setB.onClick = [this] { processor.captureMorph (true); };
+    morphOnButton.onClick = [this] { if (processor.morphHas (false) && processor.morphHas (true)) processor.morphOn = ! processor.morphOn.load(); };
+    morphOnButton.setTooltip ("MORPH on / off (loading a preset turns it off; A and B stay)");
+    // SEQ lanes, MPE
+    addCombo ("lane1Dst", "LANE 1", 46); addLine ("lane1Amt", "AMT");
+    addCombo ("lane2Dst", "LANE 2", 46); addLine ("lane2Amt", "AMT");
+    toggles.add (new cat::ParamToggle (processor.apvts, "mpe", "MPE")); addAndMakeVisible (toggles.getLast()); byId["mpe"] = toggles.getLast();
+    // more effects
+    add ("tape", "TAPE", Colour (0xff4fd8ff))->getSlider().setTooltip ("TAPE: the delay becomes a worn tape echo - wobbling, darker, saturating repeats (turn DELAY up)");
+    add ("shimmer", "SHIMMER", Colour (0xff4fd8ff))->getSlider().setTooltip ("SHIMMER: a reverb whose tail climbs an octave - angels");
+    add ("comp", "COMP", Colour (0xff4fd8ff))->getSlider().setTooltip ("COMP: glues the sound together (with make-up gain)");
+    add ("eqLow", "LOW", Colour (0xff4fd8ff)); add ("eqHigh", "HIGH", Colour (0xff4fd8ff));
+    // SAMPLE
+    for (auto* b : { &loadA, &loadB })
+    {
+        b->setColour (TextButton::buttonColourId, Colour (0xff2a282d)); b->setColour (TextButton::textColourOffId, amber);
+        b->setTooltip ("LOAD SAMPLE: a WAV / AIFF / FLAC for the SAMPLE and GRANULAR oscillators (C4 plays it as recorded)");
+        b->onClick = [this] { loadSample(); };
+        addAndMakeVisible (b);
+    }
     add ("phaser", "PHASER", Colour (0xff4fd8ff))->getSlider().setTooltip ("PHASER: moving notches - the 70s swoosh");
     add ("crush", "CRUSH", Colour (0xff4fd8ff))->getSlider().setTooltip ("CRUSH: fewer samples, fewer steps - old samplers and game consoles");
     addAndMakeVisible (oled);
@@ -728,6 +842,7 @@ FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
     keys.setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, orange.withAlpha (0.3f));
     addAndMakeVisible (keys);
     resized();
+    showFilter (false);
     browser.toFront (false);   // the browser lies over everything when it is open
     oled.refresh();
     startTimerHz (30);
@@ -746,11 +861,42 @@ void FatCatEditor::showCategory (int category)
                      [this] (int r) { if (r > 0) { processor.applyPreset (r - 1); processor.updateHostDisplay (AudioProcessor::ChangeDetails().withProgramChanged (true)); oled.refresh(); } });
 }
 
+void FatCatEditor::loadSample()
+{
+    chooser = std::make_unique<FileChooser> ("A sound for the SAMPLE / GRANULAR oscillators", File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+    chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
+    {
+        if (fc.getResult().existsAsFile() && processor.engine.loadSample (fc.getResult()))
+        {
+            // switch osc A to SAMPLE if neither oscillator plays it yet, so you hear it straight away
+            const int ta = roundToInt (processor.apvts.getRawParameterValue ("aType")->load()), tb = roundToInt (processor.apvts.getRawParameterValue ("bType")->load());
+            if (ta < fat::SampleOsc && tb < fat::SampleOsc)
+                if (auto* prm = processor.apvts.getParameter ("aType")) prm->setValueNotifyingHost (prm->convertTo0to1 ((float) fat::SampleOsc));
+            oled.refresh();
+        }
+    });
+}
+
+void FatCatEditor::showFilter (bool two)
+{
+    filterTwo = two;
+    for (auto id : { "fType", "cutoff", "reso", "fDrive", "envAmt", "keyTrack" }) if (auto* c = byId[id]) c->setVisible (! two);
+    for (auto id : { "f2Type", "f2Route", "f2Cutoff", "f2Reso" }) if (auto* c = byId[id]) c->setVisible (two);
+    f1Tab.setToggleState (! two, dontSendNotification);
+    f2Tab.setToggleState (two, dontSendNotification);
+}
+
 void FatCatEditor::timerCallback()
 {
     oled.refresh();
     seq.repaint();
     meter.tick();
+    xy.repaint();
+    const bool hasBoth = processor.morphHas (false) && processor.morphHas (true);
+    setA.setToggleState (processor.morphHas (false), dontSendNotification);
+    setB.setToggleState (processor.morphHas (true), dontSendNotification);
+    morphOnButton.setToggleState (processor.morphActive(), dontSendNotification);
+    morphOnButton.setEnabled (hasBoth);
     ampView.repaint(); modView.repaint(); filterView.repaint();
     undoButton.setEnabled (processor.canUndo());
     const int ta = roundToInt (processor.apvts.getRawParameterValue ("aType")->load()), tb = roundToInt (processor.apvts.getRawParameterValue ("bType")->load());
@@ -803,7 +949,7 @@ void FatCatEditor::resized()
         // a colour per job: sound sources orange, shaping amber, movement pink, playing green, effects cyan
         const Colour acc = t.startsWith ("OSC") || t.startsWith ("UNISON") ? orange : t == "FILTER" || t.contains ("ENVELOPE") ? amber
                          : t.startsWith ("CYC") || t.startsWith ("LFO") || t.startsWith ("MOD") ? pinkC : t.startsWith ("ARP") || t == "VOICE" || t == "PLAY" ? green
-                         : t == "MACROS" ? cream : Colour (0xff4fd8ff);
+                         : t == "MACROS" ? cream : t == "MORPH" ? Colour (0xffc792ff) : Colour (0xff4fd8ff);
         panels.push_back ({ t, { x, y, w, h }, acc }); return Rectangle<int> (x, y, w, h).reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (10); };
 
     // top bar
@@ -819,7 +965,9 @@ void FatCatEditor::resized()
     for (auto w : { String ("a"), String ("b") })
     {
         auto r = panel (w == "a" ? "OSC A" : "OSC B", w == "a" ? 12 : 768, 52, 380, 226);
-        place (w + "Type", r.removeFromTop (24).withTrimmedRight (120));
+        auto typeRow = r.removeFromTop (24);
+        (w == "a" ? loadA : loadB).setBounds (typeRow.removeFromRight (104));
+        place (w + "Type", typeRow.withTrimmedRight (8));
         r.removeFromTop (18);
         auto row1 = r.removeFromTop (88);
         const int kw = row1.getWidth() / 4;
@@ -838,12 +986,17 @@ void FatCatEditor::resized()
     // row 2: FILTER | AMP | ENV 2 | CYCLING | LFOs
     {
         auto r = panel ("FILTER", 12, 286, 372, 170);
+        f2Tab.setBounds (r.getRight() - 40, 290, 40, 20); f1Tab.setBounds (r.getRight() - 84, 290, 40, 20);
         auto top = r.removeFromTop (46);
-        place ("fType", top.removeFromLeft (130).withHeight (24));
+        auto left = top.removeFromLeft (130);
+        place ("fType", left.withHeight (24));
+        place ("f2Type", left.removeFromTop (22)); left.removeFromTop (2); place ("f2Route", left.removeFromTop (22));
         filterView.setBounds (top.withTrimmedLeft (8));
         r.removeFromTop (2);
+        auto r2 = r;
         const int kw = r.getWidth() / 5;
         for (auto id : { "cutoff", "reso", "fDrive", "envAmt", "keyTrack" }) place (id, r.removeFromLeft (kw).reduced (2, 0));
+        place ("f2Cutoff", r2.removeFromLeft (kw).reduced (2, 0)); place ("f2Reso", r2.removeFromLeft (kw).reduced (2, 0));
     }
     auto env = [this, &panel] (const String& t, int x, const char* p)
     {
@@ -882,11 +1035,18 @@ void FatCatEditor::resized()
         const int w3 = mid.getWidth() / 3;
         place ("arpOct", mid.removeFromLeft (w3).reduced (3, 0)); place ("arpGate", mid.removeFromLeft (w3).reduced (3, 0)); place ("swing", mid.reduced (3, 0));
         r.removeFromTop (4);
+        auto lanes = r.removeFromTop (24);
+        const int lw = lanes.getWidth() / 2;
+        auto l1 = lanes.removeFromLeft (lw).reduced (3, 0), l2 = lanes.reduced (3, 0);
+        place ("lane1Dst", l1.removeFromLeft (130)); place ("lane1Amt", l1.withTrimmedLeft (6));
+        place ("lane2Dst", l2.removeFromLeft (130)); place ("lane2Amt", l2.withTrimmedLeft (6));
+        r.removeFromTop (4);
         seq.setBounds (r);
     }
     {
         auto r = panel ("VOICE", 988, 464, 154, 210);
-        place ("voiceMode", r.removeFromTop (24)); r.removeFromTop (6);
+        auto vrow = r.removeFromTop (24);
+        place ("mpe", vrow.removeFromRight (50)); place ("voiceMode", vrow.withTrimmedRight (4)); r.removeFromTop (6);
         for (auto id : { "voices", "glide", "velAmt", "bendRange" }) { place (id, r.removeFromTop (32)); r.removeFromTop (4); }
     }
     {
@@ -898,26 +1058,35 @@ void FatCatEditor::resized()
 
     // row 4: PERFORMANCE
     {
-        auto r = panel ("MACROS", 12, 682, 520, 134);
+        auto r = panel ("MACROS", 12, 682, 312, 134);
         const int kw = r.getWidth() / 4;
-        for (auto id : { "macroBright", "macroFat", "macroMotion", "macroSpace" }) place (id, r.removeFromLeft (kw).reduced (14, 0));
+        for (auto id : { "macroBright", "macroFat", "macroMotion", "macroSpace" }) place (id, r.removeFromLeft (kw).reduced (1, 0));
     }
     {
-        auto r = panel ("PLAY", 540, 682, 440, 134);
+        auto r = panel ("MORPH", 332, 682, 148, 134);
+        auto col = r.removeFromLeft (54);
+        setA.setBounds (col.removeFromTop (26).reduced (0, 2)); setB.setBounds (col.removeFromTop (26).reduced (0, 2)); morphOnButton.setBounds (col.removeFromTop (26).reduced (0, 2));
+        place ("morph", r.withTrimmedLeft (4));
+    }
+    {
+        auto r = panel ("PLAY", 488, 682, 400, 134);
         auto left = r.removeFromLeft (170);
-        place ("chord", left.removeFromTop (24)); left.removeFromTop (10);
-        diceButton.setBounds (left.removeFromTop (30).withWidth (90));
-        place ("spice", r.removeFromLeft (90));
-        r.removeFromLeft (10);
-        strip.setBounds (r.reduced (0, 6));
+        place ("chord", left.removeFromTop (22)); left.removeFromTop (2);
+        auto sc = left.removeFromTop (22); place ("scaleRoot", sc.removeFromRight (50)); place ("scale", sc.withTrimmedRight (3)); left.removeFromTop (2);
+        auto xyRow = left.removeFromTop (22); place ("xyXDest", xyRow.removeFromLeft (xyRow.getWidth() / 2).withTrimmedRight (2)); place ("xyYDest", xyRow.withTrimmedLeft (2)); left.removeFromTop (2);
+        diceButton.setBounds (left.removeFromTop (22).withWidth (80));
+        place ("spice", r.removeFromLeft (76));
+        r.removeFromLeft (4);
+        xy.setBounds (r.reduced (0, 2));
     }
     {
-        auto r = panel ("COLOUR FX", 988, 682, 320, 134);
-        const int kw = r.getWidth() / 2;
-        place ("phaser", r.removeFromLeft (kw).reduced (20, 0)); place ("crush", r.reduced (20, 0));
+        auto r = panel ("COLOUR FX", 896, 682, 412, 134);
+        const int kw = r.getWidth() / 7;
+        for (auto id : { "phaser", "crush", "tape", "shimmer", "comp", "eqLow", "eqHigh" }) place (id, r.removeFromLeft (kw).reduced (1, 0));
     }
 
     // row 5: keys
-    keys.setBounds (12, 824, 1296, 66);
-    keys.setKeyWidth (1296.0f / 36.0f);
+    strip.setBounds (12, 824, 120, 66);
+    keys.setBounds (140, 824, 1168, 66);
+    keys.setKeyWidth (1168.0f / 36.0f);
 }
