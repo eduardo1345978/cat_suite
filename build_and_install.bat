@@ -68,7 +68,7 @@ if /i "%WHAT%"=="recommended" set "DEFW=2"
 choice /c 123 /n /t 15 /d %DEFW% /m "   pick 1-3 (15 s, then %DEFW%): "
 if errorlevel 3 (
     set "ONE="
-    set /p "ONE=   which one? (e.g. Gate-Cat, Crypt, Poly Board): "
+    set /p "ONE=   which one? (e.g. Fat, Gate-Cat, Crypt, Poly Board): "
     if "!ONE!"=="" (set "WHAT=all") else (set "WHAT=!ONE!")
 ) else if errorlevel 2 (set "WHAT=recommended") else (set "WHAT=all")
 
@@ -92,8 +92,14 @@ if /i not "%WHAT%"=="all" (
     set "NAMES=!NAMES:-=!"
     if /i not "%WHAT%"=="recommended" set "NAMES=!NAMES: =!"
     for %%n in (!NAMES!) do (
-        set "TARGETS=!TARGETS! %%n_VST3"
-        if /i "%PRO%"=="yes" set "TARGETS=!TARGETS! %%nPro_VST3"
+        rem a short name works too: "Fat" -> FatCat, "Chop" -> ChopCat (when there is no folder with the short name)
+        set "T=%%n"
+        if not exist "%~dp0instruments\%%n\" if not exist "%~dp0effects\%%n\" (
+            if exist "%~dp0instruments\%%nCat\" set "T=%%nCat"
+            if exist "%~dp0effects\%%nCat\" set "T=%%nCat"
+        )
+        set "TARGETS=!TARGETS! !T!_VST3"
+        if /i "%PRO%"=="yes" set "TARGETS=!TARGETS! !T!Pro_VST3"
     )
 )
 
