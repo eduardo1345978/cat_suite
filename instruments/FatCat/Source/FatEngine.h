@@ -156,6 +156,7 @@ private:
     float bend = 0.0f, wheel = 0.0f, pressure = 0.0f;
     double lfo1Ph = 0.0, lfo2Ph = 0.0; float lfo1 = 0, lfo2 = 0, lfo1Hold = 0, lfo2Hold = 0, wander1 = 0, wander2 = 0;
     float seqMod = 0.0f, seqMod2 = 0.0f;
+    float polyGain = 1.0f;
     int curChannel = 1;
     std::array<float, 17> chBend {}, chPress {}, chSlide {};   // MPE: per MIDI channel
     std::array<int8_t, 128> chordOf {}, scaleOf {}, rootOf {};          // which chord each key started (so its note-off ends the same notes)

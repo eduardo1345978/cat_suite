@@ -143,8 +143,38 @@ int main()
             double sum = 0; int cnt = 0;
             for (size_t k = 0; k < r.mono.size(); ++k) if (k < (size_t) (2.0 * sr)) { sum += r.mono[k] * r.mono[k]; ++cnt; }
             const double db = 10.0 * std::log10 (sum / cnt + 1e-12);
-            const double target = pad ? -20.0 : (pr.category == 6 || pr.category == 7) ? -21.0 : -18.0;   // every patch about as loud as the others
-            std::printf ("CAL %d %.2f %.2f\n", i, db, jlimit (-12.0, 18.0, target - db));
+            // every patch about as loud as the others (short sounds - keys, plucks - a bit lower: their peaks are much higher than their average)
+            const double target = pad ? -20.0 : (pr.category == 3 || pr.category == 4) ? -21.0 : (pr.category == 6 || pr.category == 7) ? -21.0 : -18.0;
+            std::printf ("CAL %d %.2f %.2f\n", i, db, jlimit (-12.0, 12.0, target - db));
+        }
+        return 0;
+    }
+
+    // FAT_LOAD=1: every preset with a 6-note chord - how loud (does it hit the ceiling?) and how heavy for the CPU
+    if (SystemStats::getEnvironmentVariable ("FAT_LOAD", {}).isNotEmpty())
+    {
+        for (int i = 0; i < (int) FatCatProcessor::presets().size(); ++i)
+        {
+            auto p = make (i);
+            AudioBuffer<float> buf (2, block);
+            Head head; p->setPlayHead (&head);
+            double worstMs = 0, total = 0; float pk = 0; int over = 0, blocks = 0, worstAt = -1;
+            for (int pos = 0; pos < (int) (3.0 * sr); pos += block)
+            {
+                head.ppq = pos / sr * 2.0;
+                MidiBuffer midi;
+                if (pos == 0) for (int n : { 36, 48, 55, 60, 64, 67 }) midi.addEvent (MidiMessage::noteOn (1, n, (uint8) 110), 0);
+                buf.clear();
+                const double t0 = Time::getMillisecondCounterHiRes();
+                p->processBlock (buf, midi);
+                const double ms = Time::getMillisecondCounterHiRes() - t0;
+                if (ms > worstMs) { worstMs = ms; worstAt = blocks; }
+                total += ms; ++blocks;
+                for (int c = 0; c < 2; ++c) for (int k = 0; k < block; ++k) { const float x = std::abs (buf.getSample (c, k)); pk = jmax (pk, x); over += x > 0.98f ? 1 : 0; }
+            }
+            const double budget = block / sr * 1000.0;   // 5.3 ms for 256 samples
+            std::printf ("LOAD %3d %-24s cpu %5.1f%% worst %5.1f%% (block %d)  peak %.2f  near-ceiling %d\n", i, FatCatProcessor::presets()[(size_t) i].name,
+                         total / blocks / budget * 100.0, worstMs / budget * 100.0, worstAt, pk, over);
         }
         return 0;
     }
@@ -213,7 +243,7 @@ int main()
         set (*mono3, "voiceMode", 1.0f);
         const auto r1 = run (*poly1, 0.6, { 60 }), r3 = run (*poly3, 0.6, { 60, 64, 67 }), m3 = run (*mono3, 0.6, { 60, 64, 67 });
         auto rms = [] (const Run& r) { double s = 0; for (size_t i = r.mono.size() / 2; i < r.mono.size(); ++i) s += r.mono[i] * r.mono[i]; return std::sqrt (s / (double) (r.mono.size() / 2)); };
-        check (rms (r3) > rms (r1) * 1.3, "POLY: a chord is fuller than one note (" + String (rms (r1), 3) + " -> " + String (rms (r3), 3) + ")");
+        check (rms (r3) > rms (r1) * 1.15, "POLY: a chord is fuller than one note (with POLY GAIN, so it does not overload) (" + String (rms (r1), 3) + " -> " + String (rms (r3), 3) + ")");
         check (rms (m3) < rms (r1) * 1.25, "MONO: a chord plays one note (" + String (rms (m3), 3) + " vs one note " + String (rms (r1), 3) + ", chord " + String (rms (r3), 3) + ")");
             }
     {   // glide: the pitch slides
@@ -484,6 +514,17 @@ int main()
         auto m = make (0);
         check (m->engine.sampleName().startsWith ("Meow"), "SAMPLE: without a file it plays the built-in MEOW");
         wav.deleteFile();
+    }
+    {   // BIG CHORDS: every preset with 6 notes at once stays under the ceiling (no hard clipping = no crackle)
+        String bad;
+        for (int i = 0; i < (int) FatCatProcessor::presets().size(); ++i)
+        {
+            auto p = make (i);
+            const auto r = run (*p, 2.5, { 36, 48, 55, 60, 64, 67 }, 2.0);
+            int hits = 0; for (auto x : r.mono) hits += std::abs (x) > 0.98f ? 1 : 0;
+            if (hits > 0 || ! r.finite) bad << FatCatProcessor::presets()[(size_t) i].name << " (" << hits << ") ";
+        }
+        check (bad.isEmpty(), "BIG CHORDS: 6 notes at once never hit the ceiling, in every preset " + bad);
     }
     // every preset: safe, not silent, not too loud
     for (int i = 0; i < (int) FatCatProcessor::presets().size(); ++i)

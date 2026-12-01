@@ -27,9 +27,9 @@ where winget >nul 2>&1 || (
 echo.
 echo   PART 1 - installed through winget (checked by its fingerprint)
 echo.
-call :ask "SurgeSynth.SurgeXT" "Surge XT        - huge free synth (wavetable, FM, 3 osc, 100s of presets)"
-call :ask "DISTRHO.Cardinal"   "Cardinal        - a whole modular synth (VCV Rack) as a plug-in"
-call :ask "OwlPlug.OwlPlug"    "OwlPlug         - a plug-in manager: browse and install 100s of free open-source plug-ins"
+call :ask "SurgeSynth.SurgeXT" "Surge XT        - huge free synth (wavetable, FM, 3 osc, 100s of presets)" "https://surge-synthesizer.github.io/"
+call :ask "DISTRHO.Cardinal"   "Cardinal        - a whole modular synth (VCV Rack) as a plug-in" "https://github.com/DISTRHO/Cardinal/releases"
+call :ask "OwlPlug.OwlPlug"    "OwlPlug         - a plug-in manager: browse and install 100s of free open-source plug-ins" "https://owlplug.com/"
 
 echo.
 echo   PART 2 - official pages (download there yourself; some need a free account)
@@ -60,7 +60,12 @@ set "A="
 choice /c YN /n /m "   Install %~2 ?  [Y/N] "
 if errorlevel 2 (echo      skipped & goto :eof)
 winget install --exact --id %~1 --source winget --scope user
-if errorlevel 1 (echo      ^(not installed: already there, or it only installs for everyone = needs admin - skipped^)) else (echo      OK)
+rem winget's error codes are NEGATIVE numbers - "if errorlevel 1" does not see them, so compare with 0
+if "%errorlevel%"=="0" (echo      OK & goto :eof)
+echo      not installed: winget only has an "install for everyone" version (= admin), or it is already there.
+echo      Opening its official page instead: pick the ZIP / portable / "plugins only" download there,
+echo      unzip it and put the .vst3 folder into your VST3 folder (it opens at the end).
+start "" "%~3"
 goto :eof
 
 rem ---- open an official page (nothing is downloaded by this script)

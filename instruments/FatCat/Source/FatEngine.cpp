@@ -820,7 +820,7 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
                 }
                 v.combW = (v.combW + 1) & 2047;
             }
-            const float gain = v.ampEnv * velGain * ampMod * 0.3f;
+            const float gain = v.ampEnv * velGain * ampMod * 0.3f * polyGain;
             const float p = jlimit (0.0f, 1.0f, 0.5f + panMod * 0.5f);
             L[i] += l * gain * std::sqrt (2.0f * (1.0f - p));
             R[i] += r * gain * std::sqrt (2.0f * p);
@@ -1018,6 +1018,14 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
         lfo1 = lfoVal (s.lfo1Shape, lfo1Ph, lfo1Hold, wander1);
         lfo2 = lfoVal (s.lfo2Shape, lfo2Ph, lfo2Hold, wander2);
 
+        // POLY GAIN: every voice a little quieter when many sound together (1 note: 100 %, 3 notes: 74 %, 6 notes: 55 %),
+        // glided over ~30 ms - a big chord stays full, but it does not pile up into the ceiling and crackle
+        {
+            int sounding = 0;   // a new note counts at once (before its attack), a released one while it is still loud
+            for (auto& v : voices) sounding += v.active && (! v.released || v.ampEnv > 0.05f) ? 1 : 0;
+            const float target = 1.0f / std::sqrt (1.0f + 0.4f * (float) jmax (0, sounding - 1));
+            polyGain += (target - polyGain) * (target < polyGain ? 0.3f : 0.01f);   // down within ~1 ms (a new note), back up slowly
+        }
         for (auto& v : voices) if (v.active) renderVoice (v, L + pos, R + pos, chunk, s);
         pos += chunk;
     }
@@ -1175,8 +1183,11 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
         { const float x = L[i]; dcYL = x - dcXL + 0.9995f * dcYL; dcXL = x; L[i] = dcYL; }
         { const float x = R[i]; dcYR = x - dcXR + 0.9995f * dcYR; dcXR = x; R[i] = dcYR; }
         const float mid = 0.5f * (L[i] + R[i]), side = 0.5f * (L[i] - R[i]) * (1.0f + s.width);
-        L[i] = (mid + side) * g;
-        if (buffer.getNumChannels() > 1) R[i] = (mid - side) * g;
+        // a SOFT CEILING: up to 0.6 nothing happens; above it the peaks are rounded off smoothly towards 1.0
+        // (like tape), instead of being chopped flat by the safety limiter (that chop is the "crackle")
+        auto soft = [] (float x) { const float a = std::abs (x); return a <= 0.6f ? x : std::copysign (0.6f + 0.4f * std::tanh ((a - 0.6f) / 0.4f), x); };
+        L[i] = soft ((mid + side) * g);
+        if (buffer.getNumChannels() > 1) R[i] = soft ((mid - side) * g);
         peak = jmax (peak, std::abs (L[i]), std::abs (R[i]));
         scope[(size_t) (sp & 511)] = L[i];
         ++sp;
