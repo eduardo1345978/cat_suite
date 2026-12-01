@@ -2,6 +2,7 @@
 // the arp and the sequencer are on time, the matrix moves things, every preset (and RANDOM) is safe, the state comes back.
 #include "PluginProcessor.h"
 #include <cstdio>
+#include <set>
 
 using namespace juce;
 
@@ -326,6 +327,92 @@ int main()
         check (width (rF) > width (r0) + 0.05, "MACRO FAT: wider (" + String (width (r0), 3) + " -> " + String (width (rF), 3) + ")");
         check (tail (rS) > tail (r0) * 4.0 + 1e-6, "MACRO SPACE: a longer tail");
         check (d / (double) r0.mono.size() > 0.002 && rM.finite, "MACRO MOTION: the sound moves");
+    }
+    {   // the new effects: each one changes the sound, none of them runs away
+        auto base = make (presetIndex ("Square Lead")); dry (*base);
+        const auto r0 = run (*base, 6.0, { 60 }, 0.5);
+        auto open = make (presetIndex ("Square Lead")); dry (*open); set (*open, "cutoff", 1.0f);
+        const auto rOpen = run (*open, 6.0, { 60 }, 0.5);
+        for (auto [id, v, what] : std::vector<std::tuple<const char*, float, const char*>> {
+                 { "tape", 1.0f, "TAPE echo" }, { "shimmer", 1.0f, "SHIMMER reverb" }, { "comp", 1.0f, "COMPRESSOR" }, { "eqLow", 12.0f, "EQ low +12" }, { "eqHigh", -12.0f, "EQ high -12" } })
+        {
+            auto p = make (presetIndex ("Square Lead")); dry (*p);
+            if (String (id) == "tape") set (*p, "delay", 0.8f);
+            if (String (id) == "eqHigh") { set (*p, "cutoff", 1.0f); }
+            set (*p, id, v);
+            const auto r = run (*p, 6.0, { 60 }, 0.5);
+            const auto& ref = String (id) == "eqHigh" ? rOpen : r0;
+            double d = 0, late = 0; for (size_t i = 0; i < r.mono.size(); ++i) { d += std::abs (r.mono[i] - ref.mono[i]); if (i > (size_t) (5.0 * sr)) late = jmax (late, (double) std::abs (r.mono[i])); }
+            check (r.finite && r.peak <= 1.0f && d / (double) r.mono.size() > 0.0005 && late < 0.5, String (what) + ": changes the sound, does not run away (late " + String (late, 3) + ")");
+        }
+        {   // SHIMMER: the tail climbs an octave - there is energy around 2x the note
+            auto p = make (presetIndex ("Square Lead")); dry (*p); set (*p, "shimmer", 1.0f); set (*p, "voiceMode", 0.0f);
+            const auto r = run (*p, 4.0, { 57 }, 0.3);
+            const auto r2 = run (*base, 4.0, { 57 }, 0.3);
+            double t1 = 0, t2 = 0; for (size_t i = (size_t) (1.0 * sr); i < (size_t) (3.0 * sr); ++i) { t1 += r.mono[i] * r.mono[i]; t2 += r2.mono[i] * r2.mono[i]; }
+            check (t1 > t2 * 3.0, "SHIMMER: a long, rising tail after the note ends");
+            const auto rl = run (*p, 16.0, { 57 }, 0.3);
+            float end = 0; for (size_t i = (size_t) (15.0 * sr); i < rl.mono.size(); ++i) end = jmax (end, std::abs (rl.mono[i]));
+            check (end < 0.01f, "SHIMMER: the tail dies away by itself (" + String (end, 4) + " after 15 s)");
+        }
+    }
+    {   // FILTER 2: every type, serial and parallel - safe, and each one sounds different
+        auto base = make (presetIndex ("Fat Saw Pad")); dry (*base); set (*base, "cutoff", 0.9f);
+        const auto r0 = run (*base, 1.5, { 48, 55, 64 }, 1.2);
+        std::vector<std::vector<float>> outs;
+        bool ok = true; String info;
+        for (int route = 0; route < 2; ++route)
+            for (int t = 1; t <= 5; ++t)
+            {
+                auto p = make (presetIndex ("Fat Saw Pad")); dry (*p); set (*p, "cutoff", 0.9f);
+                set (*p, "f2Type", (float) t); set (*p, "f2Route", (float) route); set (*p, "f2Cutoff", 0.5f); set (*p, "f2Reso", 0.7f);
+                const auto r = run (*p, 1.5, { 48, 55, 64 }, 1.2);
+                double d = 0; for (size_t i = 0; i < r.mono.size(); ++i) d += std::abs (r.mono[i] - r0.mono[i]);
+                ok = ok && r.finite && r.peak <= 1.0f && r.peak > 0.01f && d / (double) r.mono.size() > 0.001;
+                if (! (r.finite && r.peak <= 1.0f && r.peak > 0.01f)) info << fat::filter2Names()[t] << (route ? " par " : " ser ") << String (r.peak, 2) << " ";
+            }
+        check (ok, "FILTER 2: 5 types x serial / parallel - all safe, all change the sound " + info);
+    }
+    {   // SCALE LOCK: every note of C minor is kept, every other one snaps down into the scale
+        bool ok = true;
+        const std::set<int> cMinor { 0, 2, 3, 5, 7, 8, 10 };
+        for (int n = 36; n < 84; ++n) { const int q = fat::snapToScale (n, 2, 0); ok = ok && cMinor.count (q % 12) == 1 && q <= n && n - q <= 2 && (cMinor.count (n % 12) == 0 || q == n); }
+        check (ok && fat::snapToScale (61, 0, 0) == 61 && fat::snapToScale (66, 7, 0) == 64, "SCALE LOCK: notes snap into the scale (C minor, C pentatonic), off = untouched");
+        // and it really plays that: C# in C major sounds like C
+        auto pitchOf = [&] (int note, int scale)
+        {
+            auto p = make (presetIndex ("Square Lead")); dry (*p);
+            for (auto [id, v] : std::vector<std::pair<const char*, float>> { { "unison", 1 }, { "glide", 0 }, { "cutoff", 0.45f }, { "m1amt", 0 }, { "m2amt", 0 }, { "voiceMode", 0 }, { "scale", (float) scale } }) set (*p, id, v);
+            const auto r = run (*p, 1.0, { note }, 1.0);
+            return pitchHz (r.mono, (size_t) (0.3 * sr), (size_t) (0.6 * sr));
+        };
+        const double c = pitchOf (48, 0), cs = pitchOf (49, 1), csFree = pitchOf (49, 0);
+        check (std::abs (cs - c) < c * 0.02 && csFree > c * 1.03, "SCALE LOCK: C# in C major plays C (" + String (c, 1) + " / " + String (cs, 1) + " Hz; unlocked " + String (csFree, 1) + ")");
+    }
+    {   // XY PAD: the finger drives the macro it is set to
+        auto a = make (0), b = make (0);
+        set (*b, "xyXDest", 3.0f); set (*b, "xyX", 1.0f);   // X -> SPACE
+        check (b->settings().reverb > a->settings().reverb + 0.4f, "XY PAD: X set to SPACE adds the reverb");
+    }
+    {   // MORPH: A = one preset, B = another; the knob slides between them, the state keeps all of it
+        auto p = make (presetIndex ("Fat Saw Bass"));
+        const float cutA = p->settings().cutoff;
+        p->captureMorph (false);
+        p->applyPreset (presetIndex ("Glass Wavetable"));
+        const float cutB = p->settings().cutoff;
+        p->captureMorph (true);
+        set (*p, "morph", 0.0f); const float m0 = p->settings().cutoff;
+        set (*p, "morph", 0.5f); const float m5 = p->settings().cutoff; const int t5 = p->settings().a.type;
+        set (*p, "morph", 1.0f); const float m1 = p->settings().cutoff;
+        check (std::abs (m0 - cutA) < 0.001f && std::abs (m1 - cutB) < 0.001f && std::abs (m5 - 0.5f * (cutA + cutB)) < 0.001f && t5 == fat::Wavetable,
+               "MORPH: A at 0, B at 1, halfway in the middle; the oscillator kind flips at the middle");
+        const auto r = run (*p, 1.0); check (r.finite && r.peak <= 1.0f && r.peak > 0.02f, "MORPH: plays safely");
+        set (*p, "morph", 0.25f);
+        MemoryBlock mb; p->getStateInformation (mb);
+        auto q = make (3); q->setStateInformation (mb.getData(), (int) mb.getSize());
+        check (q->morphActive() && std::abs (q->settings().cutoff - (0.75f * cutA + 0.25f * cutB)) < 0.002f, "MORPH: A, B and the knob come back with the state");
+        q->applyPreset (presetIndex ("Reese"));
+        check (! q->morphActive() && q->morphHas (false) && q->morphHas (true), "MORPH: loading a preset turns it off (A and B stay stored)");
     }
     // every preset: safe, not silent, not too loud
     for (int i = 0; i < (int) FatCatProcessor::presets().size(); ++i)

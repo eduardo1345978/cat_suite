@@ -5,6 +5,7 @@
 #include "PresetBar.h"
 #include "SafetyLimiter.h"
 #include "FatEngine.h"
+#include <unordered_map>
 
 /** Fat-Cat: a big, fat hybrid synth - 11 oscillator kinds, unison, a ladder filter, a mod matrix, arp / sequencer, 66 presets. */
 class FatCatProcessor : public juce::AudioProcessor
@@ -57,11 +58,25 @@ public:
     juce::String patchName;
 
     fat::Settings settings() const;
+
+    /** MORPH: store the sound as A, another as B, then the MORPH knob slides between them
+        (knobs blend smoothly, switches flip in the middle). */
+    void captureMorph (bool intoB);
+    void clearMorph() { hasA = false; hasB = false; morphOn = false; }
+    bool morphHas (bool b) const { return b ? hasB.load() : hasA.load(); }
+    bool morphActive() const { return morphOn.load() && hasA.load() && hasB.load(); }
+    std::atomic<bool> morphOn { false };   // on when A and B are stored; loading a preset turns it off (A and B stay)
     static juce::String slotId (int k, const char* what) { return "m" + juce::String (k + 1) + what; }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
-    float p (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
+    float p (const juce::String& id) const;
+    float raw (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
+    std::vector<juce::String> morphIds;
+    std::vector<bool> morphDiscrete;
+    std::unordered_map<juce::String, int> morphIndex;
+    std::unique_ptr<std::atomic<float>[]> snapA, snapB;
+    std::atomic<bool> hasA { false }, hasB { false };
     int c (const juce::String& id) const { return juce::roundToInt (p (id)); }
     void setP (const juce::String& id, float v) { if (auto* prm = apvts.getParameter (id)) prm->setValueNotifyingHost (prm->convertTo0to1 (v)); }
     cat::SafetyLimiter limiter;

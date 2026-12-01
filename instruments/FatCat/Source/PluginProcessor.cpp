@@ -63,6 +63,10 @@ AudioProcessorValueTreeState::ParameterLayout FatCatProcessor::createLayout()
     amount ("fDrive", "Filter Drive", 0.2f);
     bipolar ("envAmt", "Filter Env", 0.3f);
     amount ("keyTrack", "Key Track", 0.5f);
+    choice ("f2Type", "Filter 2", fat::filter2Names(), 0);
+    choice ("f2Route", "Filter Routing", fat::filterRouteNames(), 0);
+    amount ("f2Cutoff", "Filter 2 Cutoff", 0.6f);
+    amount ("f2Reso", "Filter 2 Resonance", 0.3f);
     timeP ("aA", "Amp Attack", 0.03f, 8.0f); timeP ("aD", "Amp Decay", 0.35f, 8.0f); amount ("aS", "Amp Sustain", 0.8f); timeP ("aR", "Amp Release", 0.3f, 10.0f);
     timeP ("eA", "Env2 Attack", 0.05f, 8.0f); timeP ("eD", "Env2 Decay", 0.4f, 8.0f); amount ("eS", "Env2 Sustain", 0.3f); timeP ("eR", "Env2 Release", 0.4f, 10.0f);
     timeP ("cycRise", "Cycle Rise", 0.3f, 4.0f); timeP ("cycFall", "Cycle Fall", 0.3f, 4.0f); amount ("cycShape", "Cycle Curve", 0.5f);
@@ -93,8 +97,20 @@ AudioProcessorValueTreeState::ParameterLayout FatCatProcessor::createLayout()
     intP ("seqLength", "Seq Length", 1, fat::numSteps, 16);
     choice ("chord", "Chord", fat::chordNames(), 0);
     amount ("spice", "Spice", 0.0f);
+    choice ("scale", "Scale Lock", fat::scaleNames(), 0);
+    choice ("scaleRoot", "Scale Root", StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }, 0);
+    amount ("xyX", "XY Pad X", 0.0f);
+    amount ("xyY", "XY Pad Y", 0.0f);
+    choice ("xyXDest", "XY X Target", StringArray { "Bright", "Fat", "Motion", "Space" }, 0);
+    choice ("xyYDest", "XY Y Target", StringArray { "Bright", "Fat", "Motion", "Space" }, 2);
     amount ("phaser", "Phaser", 0.0f);
     amount ("crush", "Crush", 0.0f);
+    amount ("tape", "Tape", 0.0f);
+    amount ("shimmer", "Shimmer", 0.0f);
+    amount ("comp", "Compressor", 0.0f);
+    for (auto [id, nm] : { std::pair<const char*, const char*> { "eqLow", "EQ Low" }, { "eqHigh", "EQ High" } })
+        l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, nm, NormalisableRange<float> (-12.0f, 12.0f), 0.0f,
+            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0.05f ? "+" : "") + String (v, 1) + " dB"; })));
     amount ("macroBright", "Macro Bright", 0.0f);
     amount ("macroFat", "Macro Fat", 0.0f);
     amount ("macroMotion", "Macro Motion", 0.0f);
@@ -107,6 +123,7 @@ AudioProcessorValueTreeState::ParameterLayout FatCatProcessor::createLayout()
     amount ("width", "Width", 0.3f);
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "patchLevel", 1 }, "Patch Level", NormalisableRange<float> (-12.0f, 18.0f), 0.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0.05f ? "+" : "") + String (v, 1) + " dB"; })));
+    amount ("morph", "Morph A-B", 0.0f);
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { "output", 1 }, "Output", NormalisableRange<float> (-24.0f, 6.0f), 0.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return (v > 0.05f ? "+" : "") + String (v, 1) + " dB"; })));
     return l;
@@ -233,6 +250,7 @@ const std::vector<FatCatProcessor::Preset>& FatCatProcessor::presets()
 void FatCatProcessor::applyPreset (int index)
 {
     if (! isPositiveAndBelow (index, (int) presets().size())) return;
+    morphOn = false;
     currentPreset = index;
     patchName = {};
     for (auto* prm : getParameters())
@@ -290,6 +308,26 @@ String FatCatProcessor::randomPatch (Random& r)
     return patchName;
 }
 
+float FatCatProcessor::p (const String& id) const
+{
+    if (morphActive())
+        if (auto it = morphIndex.find (id); it != morphIndex.end())
+        {
+            const float m = raw ("morph");
+            const float a = snapA[(size_t) it->second].load(), b = snapB[(size_t) it->second].load();
+            return morphDiscrete[(size_t) it->second] ? (m < 0.5f ? a : b) : a + (b - a) * m;
+        }
+    return raw (id);
+}
+
+void FatCatProcessor::captureMorph (bool intoB)
+{
+    auto& dst = intoB ? snapB : snapA;
+    for (size_t i = 0; i < morphIds.size(); ++i) dst[i] = raw (morphIds[i]);
+    (intoB ? hasB : hasA) = true;
+    if (hasA && hasB) morphOn = true;
+}
+
 bool FatCatProcessor::undo()
 {
     if (! undoState.isValid()) return false;
@@ -304,6 +342,18 @@ FatCatProcessor::FatCatProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "FatCat", createLayout())
 {
+    // every sound parameter can be morphed (not the output level, not the morph knob itself)
+    for (auto* prm : getParameters())
+        if (auto* rp = dynamic_cast<RangedAudioParameter*> (prm))
+            if (rp->getParameterID() != "output" && rp->getParameterID() != "morph")
+            {
+                morphIndex[rp->getParameterID()] = (int) morphIds.size();
+                morphIds.push_back (rp->getParameterID());
+                morphDiscrete.push_back (dynamic_cast<AudioParameterFloat*> (rp) == nullptr);   // choices, ints, switches: they flip, they do not blend
+            }
+    snapA.reset (new std::atomic<float>[morphIds.size()]);
+    snapB.reset (new std::atomic<float>[morphIds.size()]);
+    for (size_t i = 0; i < morphIds.size(); ++i) { snapA[i] = 0.0f; snapB[i] = 0.0f; }
     applyPreset (0);
 }
 
@@ -330,6 +380,7 @@ fat::Settings FatCatProcessor::settings() const
     osc ("a", s.a); osc ("b", s.b);
     s.unison = c ("unison"); s.detune = p ("detune"); s.spread = p ("spread"); s.sub = p ("sub"); s.noise = p ("noise");
     s.filterType = c ("fType"); s.cutoff = p ("cutoff"); s.reso = p ("reso"); s.drive = p ("fDrive"); s.envAmt = p ("envAmt"); s.keyTrack = p ("keyTrack");
+    s.f2Type = c ("f2Type"); s.f2Route = c ("f2Route"); s.f2Cutoff = p ("f2Cutoff"); s.f2Reso = p ("f2Reso");
     s.aA = p ("aA"); s.aD = p ("aD"); s.aS = p ("aS"); s.aR = p ("aR");
     s.eA = p ("eA"); s.eD = p ("eD"); s.eS = p ("eS"); s.eR = p ("eR");
     s.cycRise = p ("cycRise"); s.cycFall = p ("cycFall"); s.cycShape = p ("cycShape"); s.cycLoop = p ("cycLoop") > 0.5f;
@@ -339,8 +390,14 @@ fat::Settings FatCatProcessor::settings() const
     s.arpMode = c ("arpMode"); s.arpRate = c ("arpRate"); s.arpOct = c ("arpOct"); s.arpGate = p ("arpGate"); s.swing = p ("swing"); s.latch = p ("latch") > 0.5f;
     s.fxDrive = p ("fxDrive"); s.chorus = p ("chorus"); s.delay = p ("delay"); s.delayTime = c ("delayTime"); s.reverb = p ("reverb"); s.width = p ("width"); s.outDb = p ("output") + p ("patchLevel");
     s.chord = c ("chord"); s.spice = p ("spice"); s.phaser = p ("phaser"); s.crush = p ("crush");
+    s.tape = p ("tape"); s.shimmer = p ("shimmer"); s.comp = p ("comp"); s.eqLow = p ("eqLow"); s.eqHigh = p ("eqHigh");
     // THE 4 MACROS: one knob moves many things at once, so a performance move is one hand, not ten
-    const float bright = p ("macroBright"), fat = p ("macroFat"), motion = p ("macroMotion"), space = p ("macroSpace");
+    float mac[4] = { p ("macroBright"), p ("macroFat"), p ("macroMotion"), p ("macroSpace") };
+    // the XY PAD drives two of the macros (whichever is higher wins: the knob or your finger)
+    mac[jlimit (0, 3, c ("xyXDest"))] = jmax (mac[jlimit (0, 3, c ("xyXDest"))], p ("xyX"));
+    mac[jlimit (0, 3, c ("xyYDest"))] = jmax (mac[jlimit (0, 3, c ("xyYDest"))], p ("xyY"));
+    const float bright = mac[0], fat = mac[1], motion = mac[2], space = mac[3];
+    s.scale = c ("scale"); s.scaleRoot = c ("scaleRoot");
     s.cutoff = jmin (1.0f, s.cutoff + bright * 0.35f); s.envAmt = jlimit (-1.0f, 1.0f, s.envAmt + bright * 0.15f); s.reso = jmin (0.95f, s.reso + bright * 0.08f);
     s.unison = jmax (s.unison, 1 + roundToInt (fat * 4.0f)); s.detune = jmin (1.0f, s.detune + fat * 0.3f); s.spread = jmin (1.0f, s.spread + fat * 0.7f);
     s.sub = jmin (1.0f, s.sub + fat * 0.35f); s.chorus = jmin (1.0f, s.chorus + fat * 0.4f);
@@ -379,6 +436,13 @@ void FatCatProcessor::getStateInformation (MemoryBlock& dest)
     String seq;
     for (auto& x : engine.steps) seq << (x.on.load() ? 1 : 0) << "," << x.note.load() << "," << (x.accent.load() ? 1 : 0) << "," << String (x.mod.load(), 3) << ";";
     st.setProperty ("seq", seq, nullptr);
+    for (int w = 0; w < 2; ++w)
+        if (morphHas (w == 1))
+        {
+            String v; for (size_t i = 0; i < morphIds.size(); ++i) v << morphIds[i] << "=" << String ((w ? snapB : snapA)[i].load(), 5) << ";";
+            st.setProperty (w ? "morphB" : "morphA", v, nullptr);
+        }
+    st.setProperty ("morphOn", morphOn.load(), nullptr);
     if (auto xml = st.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -397,7 +461,19 @@ void FatCatProcessor::setStateInformation (const void* data, int size)
             auto& x = engine.steps[(size_t) i];
             x.on = v[0].getIntValue() != 0; x.note = jlimit (-24, 24, v[1].getIntValue()); x.accent = v[2].getIntValue() != 0; x.mod = jlimit (-1.0f, 1.0f, v[3].getFloatValue());
         }
-        for (auto id : { "preset", "patchName", "seq" }) st.removeProperty (id, nullptr);
+        hasA = false; hasB = false;
+        for (int w = 0; w < 2; ++w)
+        {
+            const auto v = st.getProperty (w ? "morphB" : "morphA", "").toString();
+            if (v.isEmpty()) continue;
+            for (size_t i = 0; i < morphIds.size(); ++i) (w ? snapB : snapA)[i] = raw (morphIds[i]);   // anything missing: the current value
+            for (auto& t : StringArray::fromTokens (v, ";", ""))
+                if (auto it = morphIndex.find (t.upToFirstOccurrenceOf ("=", false, false)); it != morphIndex.end())
+                    (w ? snapB : snapA)[(size_t) it->second] = t.fromFirstOccurrenceOf ("=", false, false).getFloatValue();
+            (w ? hasB : hasA) = true;
+        }
+        morphOn = (bool) st.getProperty ("morphOn", false);
+        for (auto id : { "preset", "patchName", "seq", "morphA", "morphB", "morphOn" }) st.removeProperty (id, nullptr);
         apvts.replaceState (st);
     }
 }

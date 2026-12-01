@@ -23,6 +23,25 @@ StringArray destNames()      { return { "-", "PITCH", "A WAVE", "A TIMBRE", "A S
 StringArray arpModeNames()   { return { "Off", "Arp Up", "Arp Down", "Arp Up-Down", "Arp Random", "Arp As Played", "Sequencer" }; }
 StringArray rateNames()      { return { "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T" }; }
 StringArray delayTimeNames() { return { "1/16", "1/8", "1/8 dot", "1/4", "1/4 dot", "1/2" }; }
+StringArray scaleNames() { return { "Off", "Major", "Minor", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Pentatonic", "Minor Pent.", "Blues", "Harmonic Min.", "Japanese" }; }
+
+int snapToScale (int n, int scale, int root)
+{
+    // each scale as 12 yes / no flags, from the root up
+    static const char* masks[] = { "111111111111", "101011010101", "101101011010", "101101010110", "110101011010", "101010110101", "101011010110",
+                                   "101010010100", "100101010010", "100111010010", "101101011001", "110001010010" };
+    if (scale <= 0 || scale > 11) return n;
+    for (int down = 0; down < 12; ++down)
+    {
+        const int pc = (((n - down - root) % 12) + 12) % 12;
+        if (masks[scale][pc] == '1') return n - down;
+    }
+    return n;
+}
+
+StringArray filter2Names() { return { "Off", "LP 12", "Band Pass", "High Pass", "Notch", "Comb" }; }
+StringArray filterRouteNames() { return { "Serial", "Parallel" }; }
+
 StringArray chordNames() { return { "Off", "Octave", "Fifth", "Major", "Minor", "Sus4", "Maj7", "Min7", "Add9", "Power+Oct" }; }
 
 StringArray categoryNames()  { return { "Bass", "Lead", "Pad", "Keys", "Pluck", "Seq", "FX", "Weird" }; }
@@ -150,6 +169,8 @@ void Engine::prepare (double sampleRate, int blockSize)
     dlL.assign ((size_t) (sr * 2.5) + 4, 0.0f); dlR.assign ((size_t) (sr * 2.5) + 4, 0.0f);
     tmpL.assign ((size_t) jmax (16, blockSize) * 2, 0.0f); tmpR.assign ((size_t) jmax (16, blockSize) * 2, 0.0f);
     verb.setSampleRate (sr);
+    shL.assign (8192, 0.0f); shR.assign (8192, 0.0f);
+    wetL.assign ((size_t) jmax (blockSize, 4096), 0.0f); wetR.assign ((size_t) jmax (blockSize, 4096), 0.0f);
     outS.reset (sr, 0.05); outS.setCurrentAndTargetValue (1.0f);
     reset();
 }
@@ -161,6 +182,8 @@ void Engine::reset()
     std::fill (chL.begin(), chL.end(), 0.0f); std::fill (chR.begin(), chR.end(), 0.0f);
     std::fill (dlL.begin(), dlL.end(), 0.0f); std::fill (dlR.begin(), dlR.end(), 0.0f);
     verb.reset();
+    std::fill (shL.begin(), shL.end(), 0.0f); std::fill (shR.begin(), shR.end(), 0.0f);
+    compEnv = 0.0f; compGain = 1.0f; eqLoL = eqLoR = eqHiL = eqHiR = 0.0f;
     beats = 0.0; nextStep = 0.0; stepIdx = 0; arpNote = -1; latched = false;
 }
 
@@ -400,7 +423,8 @@ void Engine::startVoice (Voice& v, int note, float vel, const Settings& s, bool 
         for (auto& x : v.s) x = 0.0f;
         for (auto& x : v.sR) x = 0.0f;
         v.svf1 = v.svf2 = v.svfR1 = v.svfR2 = 0.0f;
-        v.gNow = -1.0f;
+        v.gNow = -1.0f; v.g2Now = -1.0f; v.f2a = v.f2b = v.f2aR = v.f2bR = 0.0f;
+        v.combL.fill (0.0f); v.combR.fill (0.0f);
         for (size_t k = 0; k < v.drift.size(); ++k) { v.drift[k] = rng.nextFloat() * 2.0f - 1.0f; v.driftTo[k] = rng.nextFloat() * 2.0f - 1.0f; }
         initOsc (v.a, s.a, hz, vel);
         initOsc (v.b, s.b, hz, vel);
@@ -517,6 +541,12 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
         fc = jlimit (20.0f, (float) sr * 0.45f, fc);
         const float reso = jlimit (0.0f, 1.0f, s.reso + md[DstReso]);
         fc = jlimit (20.0f, (float) sr * 0.45f, fc * std::pow (2.0f, v.cutDrift * 0.06f));
+        // FILTER 2 follows the same envelope, key tracking and modulation as filter 1, from its own cutoff
+        const float fc2 = jlimit (20.0f, (float) sr * 0.45f, 20.0f * std::pow (2.0f, s.f2Cutoff * 10.0f + s.envAmt * v.modEnv * 7.0f + md[DstCutoff] * 5.0f + keyOct));
+        const float g2Target = std::tan (MathConstants<float>::pi * fc2 / (float) sr);
+        if (v.g2Now < 0.0f) v.g2Now = g2Target;
+        const float g2Step = (g2Target - v.g2Now) / (float) m;
+        const int combLen = jlimit (2, 2047, roundToInt ((float) sr / fc2));
         const float gTarget = std::tan (MathConstants<float>::pi * fc / (float) sr);
         if (v.gNow < 0.0f) v.gNow = gTarget;
         const float gStep = (gTarget - v.gNow) / (float) m;
@@ -603,8 +633,41 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
                     default: return v2;
                 }
             };
-            l = filt (l, v.s, v.svf1, v.svf2);
-            r = filt (r, v.sR, v.svfR1, v.svfR2);
+            if (s.f2Type == 0)
+            {
+                l = filt (l, v.s, v.svf1, v.svf2);
+                r = filt (r, v.sR, v.svfR1, v.svfR2);
+            }
+            else
+            {
+                // FILTER 2: a state-variable filter (or a comb: a tiny delay tuned to the cutoff = metallic, flanged tones)
+                v.g2Now += g2Step;
+                const float g2 = v.g2Now, k2 = 2.0f - 1.95f * s.f2Reso, a2 = 1.0f / (1.0f + g2 * (g2 + k2));
+                auto filt2 = [&] (float x, float& s1, float& s2, std::array<float, 2048>& cb)
+                {
+                    if (s.f2Type == 5)
+                    {
+                        const float y = x + cb[(size_t) ((v.combW - combLen + 2048) & 2047)] * (0.5f + 0.45f * s.f2Reso);
+                        cb[(size_t) v.combW] = y;
+                        return y * (0.6f - 0.25f * s.f2Reso);
+                    }
+                    const float v1 = a2 * (s1 + g2 * (x - s2)), v2 = s2 + g2 * v1;
+                    s1 = 2.0f * v1 - s1; s2 = 2.0f * v2 - s2;
+                    switch (s.f2Type) { case 2: return v1 * k2 * 1.4f; case 3: return x - k2 * v1 - v2; case 4: return x - k2 * v1; default: return v2; }
+                };
+                if (s.f2Route == 0)   // serial: filter 1, then filter 2
+                {
+                    l = filt2 (filt (l, v.s, v.svf1, v.svf2), v.f2a, v.f2b, v.combL);
+                    r = filt2 (filt (r, v.sR, v.svfR1, v.svfR2), v.f2aR, v.f2bR, v.combR);
+                }
+                else                  // parallel: both hear the oscillators, their outputs mix (two characters at once)
+                {
+                    const float l1 = filt (l, v.s, v.svf1, v.svf2), r1 = filt (r, v.sR, v.svfR1, v.svfR2);
+                    l = (l1 + filt2 (l, v.f2a, v.f2b, v.combL)) * 0.6f;
+                    r = (r1 + filt2 (r, v.f2aR, v.f2bR, v.combR)) * 0.6f;
+                }
+                v.combW = (v.combW + 1) & 2047;
+            }
             const float gain = v.ampEnv * velGain * ampMod * 0.3f;
             const float p = jlimit (0.0f, 1.0f, 0.5f + panMod * 0.5f);
             L[i] += l * gain * std::sqrt (2.0f * (1.0f - p));
@@ -637,11 +700,13 @@ void Engine::key (int note, float vel, bool on, const Settings& s)
 {
     // one key = a chord: every note of it is played (or released) as if you pressed them all
     const int c = on ? jlimit (0, 9, s.chord) : chordOf[(size_t) note];
-    if (on) chordOf[(size_t) note] = (int8_t) c;
+    if (on) { chordOf[(size_t) note] = (int8_t) c; scaleOf[(size_t) note] = (int8_t) s.scale; rootOf[(size_t) note] = (int8_t) s.scaleRoot; }
+    // SCALE LOCK: the key (and every chord note) snaps to the scale - remembered per key, so its note-off finds the same notes
+    const int sc = scaleOf[(size_t) note], root = rootOf[(size_t) note];
     for (int iv : chordIv[(size_t) c])
     {
         if (iv == -99) continue;
-        const int nn = note + iv;
+        const int nn = snapToScale (note + iv, sc, root);
         if (nn < 0 || nn > 127) continue;
         if (s.arpMode != ArpOff)
         {
@@ -685,7 +750,7 @@ void Engine::arpStep (const Settings& s, int, int stepSamples)
         if (held.empty() || ! st.on.load()) return;
         const int base = held.back();
         if (arpNote >= 0) noteOff (arpNote, s);
-        arpNote = jlimit (0, 127, base + st.note.load() + jump);
+        arpNote = jlimit (0, 127, snapToScale (base + st.note.load() + jump, s.scale, s.scaleRoot));
         noteOn (arpNote, spiceVel (st.accent.load() ? 1.0f : 0.65f), s);
         arpOffIn = spiceGate (gate);
         return;
@@ -861,22 +926,86 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
         if (s.delay > 0.001f)
         {
             const int N = (int) dlL.size();
-            int rp = dlW - dSamp; if (rp < 0) rp += N;
-            const float a = dlL[(size_t) rp], b = dlR[(size_t) rp];
-            dlLp += 0.4f * (b - dlLp); dlLp2 += 0.4f * (a - dlLp2);
-            const float fb = 0.25f + 0.45f * s.delay;
-            dlL[(size_t) dlW] = (l + r) * 0.5f + dlLp * fb;
-            dlR[(size_t) dlW] = dlLp2 * fb;
+            // TAPE: the read head wobbles (slow WOW + fast FLUTTER, like a worn tape machine), every repeat gets darker and saturates
+            wowPh += 0.7 / sr; if (wowPh > 1.0) wowPh -= 1.0;
+            flutPh += 9.0 / sr; if (flutPh > 1.0) flutPh -= 1.0;
+            const double wobble = s.tape * (sr * 0.0025 * std::sin (twoPi * wowPh) + sr * 0.0003 * std::sin (twoPi * flutPh));
+            double rpos = (double) dlW - (double) dSamp - wobble; while (rpos < 0) rpos += N;
+            const int i0 = (int) rpos; const float fr = (float) (rpos - i0); const int i1 = (i0 + 1) % N;
+            const float a = dlL[(size_t) i0] + (dlL[(size_t) i1] - dlL[(size_t) i0]) * fr, b = dlR[(size_t) i0] + (dlR[(size_t) i1] - dlR[(size_t) i0]) * fr;
+            const float tone = 0.4f - 0.28f * s.tape;
+            dlLp += tone * (b - dlLp); dlLp2 += tone * (a - dlLp2);
+            const float fb = 0.25f + 0.45f * s.delay + 0.1f * s.tape;
+            auto sat = [&] (float x) { return s.tape > 0.001f ? std::tanh (x * (1.0f + 2.0f * s.tape)) / (1.0f + s.tape) : x; };
+            dlL[(size_t) dlW] = (l + r) * 0.5f + sat (dlLp * fb);
+            dlR[(size_t) dlW] = sat (dlLp2 * fb);
             dlW = (dlW + 1) % N;
             l += a * s.delay * 0.55f; r += b * s.delay * 0.55f;
         }
         L[i] = l; R[i] = r;
     }
-    if (s.reverb > 0.001f && buffer.getNumChannels() > 1)
+    if ((s.reverb > 0.001f || s.shimmer > 0.001f) && buffer.getNumChannels() > 1 && n <= (int) wetL.size())
     {
-        Reverb::Parameters rp; rp.roomSize = 0.6f + 0.38f * s.reverb; rp.damping = 0.7f; rp.wetLevel = s.reverb * 0.4f; rp.dryLevel = 1.0f; rp.width = 1.0f;
+        // SHIMMER: the reverb's own tail goes through an octave-up pitch shifter and back into the reverb -
+        // every pass climbs an octave, so the tail rises like a choir of angels (Eno / Lanois)
+        if (s.shimmer > 0.001f)
+        {
+            const int W = 4096, N = (int) shL.size();
+            for (int i = 0; i < n; ++i)
+            {
+                shL[(size_t) shW] = wetL[(size_t) i]; shR[(size_t) shW] = wetR[(size_t) i];
+                shPh += 1.0 / W; if (shPh >= 1.0) shPh -= 1.0;       // two read heads, each sweeping its delay from W to 0 = twice the speed = an octave up
+                float ol = 0, orr = 0;
+                for (int h = 0; h < 2; ++h)
+                {
+                    double ph = shPh + 0.5 * h; if (ph >= 1.0) ph -= 1.0;
+                    const double d = (1.0 - ph) * W;
+                    double rp = shW - d; while (rp < 0) rp += N;
+                    const int i0 = (int) rp; const float fr = (float) (rp - i0); const int i1 = (i0 + 1) % N;
+                    const float win = (float) std::sin (MathConstants<double>::pi * ph);   // fade each head in and out (no clicks when it jumps)
+                    ol += (shL[(size_t) i0] + (shL[(size_t) i1] - shL[(size_t) i0]) * fr) * win;
+                    orr += (shR[(size_t) i0] + (shR[(size_t) i1] - shR[(size_t) i0]) * fr) * win;
+                }
+                shW = (shW + 1) % N;
+                // the loop must lose a little every pass, or it grows forever: a gentle gain and a soft ceiling
+                const float g = s.shimmer * 0.16f;
+                L[i] += std::tanh (ol * g * 2.0f) * 0.5f; R[i] += std::tanh (orr * g * 2.0f) * 0.5f;
+            }
+        }
+        for (int i = 0; i < n; ++i) { wetL[(size_t) i] = L[i]; wetR[(size_t) i] = R[i]; }
+        const float amount = jmax (s.reverb, s.shimmer * 0.8f);
+        Reverb::Parameters rp; rp.roomSize = 0.6f + 0.38f * amount - 0.12f * s.shimmer; rp.damping = 0.7f - 0.3f * s.shimmer; rp.wetLevel = amount * 0.4f; rp.dryLevel = 1.0f; rp.width = 1.0f;
         verb.setParameters (rp);
         verb.processStereo (L, R, n);
+        for (int i = 0; i < n; ++i) { wetL[(size_t) i] = L[i] - wetL[(size_t) i]; wetR[(size_t) i] = R[i] - wetR[(size_t) i]; }
+    }
+    // EQ: a low shelf (150 Hz) and a high shelf (4 kHz), +-12 dB
+    if (std::abs (s.eqLow) > 0.05f || std::abs (s.eqHigh) > 0.05f)
+    {
+        const float aLo = 1.0f - std::exp (-twoPi * 150.0f / (float) sr), aHi = 1.0f - std::exp (-twoPi * 4000.0f / (float) sr);
+        const float gLo = Decibels::decibelsToGain (s.eqLow) - 1.0f, gHi = Decibels::decibelsToGain (s.eqHigh) - 1.0f;
+        for (int i = 0; i < n; ++i)
+        {
+            eqLoL += aLo * (L[i] - eqLoL); eqLoR += aLo * (R[i] - eqLoR);
+            eqHiL += aHi * (L[i] - eqHiL); eqHiR += aHi * (R[i] - eqHiR);
+            L[i] += eqLoL * gLo + (L[i] - eqHiL) * gHi;
+            R[i] += eqLoR * gLo + (R[i] - eqHiR) * gHi;
+        }
+    }
+    // COMP: a bus compressor - glues the sound together, louder quiet parts, tamer peaks (with make-up gain, so it is not just quieter)
+    if (s.comp > 0.001f)
+    {
+        const float thr = Decibels::decibelsToGain (-6.0f - 20.0f * s.comp), ratio = 2.0f + 4.0f * s.comp;
+        const float att = std::exp (-1.0f / (0.005f * (float) sr)), rel = std::exp (-1.0f / (0.12f * (float) sr));
+        const float makeup = Decibels::decibelsToGain (s.comp * 8.0f);
+        for (int i = 0; i < n; ++i)
+        {
+            const float x = jmax (std::abs (L[i]), std::abs (R[i]));
+            compEnv = x > compEnv ? att * compEnv + (1.0f - att) * x : rel * compEnv + (1.0f - rel) * x;
+            const float target = compEnv > thr ? std::pow (compEnv / thr, 1.0f / ratio - 1.0f) : 1.0f;
+            compGain += (target - compGain) * 0.01f;
+            L[i] *= compGain * makeup; R[i] *= compGain * makeup;
+        }
     }
     int sp = scopePos.load();
     for (int i = 0; i < n; ++i)

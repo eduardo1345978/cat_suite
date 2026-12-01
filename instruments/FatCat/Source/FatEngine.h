@@ -34,6 +34,11 @@ juce::StringArray rateNames();
 juce::StringArray delayTimeNames();
 juce::StringArray categoryNames();
 juce::StringArray chordNames();
+juce::StringArray scaleNames();
+/** the nearest note of the scale at or below n (scale 0 = no lock) */
+int snapToScale (int n, int scale, int root);
+juce::StringArray filter2Names();
+juce::StringArray filterRouteNames();
 
 enum Source { SrcNone = 0, SrcLfo1, SrcLfo2, SrcEnv2, SrcCyc, SrcVel, SrcKey, SrcWheel, SrcPressure, SrcRandom, SrcSeq, numSources };
 enum Dest { DstNone = 0, DstPitch, DstAWave, DstATimbre, DstAShape, DstBTimbre, DstBShape, DstCutoff, DstReso, DstAmp, DstPan, DstLfoRate, DstDetune, DstNoise, numDests };
@@ -48,6 +53,7 @@ struct Settings
     OscSettings a, b;
     int unison = 1; float detune = 0.3f, spread = 0.6f, sub = 0.0f, noise = 0.0f;
     int filterType = 0; float cutoff = 0.7f, reso = 0.2f, drive = 0.2f, envAmt = 0.3f, keyTrack = 0.5f;
+    int f2Type = 0, f2Route = 0; float f2Cutoff = 0.6f, f2Reso = 0.3f;   // FILTER 2: off / LP / BP / HP / notch / comb; serial or parallel
     float aA = 0.005f, aD = 0.3f, aS = 0.8f, aR = 0.3f;
     float eA = 0.01f, eD = 0.4f, eS = 0.3f, eR = 0.4f;
     float cycRise = 0.3f, cycFall = 0.3f, cycShape = 0.5f; bool cycLoop = true;
@@ -55,8 +61,10 @@ struct Settings
     std::array<Slot, numSlots> slots {};
     int voiceMode = 0, voices = 8; float glide = 0.0f, velAmt = 0.6f; int bendRange = 2;
     int arpMode = 0, arpRate = 2, arpOct = 1; float arpGate = 0.6f, swing = 0.0f; bool latch = false;
-    int chord = 0; float spice = 0.0f, motion = 0.0f;          // CHORD: one key plays a chord; SPICE: the arp / seq varies itself
+    int chord = 0; float spice = 0.0f, motion = 0.0f;
+    int scale = 0, scaleRoot = 0;                 // SCALE LOCK: every note snaps to the scale (0 = off)          // CHORD: one key plays a chord; SPICE: the arp / seq varies itself
     float phaser = 0.0f, crush = 0.0f;
+    float tape = 0.0f, shimmer = 0.0f, comp = 0.0f, eqLow = 0.0f, eqHigh = 0.0f;   // tape echo, shimmer reverb, bus compressor, EQ (dB)
     float fxDrive = 0.0f, chorus = 0.2f, delay = 0.15f, reverb = 0.25f, width = 0.3f, outDb = 0.0f; int delayTime = 2;
     double bpm = 120.0, ppq = 0.0; bool playing = false;
 };
@@ -106,7 +114,9 @@ private:
         float cyc = 0.0f; int cycStage = 0;
         Osc a, b;
         double subPh = 0.0;
-        float gNow = -1.0f;                          // the filter coefficient, glided sample by sample (no zipper)
+        float gNow = -1.0f, g2Now = -1.0f;
+        float f2a = 0, f2b = 0, f2aR = 0, f2bR = 0;
+        std::array<float, 2048> combL {}, combR {}; int combW = 0;                          // the filter coefficient, glided sample by sample (no zipper)
         std::array<float, maxUnison * 2> drift {}, driftTo {};   // each copy's slowly wandering tuning (analog)
         float cutDrift = 0.0f; int driftIn = 0;
         float s[4] {}, svf1 = 0, svf2 = 0, svfR1 = 0, svfR2 = 0, sR[4] {};
@@ -130,7 +140,7 @@ private:
     float bend = 0.0f, wheel = 0.0f, pressure = 0.0f;
     double lfo1Ph = 0.0, lfo2Ph = 0.0; float lfo1 = 0, lfo2 = 0, lfo1Hold = 0, lfo2Hold = 0, wander1 = 0, wander2 = 0;
     float seqMod = 0.0f;
-    std::array<int8_t, 128> chordOf {};          // which chord each key started (so its note-off ends the same notes)
+    std::array<int8_t, 128> chordOf {}, scaleOf {}, rootOf {};          // which chord each key started (so its note-off ends the same notes)
     void key (int note, float vel, bool on, const Settings&);
     // phaser + crusher
     std::array<float, 8> apL {}, apR {}; double phPh = 0.0; float phFbL = 0, phFbR = 0; float crL = 0, crR = 0, crCount = 0;
@@ -145,6 +155,11 @@ private:
     juce::Reverb verb;
     juce::SmoothedValue<float> outS;
     float dcXL = 0, dcYL = 0, dcXR = 0, dcYR = 0;
+    double wowPh = 0.0, flutPh = 0.0; float tapeSatL = 0, tapeSatR = 0;
+    std::vector<float> shL, shR; int shW = 0; double shPh = 0.0;   // shimmer: the reverb's tail, an octave up
+    std::vector<float> wetL, wetR;                                 // what the reverb added (for the shimmer)
+    float compEnv = 0.0f, compGain = 1.0f;
+    float eqLoL = 0, eqLoR = 0, eqHiL = 0, eqHiR = 0;
     std::vector<float> tmpL, tmpR;
 };
 } // namespace fat
