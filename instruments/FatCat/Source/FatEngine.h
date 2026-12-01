@@ -33,6 +33,7 @@ juce::StringArray arpModeNames();
 juce::StringArray rateNames();
 juce::StringArray delayTimeNames();
 juce::StringArray categoryNames();
+juce::StringArray chordNames();
 
 enum Source { SrcNone = 0, SrcLfo1, SrcLfo2, SrcEnv2, SrcCyc, SrcVel, SrcKey, SrcWheel, SrcPressure, SrcRandom, SrcSeq, numSources };
 enum Dest { DstNone = 0, DstPitch, DstAWave, DstATimbre, DstAShape, DstBTimbre, DstBShape, DstCutoff, DstReso, DstAmp, DstPan, DstLfoRate, DstDetune, DstNoise, numDests };
@@ -54,6 +55,8 @@ struct Settings
     std::array<Slot, numSlots> slots {};
     int voiceMode = 0, voices = 8; float glide = 0.0f, velAmt = 0.6f; int bendRange = 2;
     int arpMode = 0, arpRate = 2, arpOct = 1; float arpGate = 0.6f, swing = 0.0f; bool latch = false;
+    int chord = 0; float spice = 0.0f, motion = 0.0f;          // CHORD: one key plays a chord; SPICE: the arp / seq varies itself
+    float phaser = 0.0f, crush = 0.0f;
     float fxDrive = 0.0f, chorus = 0.2f, delay = 0.15f, reverb = 0.25f, width = 0.3f, outDb = 0.0f; int delayTime = 2;
     double bpm = 120.0, ppq = 0.0; bool playing = false;
 };
@@ -81,6 +84,8 @@ public:
 
     /** one oscillator's waveform (one cycle, 128 points) as it sounds - for drawing */
     void drawCycle (const OscSettings&, std::array<float, 128>& out);
+    /** DICE: a new random sequence (notes from a minor pentatonic, some rests, some accents, a mod lane) */
+    void dice (juce::Random&);
     int activeVoices() const;
 
 private:
@@ -125,6 +130,10 @@ private:
     float bend = 0.0f, wheel = 0.0f, pressure = 0.0f;
     double lfo1Ph = 0.0, lfo2Ph = 0.0; float lfo1 = 0, lfo2 = 0, lfo1Hold = 0, lfo2Hold = 0, wander1 = 0, wander2 = 0;
     float seqMod = 0.0f;
+    std::array<int8_t, 128> chordOf {};          // which chord each key started (so its note-off ends the same notes)
+    void key (int note, float vel, bool on, const Settings&);
+    // phaser + crusher
+    std::array<float, 8> apL {}, apR {}; double phPh = 0.0; float phFbL = 0, phFbR = 0; float crL = 0, crR = 0, crCount = 0;
     // arp / seq
     double beats = 0.0, nextStep = 0.0; long long stepIdx = 0; int arpIndex = 0, arpDir = 1;
     int arpNote = -1, arpOffIn = 0;

@@ -68,7 +68,7 @@ Step by step, the other downloads and what to do when Windows warns: **[Install]
 
 </tr>
 <tr>
-<td width="33%" valign="top"><a href="docs/plugins/Fat-Cat.md"><img src="docs/screenshots/fat.jpg" alt="Fat-Cat"></a><br><b><a href="docs/plugins/Fat-Cat.md">Fat-Cat</a></b><br><sub>A big fat hybrid synth like a hardware box: 11 oscillator kinds, unison, a ladder filter, a mod matrix, arp and sequencer.</sub></td>
+<td width="33%" valign="top"><a href="docs/plugins/Fat-Cat.md"><img src="docs/screenshots/fat.jpg" alt="Fat-Cat"></a><br><b><a href="docs/plugins/Fat-Cat.md">Fat-Cat</a></b><br><sub>A big fat hybrid synth like a hardware box: 11 oscillator kinds, unison, ladder filter, mod matrix, 4 macros, chords, arp + sequencer with SPICE, 100 presets.</sub></td>
 </tr>
 </table>
 

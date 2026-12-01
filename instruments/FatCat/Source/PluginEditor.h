@@ -126,7 +126,7 @@ private:
     FatCatProcessor& processor;
     cat::PresetBar presetBar { processor.presetManager, "" };
     std::array<juce::TextButton, 8> categoryButtons;
-    juce::TextButton randomButton { "RANDOM" }, undoButton { "UNDO" };
+    juce::TextButton randomButton { "RANDOM" }, undoButton { "UNDO" }, diceButton { "DICE" };
     OledView oled { processor };
     MatrixView matrix { processor };
     SeqView seq { processor };

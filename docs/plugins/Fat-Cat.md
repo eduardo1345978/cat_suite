@@ -16,11 +16,14 @@
 - **VOICE**: Poly (up to 8 voices), Mono or Legato, with glide, velocity and bend range.
 - **ARP / SEQUENCER**: up, down, up-down, random or as played, 1 to 4 octaves, gate, swing and latch. Or a **16-step sequencer**: drag a step for its note, top light for accent, bottom light for on / off, and the green lane is a modulation you can route in the matrix. Hold a key and it transposes.
 - **TOUCH** strip: slide on it to send PRESSURE.
-- **EFFECTS**: drive, chorus, delay (synced to the tempo), reverb, width.
+- **EFFECTS**: drive, an ensemble chorus (3 swaying copies per side, like a Juno), delay (synced to the tempo), reverb, width. **COLOUR FX**: a **phaser** (the 70s swoosh) and **crush** (fewer samples and steps, like old samplers and game consoles).
+- **4 MACROS**: **BRIGHT** (filter, envelope, a touch of resonance), **FAT** (more unison, wider, more sub and chorus, but not louder), **MOTION** (the LFOs breathe the filter and turn the timbre) and **SPACE** (reverb, delay and width together). One knob moves many things, so you can perform with one hand.
+- **CHORD**: one key plays a whole chord (octave, fifth, major, minor, sus4, maj7, min7, add9, power). It works with the arp too.
+- **SPICE** (like on the MicroFreak): the arp or sequencer varies itself, with different note lengths and loudness, a rest now and then, and an octave jump. **DICE**: a brand new sequence from a minor pentatonic scale, where step 1 always stays your key.
 - **RANDOM** makes a brand new patch that is still a playable bass, lead, pad, pluck or keys sound. **UNDO** brings the old one back.
 - The screen shows both waveforms, the output, the LFOs and the step that is playing.
 
-66 presets in 8 categories, from *Fat Saw Bass*, *Reese* and *Acid Line* to *Fat Supersaw Lead*, *Glass Wavetable*, *EP Tines*, *Berlin School*, *Laser*, *Alien Talk* and *Insect Swarm*.
+100 presets in 8 categories, every one measured to the same loudness, from *Fat Saw Bass*, *Reese* and *Acid Line* to *Fat Supersaw Lead*, *Glass Wavetable*, *EP Tines*, *Berlin School*, *Laser*, *Alien Talk*, *Insect Swarm*, *Hyper Saw*, *Phaser Strings*, *Chord Stab*, *Spice Machine* and *Space Cat*.
 
 **Tip:** set ARP / SEQ to *Sequencer*, route **SEQ** to **CUT** in the matrix and draw the green lane. That gives you a Berlin-school filter line with one finger.
 

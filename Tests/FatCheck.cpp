@@ -29,6 +29,7 @@ static std::unique_ptr<FatCatProcessor> make (int preset = 0)
     p->prepareToPlay (sr, block);
     return p;
 }
+static int presetIndex (const char* name) { for (int i = 0; i < (int) FatCatProcessor::presets().size(); ++i) if (String (FatCatProcessor::presets()[(size_t) i].name) == name) return i; return 0; }
 static void set (FatCatProcessor& p, const String& id, float v) { auto* prm = p.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (v)); }
 
 struct Run { float peak = 0; bool finite = true; double side = 0, mid = 0; std::vector<float> mono; };
@@ -107,7 +108,8 @@ int main()
         AudioBuffer<float> buf (2, block);
         Head head; p->setPlayHead (&head);
         const int phrase[] = { 48, 55, 60, 63, 60, 55, 58, 53 };
-        const bool chords = FatCatProcessor::presets()[(size_t) p->getCurrentProgram()].category == 2 || FatCatProcessor::presets()[(size_t) p->getCurrentProgram()].category == 3;
+        const bool chords = (FatCatProcessor::presets()[(size_t) p->getCurrentProgram()].category == 2 || FatCatProcessor::presets()[(size_t) p->getCurrentProgram()].category == 3)
+                            && p->apvts.getRawParameterValue ("chord")->load() < 0.5f;   // a CHORD preset plays the chord from one key
         for (int pos = 0; pos < (int) (8.0 * sr); pos += block)
         {
             head.ppq = pos / sr * 2.0;
@@ -266,6 +268,64 @@ int main()
         };
         const double wa = wobble (run (*a, 1.5, { 48 }, 1.5)), wb = wobble (run (*b, 1.5, { 48 }, 1.5));
         check (wb > wa * 1.3 && wb > 1.5, "MATRIX LFO1 -> CUTOFF wobbles (" + String (wa, 2) + " -> " + String (wb, 2) + ")");
+    }
+    auto dry = [] (FatCatProcessor& p) { for (auto id : { "reverb", "delay", "chorus" }) set (p, id, 0.0f); };
+    {   // CHORD: one key, a whole chord
+        auto p = make (presetIndex ("Fat Saw Pad")); dry (*p); set (*p, "aR", 0.05f);
+        set (*p, "chord", 3.0f);   // Major
+        AudioBuffer<float> buf (2, block);
+        MidiBuffer midi; midi.addEvent (MidiMessage::noteOn (1, 60, (uint8) 100), 0);
+        p->processBlock (buf, midi);
+        const int on = p->engine.activeVoices();
+        MidiBuffer off; off.addEvent (MidiMessage::noteOff (1, 60), 0);
+        set (*p, "chord", 7.0f);   // changing the chord while holding must still release the right notes
+        p->processBlock (buf, off);
+        bool released = true;
+        for (int k = 0; k < 400; ++k) { MidiBuffer e; p->processBlock (buf, e); }
+        released = p->engine.activeVoices() == 0;
+        check (on == 3 && released, "CHORD Major: one key = 3 voices, all let go (" + String (on) + " voices)");
+    }
+    {   // SPICE: same pattern, played like a person - still on the grid, but not every note the same length
+        auto a = make (0), b = make (0);
+        for (auto* p : { a.get(), b.get() }) { dry (*p); set (*p, "arpMode", 1.0f); set (*p, "arpRate", 2.0f); set (*p, "unison", 1.0f); set (*p, "aS", 1.0f); set (*p, "aR", 0.05f); set (*p, "patchLevel", 0.0f); }
+        set (*b, "spice", 1.0f);
+        const auto ra = run (*a, 2.0, { 60, 64, 67 }, 2.0), rb = run (*b, 2.0, { 60, 64, 67 }, 2.0);
+        double diff = 0; for (size_t i = 0; i < ra.mono.size(); ++i) diff += std::abs (ra.mono[i] - rb.mono[i]);
+        const auto on = onsets (rb.mono);
+        int good = 0; for (double o : on) good += std::abs (o / 0.125 - std::round (o / 0.125)) * 0.125 < 0.012 ? 1 : 0;
+        check (diff / (double) ra.mono.size() > 0.002 && rb.finite && good >= (int) on.size() - 2,
+               "SPICE: the arp varies itself, still on the grid (" + String (good) + "/" + String ((int) on.size()) + " notes on time)");
+    }
+    {   // DICE: a new sequence, the first step stays the root
+        auto p = make (0);
+        Random r (5);
+        String before; for (auto& st : p->engine.steps) before << st.note.load() << (st.on.load() ? "+" : "-");
+        p->engine.dice (r);
+        String after; for (auto& st : p->engine.steps) after << st.note.load() << (st.on.load() ? "+" : "-");
+        check (before != after && p->engine.steps[0].note.load() == 0 && p->engine.steps[0].on.load(), "DICE: a new sequence, step 1 is still the root");
+    }
+    {   // PHASER and CRUSH change the sound, safely
+        auto a = make (0), b = make (0), c = make (0);
+        for (auto* p : { a.get(), b.get(), c.get() }) dry (*p);
+        set (*b, "phaser", 1.0f); set (*c, "crush", 1.0f);
+        const auto ra = run (*a, 1.0), rb = run (*b, 1.0), rc = run (*c, 1.0);
+        auto dif = [&] (const Run& x) { double d = 0; for (size_t i = 0; i < ra.mono.size(); ++i) d += std::abs (ra.mono[i] - x.mono[i]); return d / (double) ra.mono.size(); };
+        check (rb.finite && rb.peak <= 1.0f && dif (rb) > 0.002, "PHASER changes the sound, safely (peak " + String (rb.peak, 2) + ")");
+        check (rc.finite && rc.peak <= 1.0f && dif (rc) > 0.002, "CRUSH changes the sound, safely (peak " + String (rc.peak, 2) + ")");
+    }
+    {   // THE MACROS: BRIGHT = more highs, FAT = wider, SPACE = a longer tail, MOTION = it moves
+        auto hf = [] (const Run& r) { double h = 0, a = 0; for (size_t i = 1; i < r.mono.size(); ++i) { const double d = r.mono[i] - r.mono[i - 1]; h += d * d; a += r.mono[i] * r.mono[i]; } return h / (a + 1e-12); };
+        auto base = make (0), br = make (0), ft = make (0), spc = make (0), mo = make (0);
+        for (auto* p : { base.get(), br.get(), ft.get(), spc.get(), mo.get() }) { set (*p, "unison", 1.0f); set (*p, "spread", 0.0f); set (*p, "width", 0.0f); dry (*p); }
+        set (*br, "macroBright", 1.0f); set (*ft, "macroFat", 1.0f); set (*spc, "macroSpace", 1.0f); set (*mo, "macroMotion", 1.0f);
+        const auto r0 = run (*base, 2.0, { 48 }, 1.0), rB = run (*br, 2.0, { 48 }, 1.0), rF = run (*ft, 2.0, { 48 }, 1.0), rS = run (*spc, 2.0, { 48 }, 1.0), rM = run (*mo, 2.0, { 48 }, 1.0);
+        auto tail = [] (const Run& r) { double e = 0; for (size_t i = (size_t) (1.6 * sr); i < r.mono.size(); ++i) e += r.mono[i] * r.mono[i]; return e; };
+        auto width = [] (const Run& r) { return r.side / jmax (1e-9, r.mid); };
+        double d = 0; for (size_t i = 0; i < r0.mono.size(); ++i) d += std::abs (r0.mono[i] - rM.mono[i]);
+        check (hf (rB) > hf (r0) * 1.3, "MACRO BRIGHT: more highs (" + String (hf (r0), 4) + " -> " + String (hf (rB), 4) + ")");
+        check (width (rF) > width (r0) + 0.05, "MACRO FAT: wider (" + String (width (r0), 3) + " -> " + String (width (rF), 3) + ")");
+        check (tail (rS) > tail (r0) * 4.0 + 1e-6, "MACRO SPACE: a longer tail");
+        check (d / (double) r0.mono.size() > 0.002 && rM.finite, "MACRO MOTION: the sound moves");
     }
     // every preset: safe, not silent, not too loud
     for (int i = 0; i < (int) FatCatProcessor::presets().size(); ++i)

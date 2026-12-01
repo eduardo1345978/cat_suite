@@ -5,7 +5,7 @@ using namespace juce;
 
 namespace
 {
-constexpr int designW = 1320, designH = 780;
+constexpr int designW = 1320, designH = 898;
 const Colour body (0xff1d1c1f), body2 (0xff2a282d), panelC (0xff242226), edgeC (0xff3b383f), orange (0xffff7a1a), amber (0xffffb347),
              cream (0xfff1e9dc), dim (0xff9a9298), oledBg (0xff05070a), oledInk (0xff8ff7ff), pinkC (0xffff4f8b), green (0xff7dff8a);
 
@@ -511,6 +511,20 @@ FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
     addLine ("fxDrive", "DRIVE"); addLine ("chorus", "CHORUS"); addLine ("delay", "DELAY"); addCombo ("delayTime", "TIME", 34);
     addLine ("reverb", "REVERB"); addLine ("width", "WIDTH"); addLine ("output", "OUTPUT");
 
+    // PERFORMANCE: the 4 macros, CHORD, SPICE / DICE, the colour effects
+    add ("macroBright", "BRIGHT", Colour (0xfffff0a0))->getSlider().setTooltip ("BRIGHT: opens the filter, more envelope, a touch of resonance");
+    add ("macroFat", "FAT", orange)->getSlider().setTooltip ("FAT: more unison copies, wider, more sub and chorus - fuller, not louder");
+    add ("macroMotion", "MOTION", pinkC)->getSlider().setTooltip ("MOTION: LFO 1 breathes the filter, LFO 2 turns the timbre and sways the voices");
+    add ("macroSpace", "SPACE", Colour (0xff4fd8ff))->getSlider().setTooltip ("SPACE: reverb, delay and stereo width together");
+    addCombo ("chord", "CHORD", 46)->getCombo().setTooltip ("CHORD: one key plays a whole chord (also into the arp!)");
+    add ("spice", "SPICE", green)->getSlider().setTooltip ("SPICE: the arp / sequencer varies itself - note lengths, loudness, rests, octave jumps");
+    diceButton.setColour (TextButton::buttonColourId, green.darker (0.6f));
+    diceButton.setColour (TextButton::textColourOffId, cream);
+    diceButton.setTooltip ("DICE: a brand new sequence (notes from a minor pentatonic). Set ARP / SEQ to Sequencer and hold a key.");
+    diceButton.onClick = [this] { Random r; processor.engine.dice (r); seq.repaint(); };
+    addAndMakeVisible (diceButton);
+    add ("phaser", "PHASER", Colour (0xff4fd8ff))->getSlider().setTooltip ("PHASER: moving notches - the 70s swoosh");
+    add ("crush", "CRUSH", Colour (0xff4fd8ff))->getSlider().setTooltip ("CRUSH: fewer samples, fewer steps - old samplers and game consoles");
     addAndMakeVisible (oled);
     addAndMakeVisible (matrix);
     addAndMakeVisible (seq);
@@ -593,7 +607,8 @@ void FatCatEditor::resized()
     {
         // a colour per job: sound sources orange, shaping amber, movement pink, playing green, effects cyan
         const Colour acc = t.startsWith ("OSC") || t.startsWith ("UNISON") ? orange : t == "FILTER" || t.contains ("ENVELOPE") ? amber
-                         : t.startsWith ("CYC") || t.startsWith ("LFO") || t.startsWith ("MOD") ? pinkC : t.startsWith ("ARP") || t == "VOICE" ? green : Colour (0xff4fd8ff);
+                         : t.startsWith ("CYC") || t.startsWith ("LFO") || t.startsWith ("MOD") ? pinkC : t.startsWith ("ARP") || t == "VOICE" || t == "PLAY" ? green
+                         : t == "MACROS" ? cream : Colour (0xff4fd8ff);
         panels.push_back ({ t, { x, y, w, h }, acc }); return Rectangle<int> (x, y, w, h).reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (10); };
 
     // top bar
@@ -684,8 +699,28 @@ void FatCatEditor::resized()
         for (auto id : { "reverb", "width", "output" }) place (id, r.removeFromTop (25));
     }
 
-    // row 4: touch strip + keys
-    strip.setBounds (12, 684, 150, 86);
-    keys.setBounds (170, 684, 1138, 86);
-    keys.setKeyWidth (1138.0f / 36.0f);
+    // row 4: PERFORMANCE
+    {
+        auto r = panel ("MACROS", 12, 682, 520, 134);
+        const int kw = r.getWidth() / 4;
+        for (auto id : { "macroBright", "macroFat", "macroMotion", "macroSpace" }) place (id, r.removeFromLeft (kw).reduced (14, 0));
+    }
+    {
+        auto r = panel ("PLAY", 540, 682, 440, 134);
+        auto left = r.removeFromLeft (170);
+        place ("chord", left.removeFromTop (24)); left.removeFromTop (10);
+        diceButton.setBounds (left.removeFromTop (30).withWidth (90));
+        place ("spice", r.removeFromLeft (90));
+        r.removeFromLeft (10);
+        strip.setBounds (r.reduced (0, 6));
+    }
+    {
+        auto r = panel ("COLOUR FX", 988, 682, 320, 134);
+        const int kw = r.getWidth() / 2;
+        place ("phaser", r.removeFromLeft (kw).reduced (20, 0)); place ("crush", r.reduced (20, 0));
+    }
+
+    // row 5: keys
+    keys.setBounds (12, 824, 1296, 66);
+    keys.setKeyWidth (1296.0f / 36.0f);
 }

@@ -23,6 +23,8 @@ StringArray destNames()      { return { "-", "PITCH", "A WAVE", "A TIMBRE", "A S
 StringArray arpModeNames()   { return { "Off", "Arp Up", "Arp Down", "Arp Up-Down", "Arp Random", "Arp As Played", "Sequencer" }; }
 StringArray rateNames()      { return { "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T" }; }
 StringArray delayTimeNames() { return { "1/16", "1/8", "1/8 dot", "1/4", "1/4 dot", "1/2" }; }
+StringArray chordNames() { return { "Off", "Octave", "Fifth", "Major", "Minor", "Sus4", "Maj7", "Min7", "Add9", "Power+Oct" }; }
+
 StringArray categoryNames()  { return { "Bass", "Lead", "Pad", "Keys", "Pluck", "Seq", "FX", "Weird" }; }
 
 namespace
@@ -388,7 +390,7 @@ void Engine::startVoice (Voice& v, int note, float vel, const Settings& s, bool 
     const bool sounding = v.active && v.ampEnv > 0.0005f;
     v.active = true; v.released = false;
     v.vel = vel; v.rnd = rng.nextFloat() * 2.0f - 1.0f;
-    // still sounding: a 1.5 ms dip first (stage 4), then the attack from (almost) zero - punchy like a fresh note, but no click
+    // still sounding: a short dip first (stage 4), then the attack from (almost) zero - punchy like a fresh note, but no click
     v.ampStage = sounding ? 4 : 0; v.modStage = 0;
     v.cycStage = 0;
     v.age = ++voiceCounter;
@@ -467,7 +469,7 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
     const float cRise = 1.0f / (secs (s.cycRise, 4.0f) * (float) sr), cFall = 1.0f / (secs (s.cycFall, 4.0f) * (float) sr);
     const float glideC = s.glide > 0.001f && s.voiceMode != 0 ? std::exp (-1.0f / ((0.005f + s.glide * s.glide * 0.8f) * (float) sr)) : 0.0f;
     const int uni = jlimit (1, maxUnison, s.unison);
-    const float dipC = std::exp (-1.0f / (0.0004f * (float) sr));
+    const float dipC = std::exp (-1.0f / (0.0012f * (float) sr));   // ~4 ms down to near silence: smooth even for a loud stolen voice
 
     for (int start = 0; start < n; start += 16)
     {
@@ -494,6 +496,14 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
         const float cycBackup = v.cyc; v.cyc = cycShaped;
         for (auto& d : v.mods) d = 0.0f;
         for (auto& sl : s.slots) if (sl.src > 0 && sl.dst > 0 && std::abs (sl.amt) > 0.001f) v.mods[sl.dst] += sl.amt * modSource (sl.src, v);
+        if (s.motion > 0.001f)
+        {
+            // the MOTION macro: LFO 1 breathes the filter, LFO 2 turns the timbre and sways the voice left / right
+            v.mods[DstCutoff] += lfo1 * s.motion * 0.3f;
+            v.mods[DstATimbre] += lfo2 * s.motion * 0.35f;
+            v.mods[DstBTimbre] += lfo2 * s.motion * 0.25f;
+            v.mods[DstPan] += lfo2 * s.motion * 0.35f * v.rnd;
+        }
         v.cyc = cycBackup;
 
         const float* md = v.mods;
@@ -604,9 +614,67 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
 }
 
 //==============================================================================
+namespace
+{
+const std::array<std::array<int, 4>, 10> chordIv { { { 0, -99, -99, -99 }, { 0, 12, -99, -99 }, { 0, 7, -99, -99 }, { 0, 4, 7, -99 }, { 0, 3, 7, -99 },
+                                                      { 0, 5, 7, -99 }, { 0, 4, 7, 11 }, { 0, 3, 7, 10 }, { 0, 4, 7, 14 }, { 0, 7, 12, -99 } } };
+}
+
+void Engine::dice (Random& r)
+{
+    static const int scale[] = { -12, -9, -7, -5, -2, 0, 0, 0, 3, 5, 7, 10, 12 };
+    for (auto& st : steps)
+    {
+        st.note = scale[r.nextInt (13)];
+        st.on = r.nextFloat() < 0.78f;
+        st.accent = r.nextFloat() < 0.25f;
+        st.mod = r.nextFloat() * 2.0f - 1.0f;
+    }
+    steps[0].on = true; steps[0].note = 0;      // the first step: the root, always - so it still sounds like YOUR key
+}
+
+void Engine::key (int note, float vel, bool on, const Settings& s)
+{
+    // one key = a chord: every note of it is played (or released) as if you pressed them all
+    const int c = on ? jlimit (0, 9, s.chord) : chordOf[(size_t) note];
+    if (on) chordOf[(size_t) note] = (int8_t) c;
+    for (int iv : chordIv[(size_t) c])
+    {
+        if (iv == -99) continue;
+        const int nn = note + iv;
+        if (nn < 0 || nn > 127) continue;
+        if (s.arpMode != ArpOff)
+        {
+            if (on)
+            {
+                if (latched && held.size() > 0 && stack.empty()) held.clear();
+                latched = false;
+                if (held.size() < held.capacity() && std::find (held.begin(), held.end(), nn) == held.end()) held.push_back (nn);
+                if (stack.size() < stack.capacity()) stack.push_back (nn);
+                if (held.size() == 1 && ! s.playing) { beats = 0.0; stepIdx = 0; nextStep = 0.0; arpIndex = 0; }
+            }
+            else
+            {
+                stack.erase (std::remove (stack.begin(), stack.end(), nn), stack.end());
+                if (s.latch && stack.empty()) latched = true;
+                else held.erase (std::remove (held.begin(), held.end(), nn), held.end());
+            }
+        }
+        else if (on) noteOn (nn, vel * (iv == 0 ? 1.0f : 0.85f), s);
+        else noteOff (nn, s);
+    }
+}
+
 void Engine::arpStep (const Settings& s, int, int stepSamples)
 {
     const int gate = jmax (64, (int) (stepSamples * jlimit (0.05f, 1.0f, s.arpGate)));
+    // SPICE (like the MicroFreak's): every note gets a slightly different length and loudness, sometimes it rests,
+    // sometimes it jumps an octave - the pattern stays, but it plays like a person, not a machine
+    const float sp = jlimit (0.0f, 1.0f, s.spice);
+    auto spiceVel = [&] (float v) { return jlimit (0.15f, 1.0f, v * (1.0f - sp * 0.45f * rng.nextFloat())); };
+    auto spiceGate = [&] (int g) { return jmax (64, (int) ((float) g * (1.0f + sp * (rng.nextFloat() * 1.4f - 0.6f)))); };
+    if (sp > 0.0f && rng.nextFloat() < sp * 0.18f) { if (arpNote >= 0) { noteOff (arpNote, s); arpNote = -1; } return; }   // a rest
+    const int jump = sp > 0.0f && rng.nextFloat() < sp * 0.15f ? 12 : 0;
     if (s.arpMode == ArpSeq)
     {
         const int len = jlimit (1, numSteps, seqLength.load());
@@ -617,9 +685,9 @@ void Engine::arpStep (const Settings& s, int, int stepSamples)
         if (held.empty() || ! st.on.load()) return;
         const int base = held.back();
         if (arpNote >= 0) noteOff (arpNote, s);
-        arpNote = jlimit (0, 127, base + st.note.load());
-        noteOn (arpNote, st.accent.load() ? 1.0f : 0.65f, s);
-        arpOffIn = gate;
+        arpNote = jlimit (0, 127, base + st.note.load() + jump);
+        noteOn (arpNote, spiceVel (st.accent.load() ? 1.0f : 0.65f), s);
+        arpOffIn = spiceGate (gate);
         return;
     }
     if (held.empty()) return;
@@ -638,9 +706,9 @@ void Engine::arpStep (const Settings& s, int, int stepSamples)
     }
     ++arpIndex;
     if (arpNote >= 0) noteOff (arpNote, s);
-    arpNote = jlimit (0, 127, sorted[(size_t) (idx % n)] + 12 * (idx / n));
-    noteOn (arpNote, 0.85f, s);
-    arpOffIn = gate;
+    arpNote = jlimit (0, 127, sorted[(size_t) (idx % n)] + 12 * (idx / n) + jump);
+    noteOn (arpNote, spiceVel (0.85f), s);
+    arpOffIn = spiceGate (gate);
 }
 
 void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const Settings& s)
@@ -680,28 +748,8 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
         for (; it != midi.cend() && (*it).samplePosition <= pos; ++it)
         {
             const auto m = (*it).getMessage();
-            if (m.isNoteOn())
-            {
-                if (arp)
-                {
-                    if (latched && held.size() > 0 && stack.empty()) { held.clear(); }
-                    latched = false;
-                    if (held.size() < held.capacity() && std::find (held.begin(), held.end(), m.getNoteNumber()) == held.end()) held.push_back (m.getNoteNumber());
-                    if (stack.size() < stack.capacity()) stack.push_back (m.getNoteNumber());
-                    if (held.size() == 1 && ! s.playing) { beats = 0.0; stepIdx = 0; nextStep = 0.0; arpIndex = 0; }
-                }
-                else noteOn (m.getNoteNumber(), m.getFloatVelocity(), s);
-            }
-            else if (m.isNoteOff())
-            {
-                if (arp)
-                {
-                    stack.erase (std::remove (stack.begin(), stack.end(), m.getNoteNumber()), stack.end());
-                    if (s.latch && stack.empty()) latched = true;
-                    else held.erase (std::remove (held.begin(), held.end(), m.getNoteNumber()), held.end());
-                }
-                else noteOff (m.getNoteNumber(), s);
-            }
+            if (m.isNoteOn()) key (m.getNoteNumber(), m.getFloatVelocity(), true, s);
+            else if (m.isNoteOff()) key (m.getNoteNumber(), 0.0f, false, s);
             else if (m.isPitchWheel()) bend = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
             else if (m.isController() && m.getControllerNumber() == 1) wheel = (float) m.getControllerValue() / 127.0f;
             else if (m.isChannelPressure()) pressure = (float) m.getChannelPressureValue() / 127.0f;
@@ -758,6 +806,31 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
     {
         float l = L[i], r = R[i];
         if (s.fxDrive > 0.001f) { const float k = 1.0f + s.fxDrive * 6.0f; l = std::tanh (l * k) / std::sqrt (k); r = std::tanh (r * k) / std::sqrt (k); }
+        if (s.crush > 0.001f)
+        {
+            // CRUSH: fewer samples (a sample is held for a while) and fewer steps of loudness = the sound of old samplers and game consoles
+            const float holdN = 1.0f + s.crush * s.crush * 24.0f, steps = std::pow (2.0f, 12.0f - s.crush * 9.0f);
+            if ((crCount += 1.0f) >= holdN) { crCount -= holdN; crL = std::round (l * steps) / steps; crR = std::round (r * steps) / steps; }
+            const float w = jmin (1.0f, s.crush * 1.6f);
+            l = l * (1.0f - w) + crL * w; r = r * (1.0f - w) + crR * w;
+        }
+        if (s.phaser > 0.001f)
+        {
+            // PHASER: 4 all-pass filters that sweep up and down; where the shifted copy meets the dry one, notches move through the sound
+            phPh += 0.25 / sr; if (phPh > 1.0) phPh -= 1.0;
+            auto sweep = [] (double ph) { const float x = 0.5f + 0.5f * (float) std::sin (twoPi * ph); return 0.25f + 0.7f * x * x; };
+            auto run = [] (std::array<float, 8>& st, float in, float a)
+            {
+                float x = in;
+                for (int k = 0; k < 4; ++k) { const float y = -a * x + st[(size_t) k]; st[(size_t) k] = x + a * y; x = y; }
+                return x;
+            };
+            const float aL = sweep (phPh), aR = sweep (phPh + 0.25);
+            const float yl = run (apL, l + phFbL * 0.55f, aL), yr = run (apR, r + phFbR * 0.55f, aR);
+            phFbL = yl; phFbR = yr;
+            const float w = s.phaser * 0.5f;
+            l = l * (1.0f - w) + yl * w; r = r * (1.0f - w) + yr * w;
+        }
         if (s.chorus > 0.001f)
         {
             // ENSEMBLE (like the chorus in a Juno or a string machine): 3 delayed copies per side, each swaying
