@@ -179,6 +179,7 @@ PresetBar::PresetBar (PresetManager& m, const juce::String& c) : manager (m), ca
         linkButton = std::make_unique<LinkButton> (*manager.linkClient);
         addAndMakeVisible (*linkButton);
     }
+    addAndMakeVisible (undoRedo);
     startTimerHz (8);
     timerCallback();
 }
@@ -205,6 +206,7 @@ void PresetBar::resized()
     star.setBounds (r.removeFromLeft (r.getHeight()).reduced (1));
     if (linkButton != nullptr) linkButton->setBounds (r.removeFromRight (44).reduced (1));
     save.setBounds (r.removeFromRight (46).reduced (1));
+    undoRedo.setBounds (r.removeFromRight (juce::roundToInt (r.getHeight() * 1.8f)));
     const bool arrows = r.getWidth() >= 150;     // narrow bars drop the arrows (the menu still has everything)
     prev.setVisible (arrows);
     next.setVisible (arrows);

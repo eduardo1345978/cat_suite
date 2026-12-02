@@ -15,7 +15,7 @@ namespace cat
     corner to resize; the aspect ratio is kept. The chosen scale is remembered per
     plug-in (and combines with Windows display scaling, which JUCE applies on top).
 */
-class ScaledEditor : public juce::AudioProcessorEditor
+class ScaledEditor : public juce::AudioProcessorEditor, private juce::Timer, private juce::KeyListener
 {
 public:
     ScaledEditor (juce::AudioProcessor& processor, std::unique_ptr<juce::Component> content, const juce::String& pluginName);
@@ -27,7 +27,29 @@ public:
 
     static constexpr float minScale = 0.5f, maxScale = 2.5f;
 
+    /** UNDO / REDO for the whole plug-in (knobs, pads, patterns, tunings, presets - everything that is saved).
+        After every change you make (when the mouse or the key is let go) a snapshot of the plug-in's state is kept;
+        undo / redo step between the snapshots. Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, or the UndoRedoButtons. */
+    bool undo();
+    bool redo();
+    bool canUndo() const noexcept { return pos > 0; }
+    bool canRedo() const noexcept { return pos + 1 < (int) snaps.size(); }
+    /** Keep a snapshot now (e.g. right after something that was not a mouse / key action changed the sound). */
+    void captureNow();
+
 private:
+    void timerCallback() override;
+    bool keyPressed (const juce::KeyPress&, juce::Component*) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void restore (int index);
+
+    std::vector<juce::MemoryBlock> snaps;
+    int pos = -1;
+    bool pending = false;
+    juce::uint32 lastAction = 0;
+    static constexpr int maxSnaps = 100;
+    static constexpr size_t maxBytes = 64u * 1024u * 1024u;
+
     float loadScale() const;
     void saveScale (float scale) const;
 
@@ -38,6 +60,18 @@ private:
     juce::String name;
     int designWidth, designHeight;
     float currentScale = 1.0f;
+};
+
+/** ↶ ↷ for a plug-in's top bar: they work through the ScaledEditor the plug-in sits in. */
+class UndoRedoButtons : public juce::Component, private juce::Timer
+{
+public:
+    UndoRedoButtons();
+    void resized() override;
+private:
+    void timerCallback() override;
+    ScaledEditor* host() const { return findParentComponentOfClass<ScaledEditor>(); }
+    juce::TextButton undoButton, redoButton;
 };
 
 } // namespace cat

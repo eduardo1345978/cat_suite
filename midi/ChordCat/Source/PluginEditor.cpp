@@ -1213,6 +1213,7 @@ ChordCatEditor::ChordCatEditor (ChordCatProcessor& p)
     addAndMakeVisible (genreCombo);
     addAndMakeVisible (moodCombo);
 
+    undoButton.setVisible (false); redoButton.setVisible (false);   // the preset bar's undo / redo covers everything now
     undoButton.onClick = [this] { processor.undo(); };
     redoButton.onClick = [this] { processor.redo(); };
     aButton.onClick = [this] { processor.selectAB (0); };
@@ -1332,8 +1333,7 @@ void ChordCatEditor::resized()
         fb.items.add (item (scaleCombo, 150));
         fb.items.add (item (*padsStepper, 110));
         fb.items.add (juce::FlexItem().withFlex (1.0f));
-        fb.items.add (item (undoButton, 54));
-        fb.items.add (item (redoButton, 54));
+        // (undo / redo now live in the preset bar, for the whole plug-in, like in every Cat)
         fb.items.add (item (aButton, 32));
         fb.items.add (item (bButton, 32));
         fb.items.add (item (dragButton, 96));

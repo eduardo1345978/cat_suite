@@ -1024,7 +1024,7 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
             rateMod += sl.amt * (sl.src == SrcLfo2 ? lfo2 : sl.src == SrcWheel ? wheel : sl.src == SrcSeq ? seqMod : jmax (pressure, touch.load()));
         auto step = [&] (double& ph, float rate, float& hold, float& wander)
         {
-            ph += rate * chunk / sr;
+            ph += (double) rate * (double) chunk / sr;
             if (ph >= 1.0) { ph -= std::floor (ph); hold = rng.nextFloat() * 2.0f - 1.0f; }
             wander += (hold - wander) * jmin (1.0f, rate * (float) chunk / (float) sr * 4.0f);
         };

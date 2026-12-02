@@ -1,4 +1,5 @@
 #pragma once
+#include "ScaledEditor.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "CatLookAndFeel.h"
@@ -121,6 +122,7 @@ private:
     PresetManager& manager;
     juce::String caption;
     juce::TextButton star { juce::String::fromUTF8 ("\xe2\x98\x86") }, prev { "<" }, next { ">" }, name, save { "Save" };
+    UndoRedoButtons undoRedo;   // undo / redo for the whole plug-in - in every Cat, in the same place
     std::unique_ptr<LinkButton> linkButton;
     juce::String shownName;
     std::unique_ptr<juce::AlertWindow> saveWindow;

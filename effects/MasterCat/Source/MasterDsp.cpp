@@ -192,7 +192,7 @@ ChainSettings::ChainSettings()
 
 void Chain::bandFilter (double sr, const Band& b, float amount, Biquad& f)
 {
-    const double fr = jlimit (10.0, sr * 0.45, (double) b.freq), q = jlimit (0.1, 18.0, (double) b.q), g = b.gain * amount;
+    const double fr = jlimit (10.0, sr * 0.45, (double) b.freq), q = jlimit (0.1, 18.0, (double) b.q), g = (double) b.gain * (double) amount;
     switch (b.type)
     {
         case LowShelf:  f.setLowShelf (sr, fr, q, g); break;
