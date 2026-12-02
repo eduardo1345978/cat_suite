@@ -270,6 +270,7 @@ void MicroCatProcessor::prepareToPlay (double sampleRate, int)
 {
     preview.reset (sampleRate > 0.0 ? sampleRate : 48000.0);
     synth.prepare (sampleRate > 0.0 ? sampleRate : 48000.0);
+    limiter.prepare (sampleRate);
     synthSound = -1;
     engine.reset();
     ownEngine.reset();
@@ -349,6 +350,11 @@ void MicroCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         for (int ch = 0; ch < juce::jmin (2, buffer.getNumChannels()); ++ch)
             buffer.applyGainRamp (ch, 0, n, synthGain, target);
         synthGain = target;
+        // many keys at once (a big chord, a whole hand on the pads) add up past 1.0 = hard clipping in the DAW.
+        // The limiter turns the whole sound down smoothly instead; the soft ceiling rounds off what is faster than it.
+        limiter.process (l, r, n);
+        auto soft = [] (float x) { const float a = std::abs (x); return a <= 0.85f ? x : std::copysign (0.85f + 0.15f * std::tanh ((a - 0.85f) / 0.15f), x); };
+        for (int i = 0; i < n; ++i) { l[i] = soft (l[i]); if (r != l) r[i] = soft (r[i]); }
     }
     else if (synthWasOn)
         synth.allOff();

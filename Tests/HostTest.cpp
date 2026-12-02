@@ -2227,9 +2227,178 @@ void testNegative()
     fx->releaseResources();
 }
 
+
+//==============================================================================
+/** HOST_TORTURE=<Chord|Bend|Patt|Bass|Drum|Orbit|Micro|Hum|Phase>: the release torture test for one MIDI Cat, loaded as a real VST3.
+    Note floods (all 128 notes, repeats, the same note twice, sustain, 16 channels), preset changes and project reloads while
+    playing, block sizes from 1 to 4096, three sample rates, transport start / stop / jumps / tempo changes.
+    Checks: no crash, valid MIDI out, no stuck notes after "all notes off" + stop, finite audio without blow-ups. */
+struct TorturePlayHead : public juce::AudioPlayHead
+{
+    bool playing = false; double ppq = 0.0, bpm = 120.0; juce::int64 samples = 0;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo info;
+        info.setBpm (bpm); info.setTimeSignature (TimeSignature { 4, 4 }); info.setIsPlaying (playing);
+        info.setPpqPosition (ppq); info.setPpqPositionOfLastBarStart (std::floor (ppq / 4.0) * 4.0); info.setTimeInSamples (samples);
+        return info;
+    }
+};
+
+static int runTorture (const juce::String& name)
+{
+    const std::map<juce::String, juce::String> paths {
+        { "Chord", CHORDCAT_VST3 }, { "Bend", BENDCAT_VST3 }, { "Patt", PATTCAT_VST3 }, { "Bass", BASSCAT_VST3 }, { "Drum", DRUMCAT_VST3 },
+        { "Orbit", ORBITCAT_VST3 }, { "Micro", MICROCAT_VST3 }, { "Hum", HUMCAT_VST3 }, { "Phase", PHASECAT_VST3 } };
+    if (paths.count (name) == 0) { std::cout << "unknown " << name << std::endl; return 2; }
+    std::cout << "\n== TORTURE " << name << "-Cat ==" << std::endl;
+    juce::Random rnd (1234);
+
+    struct Out { int badMidi = 0; bool finite = true; float peak = 0.0f; int events = 0, doubleOn = 0; std::map<int, int> held; };
+    auto play = [&] (juce::AudioPluginInstance& p, TorturePlayHead& head, double sr, int blk, int ch, const juce::MidiBuffer& in, Out& o)
+    {
+        juce::AudioBuffer<float> audio (juce::jmax (2, ch), blk);
+        audio.clear();
+        juce::MidiBuffer midi (in);
+        static const int traceKey = [] { auto t = juce::SystemStats::getEnvironmentVariable ("TORTURE_TRACE", {}); return t.isEmpty() ? -1 : t.upToFirstOccurrenceOf (":", false, false).getIntValue() * 128 + t.fromFirstOccurrenceOf (":", false, false).getIntValue(); }();
+        if (traceKey >= 0)
+            for (const auto m : in)
+                if ((m.getMessage().isNoteOnOrOff() && m.getMessage().getChannel() * 128 + m.getMessage().getNoteNumber() == traceKey) || m.getMessage().isController())
+                    if (m.getMessage().getChannel() == traceKey / 128)
+                        std::cout << "    IN  @" << head.samples + m.samplePosition << " " << m.getMessage().getDescription() << std::endl;
+        p.processBlock (audio, midi);
+        if (traceKey >= 0)
+            for (const auto m : midi)
+                if (m.getMessage().isNoteOnOrOff() && m.getMessage().getChannel() * 128 + m.getMessage().getNoteNumber() == traceKey)
+                    std::cout << "    OUT @" << head.samples + m.samplePosition << " " << m.getMessage().getDescription() << std::endl;
+        for (const auto m : midi)
+        {
+            const auto msg = m.getMessage();
+            ++o.events;
+            if (m.samplePosition < 0 || m.samplePosition >= blk) ++o.badMidi;
+            if (msg.isNoteOn())
+            {
+                if (msg.getNoteNumber() < 0 || msg.getNoteNumber() > 127 || msg.getVelocity() == 0) ++o.badMidi;
+                auto& h = o.held[msg.getChannel() * 128 + msg.getNoteNumber()];
+                if (h > 0) ++o.doubleOn;   // the same note started again before it ended (a synth cannot tell which off belongs to which on)
+                ++h;
+            }
+            else if (msg.isNoteOff()) { auto& h = o.held[msg.getChannel() * 128 + msg.getNoteNumber()]; h = juce::jmax (0, h - 1); }
+            else if (msg.isAllNotesOff() || msg.isAllSoundOff()) { for (auto& [k, v] : o.held) if (k / 128 == msg.getChannel()) v = 0; }
+        }
+        for (int c = 0; c < audio.getNumChannels(); ++c)
+            for (int i = 0; i < blk; ++i) { const float x = audio.getSample (c, i); o.finite = o.finite && std::isfinite (x); o.peak = juce::jmax (o.peak, std::abs (x)); }
+        head.samples += blk; head.ppq += blk / sr * head.bpm / 60.0;
+    };
+    auto stuck = [] (const Out& o) { int n = 0; for (auto& [k, v] : o.held) n += v; return n; };
+    auto endAll = [&] (juce::AudioPluginInstance& p, TorturePlayHead& head, double sr, int blk, int ch, Out& o)
+    {
+        // like a DAW at the end of a song: the pedal up on every channel, then every key's note-off (one channel per block:
+        // a VST3 host passes at most 2048 events in one block), then "all notes off" on every channel
+        head.playing = false;
+        { juce::MidiBuffer ped; for (int c = 1; c <= 16; ++c) ped.addEvent (juce::MidiMessage::controllerEvent (c, 64, 0), 0); play (p, head, sr, blk, ch, ped, o); }
+        for (int c = 1; c <= 16; ++c) { juce::MidiBuffer off; for (int n = 0; n < 128; ++n) off.addEvent (juce::MidiMessage::noteOff (c, n), 0); play (p, head, sr, blk, ch, off, o); }
+        { juce::MidiBuffer ano; for (int c = 1; c <= 16; ++c) ano.addEvent (juce::MidiMessage::allNotesOff (c), 0); play (p, head, sr, blk, ch, ano, o); }
+        for (int b = 0; b < (int) (3.0 * sr / blk); ++b) play (p, head, sr, blk, ch, {}, o);   // 3 s for releases, tails, arps to stop
+    };
+
+    int fails = 0;
+    auto report = [&] (const juce::String& scenario, const Out& o)
+    {
+        const int s = stuck (o);
+        const bool ok = o.badMidi == 0 && s == 0 && o.finite && o.peak <= 1.0f;   // above 1.0 the DAW clips it hard
+        std::cout << (ok ? "  [ok]   " : "  [FAIL] ") << scenario << ": " << o.events << " MIDI events, bad " << o.badMidi << ", stuck notes " << s
+                  << ", double note-ons " << o.doubleOn << ", audio " << (o.finite ? "finite" : "NaN/inf") << " peak " << juce::String (o.peak, 2) << std::endl;
+        if (s > 0) { juce::String keys; int k = 0; for (auto& [key, v] : o.held) if (v > 0 && k++ < 8) keys << "ch" << key / 128 << ":" << key % 128 << "x" << v << " "; std::cout << "         stuck: " << keys << std::endl; }
+        if (! ok) ++fails;
+    };
+
+    for (double sr : { 44100.0, 48000.0, 96000.0 })
+    {
+        // 1) FLOOD: random notes on 16 channels, the same note again before its off, sustain on / off, bends, 128 notes at once
+        {
+            auto p = loadPlugin (paths.at (name)); if (p == nullptr) return 3;
+            const int blk = 512; TorturePlayHead head; head.playing = true; p->setPlayHead (&head);
+            p->setRateAndBufferSizeDetails (sr, blk); p->prepareToPlay (sr, blk);
+            const int ch = juce::jmax (p->getTotalNumInputChannels(), p->getTotalNumOutputChannels());
+            Out o;
+            for (int b = 0; b < (int) (8.0 * sr / blk); ++b)
+            {
+                juce::MidiBuffer in;
+                const int k = rnd.nextInt (12);
+                for (int e = 0; e < k; ++e)
+                {
+                    const int c = 1 + rnd.nextInt (rnd.nextFloat() < 0.7f ? 1 : 16), n = 24 + rnd.nextInt (84), pos = rnd.nextInt (blk);
+                    const float r = rnd.nextFloat();
+                    if (r < 0.5f) in.addEvent (juce::MidiMessage::noteOn (c, n, (juce::uint8) (1 + rnd.nextInt (127))), pos);
+                    else if (r < 0.9f) in.addEvent (juce::MidiMessage::noteOff (c, n), pos);
+                    else if (r < 0.95f) in.addEvent (juce::MidiMessage::controllerEvent (c, 64, rnd.nextBool() ? 127 : 0), pos);
+                    else in.addEvent (juce::MidiMessage::pitchWheel (c, rnd.nextInt (16384)), pos);
+                }
+                if (b % 400 == 200) for (int n = 0; n < 128; ++n) in.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 100), 0);   // every key at once
+                if (b % 400 == 210) for (int n = 0; n < 128; ++n) in.addEvent (juce::MidiMessage::noteOff (1, n), 0);
+                play (*p, head, sr, blk, ch, in, o);
+            }
+            endAll (*p, head, sr, blk, ch, o);
+            report ("FLOOD @" + juce::String ((int) sr), o);
+            p->setPlayHead (nullptr);
+        }
+        // 2) PRESETS: a new preset every 25 blocks and the whole project saved + loaded every 60 blocks - while notes are held
+        {
+            auto p = loadPlugin (paths.at (name)); if (p == nullptr) return 3;
+            const int blk = 256; TorturePlayHead head; head.playing = true; p->setPlayHead (&head);
+            p->setRateAndBufferSizeDetails (sr, blk); p->prepareToPlay (sr, blk);
+            const int ch = juce::jmax (p->getTotalNumInputChannels(), p->getTotalNumOutputChannels());
+            Out o;
+            const int progs = juce::jmax (1, p->getNumPrograms());
+            for (int b = 0; b < (int) (8.0 * sr / blk); ++b)
+            {
+                juce::MidiBuffer in;
+                if (b % 10 == 0) in.addEvent (juce::MidiMessage::noteOn (1, 48 + rnd.nextInt (24), (juce::uint8) 100), rnd.nextInt (blk));
+                if (b % 10 == 7) in.addEvent (juce::MidiMessage::noteOff (1, 48 + rnd.nextInt (24)), rnd.nextInt (blk));
+                if (b % 25 == 0) p->setCurrentProgram (rnd.nextInt (progs));
+                if (b % 60 == 30) { juce::MemoryBlock mb; p->getStateInformation (mb); p->setStateInformation (mb.getData(), (int) mb.getSize()); }
+                play (*p, head, sr, blk, ch, in, o);
+            }
+            // close the notes we opened (we do not track which ones the plug-in still holds: endAll sends every off)
+            endAll (*p, head, sr, blk, ch, o);
+            report ("PRESETS + RELOAD @" + juce::String ((int) sr), o);
+            p->setPlayHead (nullptr);
+        }
+        // 3) BLOCKS + TRANSPORT: every block a different size (1 .. 4096), play / stop, jumps back, tempo 60 .. 200
+        {
+            auto p = loadPlugin (paths.at (name)); if (p == nullptr) return 3;
+            const int maxBlk = 4096; TorturePlayHead head; head.playing = true; p->setPlayHead (&head);
+            p->setRateAndBufferSizeDetails (sr, maxBlk); p->prepareToPlay (sr, maxBlk);
+            const int ch = juce::jmax (p->getTotalNumInputChannels(), p->getTotalNumOutputChannels());
+            Out o;
+            double t = 0.0;
+            while (t < 8.0)
+            {
+                const int blk = rnd.nextFloat() < 0.2f ? 1 + rnd.nextInt (8) : 1 + rnd.nextInt (maxBlk);
+                juce::MidiBuffer in;
+                if (rnd.nextFloat() < 0.15f) in.addEvent (juce::MidiMessage::noteOn (1, 48 + rnd.nextInt (24), (juce::uint8) 100), rnd.nextInt (blk));
+                if (rnd.nextFloat() < 0.12f) in.addEvent (juce::MidiMessage::noteOff (1, 48 + rnd.nextInt (24)), rnd.nextInt (blk));
+                if (rnd.nextFloat() < 0.02f) head.playing = ! head.playing;
+                if (rnd.nextFloat() < 0.01f) head.ppq = juce::jmax (0.0, head.ppq - rnd.nextFloat() * 16.0);
+                if (rnd.nextFloat() < 0.01f) head.bpm = 60.0 + rnd.nextFloat() * 140.0;
+                play (*p, head, sr, blk, ch, in, o);
+                t += blk / sr;
+            }
+            endAll (*p, head, sr, 512, ch, o);
+            report ("BLOCKS 1-4096 + TRANSPORT @" + juce::String ((int) sr), o);
+            p->setPlayHead (nullptr);
+        }
+    }
+    std::cout << (fails == 0 ? "TORTURE PASSED" : juce::String (fails) + " TORTURE FAILURES") << std::endl;
+    return fails == 0 ? 0 : 1;
+}
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    if (auto t = juce::SystemStats::getEnvironmentVariable ("HOST_TORTURE", {}); t.isNotEmpty()) return runTorture (t);
 
     // HOST_ONLY=Master (or Fat, Pinball...): just that one test, for hunting a single plug-in's problem
     if (auto only = juce::SystemStats::getEnvironmentVariable ("HOST_ONLY", {}); only.isNotEmpty())

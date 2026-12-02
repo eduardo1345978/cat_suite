@@ -7,6 +7,7 @@
 #include "MicroEngine.h"
 #include "MtsEsp.h"
 #include "CatSounds.h"
+#include "SafetyLimiter.h"
 
 /**
     Micro-Cat: microtonal tunings for Cubase. Like Ableton's tuning systems, but for any synth: it sits on a
@@ -86,6 +87,7 @@ public:
     int linkPublishes = 0;                        // for the tests
     /** MTS-ESP master: the tuning goes to every MTS-ESP synth (the MIDI then passes through untouched). */
     micro::MtsMaster mts;
+    cat::SafetyLimiter limiter;   // the built-in sound never clips, however many keys
     std::atomic<bool> mtsConnected { false };
 
 private:

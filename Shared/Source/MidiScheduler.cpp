@@ -160,6 +160,20 @@ void MidiScheduler::emit (juce::MidiBuffer& out, int64_t blockStart, int numSamp
         else
         {
             out.addEvent (m, pos);
+            // "All notes off" / "All sound off" (the DAW's panic, the end of a song): everything this channel still has
+            // sounding gets its note-off now, whatever the counts say. Otherwise a note that was struck twice
+            // (count 2, but the synth holds it once) would wait for a second note-off that never comes = a stuck note.
+            if (m.isAllNotesOff() || m.isAllSoundOff())
+            {
+                const int ch = m.getChannel() - 1;
+                for (int n = 0; n < 128; ++n)
+                    if (counts[(size_t) ch][(size_t) n] > 0)
+                    {
+                        out.addEvent (juce::MidiMessage::noteOff (ch + 1, n), pos);
+                        counts[(size_t) ch][(size_t) n] = 0;
+                        if (monitor != nullptr) monitor->noteOff (n);
+                    }
+            }
         }
     }
 
