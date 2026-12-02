@@ -136,6 +136,7 @@ private:
         float s[4] {}, svf1 = 0, svf2 = 0, svfR1 = 0, svfR2 = 0, sR[4] {};
         long long age = 0;
         float mods[numDests] {};
+        float modsPrev[numDests] {}; bool modsInit = false;   // the last chunk's values: each sample glides between the two (no steps = no whistle)
     };
 
     void noteOn (int note, float vel, const Settings&);
@@ -157,6 +158,10 @@ private:
     double lfo1Ph = 0.0, lfo2Ph = 0.0; float lfo1 = 0, lfo2 = 0, lfo1Hold = 0, lfo2Hold = 0, wander1 = 0, wander2 = 0;
     float seqMod = 0.0f, seqMod2 = 0.0f;
     float polyGain = 1.0f;
+public:
+    /** for listening tests (A/B): switch the 'analog' extras off */
+    bool useAnalog = true;
+private:
     int curChannel = 1;
     std::array<float, 17> chBend {}, chPress {}, chSlide {};   // MPE: per MIDI channel
     std::array<int8_t, 128> chordOf {}, scaleOf {}, rootOf {};          // which chord each key started (so its note-off ends the same notes)

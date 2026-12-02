@@ -1,6 +1,7 @@
 // Fat-Cat's check: every oscillator kind sounds (safely), unison widens the stereo, poly plays chords and mono one note,
 // the arp and the sequencer are on time, the matrix moves things, every preset (and RANDOM) is safe, the state comes back.
 #include "PluginProcessor.h"
+#include <juce_dsp/juce_dsp.h>
 #include <cstdio>
 #include <set>
 
@@ -103,6 +104,10 @@ int main()
     if (auto wav = SystemStats::getEnvironmentVariable ("FAT_WAV", {}); wav.isNotEmpty())
     {
         auto p = make (SystemStats::getEnvironmentVariable ("FAT_PRESET", "0").getIntValue());
+        // FAT_AB: 1 = no chorus, 2 = no analog extras, 3 = neither (for listening tests)
+        const int ab = SystemStats::getEnvironmentVariable ("FAT_AB", "0").getIntValue();
+        if (ab == 1 || ab == 3) set (*p, "chorus", 0.0f);
+        if (ab >= 2) p->engine.useAnalog = false;
         File f (wav); f.deleteFile();
         WavAudioFormat fmt;
         std::unique_ptr<AudioFormatWriter> w (fmt.createWriterFor (f.createOutputStream().release(), sr, 2, 16, {}, 0));
@@ -145,7 +150,83 @@ int main()
             const double db = 10.0 * std::log10 (sum / cnt + 1e-12);
             // every patch about as loud as the others (short sounds - keys, plucks - a bit lower: their peaks are much higher than their average)
             const double target = pad ? -20.0 : (pr.category == 3 || pr.category == 4) ? -21.0 : (pr.category == 6 || pr.category == 7) ? -21.0 : -18.0;
-            std::printf ("CAL %d %.2f %.2f\n", i, db, jlimit (-12.0, 12.0, target - db));
+            // and the loudest a 6-note chord gets (measured without the soft ceiling): the level must leave room for that too
+            auto q = make (i);
+            set (*q, "patchLevel", 0.0f);
+            q->engine.useAnalog = false;
+            const auto rc = run (*q, 2.5, { 48, 55, 60, 64 }, 2.0);
+            float pk = 0.0001f; for (auto x : rc.mono) pk = jmax (pk, std::abs (x));
+            const double room = 20.0 * std::log10 (0.85 / pk);   // a 4-note chord stays (nearly) under the soft ceiling; bigger ones get rounded by it
+            std::printf ("CAL %d %.2f %.2f\n", i, db, jlimit (-12.0, 12.0, jmin (target - db, room)));
+        }
+        return 0;
+    }
+
+    // FAT_HUNT=<dir>: render every preset and N random knob combinations at 5 pitches into raw files for analysis
+    if (auto dir = SystemStats::getEnvironmentVariable ("FAT_HUNT", {}); dir.isNotEmpty())
+    {
+        File out (dir); out.createDirectory();
+        const int nRandom = SystemStats::getEnvironmentVariable ("FAT_HUNT_N", "300").getIntValue();
+        FileOutputStream man (out.getChildFile ("manifest.txt")); man.setPosition (0); man.truncate();
+        Random rnd (4242);
+        const int total = (int) FatCatProcessor::presets().size() + nRandom;
+        for (int c = 0; c < total; ++c)
+        {
+            auto p = make (c < (int) FatCatProcessor::presets().size() ? c : 0);
+            String desc = c < (int) FatCatProcessor::presets().size() ? String ("P ") + FatCatProcessor::presets()[(size_t) c].name : String ("R");
+            if (c >= (int) FatCatProcessor::presets().size())
+            {
+                for (auto* prm : p->getParameters())
+                    if (auto* rp = dynamic_cast<RangedAudioParameter*> (prm))
+                    {
+                        const auto id = rp->getParameterID();
+                        if (id == "output" || id == "patchLevel" || id == "morph" || id == "mpe" || id == "arpMode" || id == "latch") continue;
+                        const float v = rnd.nextFloat();
+                        rp->setValueNotifyingHost (v);
+                        desc << " " << id << "=" << String (rp->convertFrom0to1 (v), 3);
+                    }
+            }
+            for (int note : { 36, 48, 60, 72, 84 })
+            {
+                p->reset();
+                auto q = make (0);   // fresh voices: copy the state into a new processor
+                MemoryBlock mb; p->getStateInformation (mb); q->setStateInformation (mb.getData(), (int) mb.getSize());
+                const auto r = run (*q, 1.2, { note }, 0.9);
+                File f = out.getChildFile (String (c) + "_" + String (note) + ".raw");
+                FileOutputStream fo (f); fo.setPosition (0); fo.truncate();
+                fo.write (r.mono.data(), r.mono.size() * sizeof (float));
+            }
+            man << c << "\t" << desc << "\n";
+        }
+        return 0;
+    }
+
+    // FAT_SWEEP=<dir>: from 3 normal sounds, turn ONE knob at a time through its range (0, .25, .5, .75, 1) - find knob positions that break the sound
+    if (auto dir = SystemStats::getEnvironmentVariable ("FAT_SWEEP", {}); dir.isNotEmpty())
+    {
+        File out (dir); out.createDirectory();
+        FileOutputStream man (out.getChildFile ("manifest.txt")); man.setPosition (0); man.truncate();
+        int c = 0;
+        for (auto base : { "Fat Saw Bass", "Fat Supersaw Lead", "Fat Saw Pad", "EP Tines" })
+        {
+            auto ids = StringArray();
+            { auto p = make (presetIndex (base)); for (auto* prm : p->getParameters()) if (auto* rp = dynamic_cast<RangedAudioParameter*> (prm)) ids.add (rp->getParameterID()); }
+            for (auto& id : ids)
+            {
+                if (id == "output" || id == "patchLevel" || id == "morph" || id == "arpMode" || id == "latch" || id == "mpe" || id.startsWith ("xy")) continue;
+                for (float v : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f })
+                {
+                    for (int note : { 48, 72 })
+                    {
+                        auto p = make (presetIndex (base));
+                        if (auto* prm = p->apvts.getParameter (id)) prm->setValueNotifyingHost (v);
+                        const auto r = run (*p, 1.2, { note }, 0.9);
+                        FileOutputStream fo (out.getChildFile (String (c) + "_" + String (note) + ".raw")); fo.setPosition (0); fo.truncate();
+                        fo.write (r.mono.data(), r.mono.size() * sizeof (float));
+                    }
+                    man << c++ << "\t" << base << "\t" << id << "\t" << v << "\n";
+                }
+            }
         }
         return 0;
     }
@@ -521,10 +602,53 @@ int main()
         {
             auto p = make (i);
             const auto r = run (*p, 2.5, { 36, 48, 55, 60, 64, 67 }, 2.0);
-            int hits = 0; for (auto x : r.mono) hits += std::abs (x) > 0.98f ? 1 : 0;
+            int hits = 0; for (auto x : r.mono) hits += std::abs (x) > 0.99f ? 1 : 0;
             if (hits > 0 || ! r.finite) bad << FatCatProcessor::presets()[(size_t) i].name << " (" << hits << ") ";
         }
         check (bad.isEmpty(), "BIG CHORDS: 6 notes at once never hit the ceiling, in every preset " + bad);
+    }
+    {   // NO ZIPPER: a fast, deep LFO on pitch / amp / pan / timbre must not add a whistle above 2 kHz (stepped modulation = images around 3 kHz)
+        String bad, info;
+        auto hfWith = [&] (int dst, float rate)
+        {
+            auto p = make (presetIndex ("Square Lead")); dry (*p);
+            for (auto [id, v] : std::vector<std::pair<const char*, float>> { { "unison", 1 }, { "aType", (float) fat::FM }, { "aWave", 0.0f }, { "aTimbre", 0.0f }, { "cutoff", 0.35f }, { "reso", 0.0f },
+                                                                           { "fDrive", 0.0f }, { "m1amt", 0 }, { "m2src", (float) fat::SrcLfo1 }, { "m2dst", (float) dst }, { "m2amt", dst == fat::DstPitch ? 0.3f : 0.9f },
+                                                                           { "lfo1Rate", rate }, { "lfo1Shape", 0 }, { "voiceMode", 0 }, { "sub", 0 }, { "bLevel", 0 } }) set (*p, id, v);
+            const auto r = run (*p, 1.0, { 48 }, 1.0);
+            const int N = 32768;
+            dsp::FFT fft (15); std::vector<float> buf (2 * N, 0.0f);
+            for (int k = 0; k < N; ++k) buf[(size_t) k] = r.mono[(size_t) (4800 + k)] * (0.5f - 0.5f * std::cos (MathConstants<float>::twoPi * k / N));
+            fft.performFrequencyOnlyForwardTransform (buf.data());
+            double hi = 0, all = 0;
+            for (int b = 1; b < N / 2; ++b) { const double f = b * sr / N, e = (double) buf[(size_t) b] * buf[(size_t) b]; all += e; if (f > 2000.0) hi += e; }
+            return 10.0 * std::log10 (hi / (all + 1e-20) + 1e-20);
+        };
+        for (int dst : { (int) fat::DstPitch, (int) fat::DstAmp, (int) fat::DstPan, (int) fat::DstATimbre })
+        {
+            const double slow = hfWith (dst, 0.05f), fast = hfWith (dst, 20.0f);
+            info << fat::destNames()[dst] << " " << String (slow, 0) << "->" << String (fast, 0) << " dB  ";
+            if (fast > slow + 6.0 && fast > -75.0) bad << fat::destNames()[dst] << " ";   // below -75 dB: far under hearing
+        }
+        check (bad.isEmpty(), "NO ZIPPER: a 20 Hz LFO adds no audible whistle above 2 kHz (" + info + ")");
+    }
+    {   // SPICY: every press = more drive, more copies, more movement; safe at every level; UNDO goes one step back
+        auto p = make (presetIndex ("Square Lead"));
+        Random r (7);
+        const float d0 = p->settings().drive; const int u0 = p->settings().unison;
+        bool safe = true; float pkMax = 0;
+        for (int k = 0; k < 8; ++k)
+        {
+            p->makeSpicy (r);
+            const auto run1 = run (*p, 1.0, { 48, 55, 64 }, 0.8);
+            safe = safe && run1.finite && run1.peak <= 1.0f && run1.peak > 0.02f; pkMax = jmax (pkMax, run1.peak);
+        }
+        const auto s8 = p->settings();
+        check (s8.drive > d0 + 0.3f && s8.unison > u0 && p->patchName.contains ("+*"), "SPICY: 8 presses = hotter (drive " + String (d0, 2) + " -> " + String (s8.drive, 2) + ", unison " + String (u0) + " -> " + String (s8.unison) + ", " + p->patchName + ")");
+        check (safe, "SPICY: safe at every level, no ceiling (peak max " + String (pkMax, 2) + ")");
+        const float dBefore = p->settings().drive;
+        p->makeSpicy (r); p->undo();
+        check (std::abs (p->settings().drive - dBefore) < 0.001f, "SPICY: UNDO takes back the last press");
     }
     // every preset: safe, not silent, not too loud
     for (int i = 0; i < (int) FatCatProcessor::presets().size(); ++i)

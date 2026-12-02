@@ -144,7 +144,7 @@ const std::vector<FatCatProcessor::Preset>& FatCatProcessor::presets()
         { "Fat Saw Bass", 0, kv ("bType=0 bWave=.33 bLevel=.6 bOct=-1 unison=3 detune=.2 sub=.5 cutoff=.35 reso=.25 envAmt=.45 eD=.25 eS=0 aD=.4 aS=.9 voiceMode=1 glide=.1 chorus=0 reverb=0 delay=0 unison=4 detune=.3 fDrive=.45 sub=.6 chorus=.15 patchLevel=9.2") },
         { "Sub Wobble", 0, kv ("aType=8 aTimbre=.3 sub=.8 cutoff=.4 m2src=1 m2dst=7 m2amt=.5 lfo1Rate=2 voiceMode=1 fDrive=.4 chorus=0 reverb=0 delay=0 fxDrive=.25 patchLevel=5.2") },
         { "Reese", 0, kv ("aType=1 aTimbre=.5 unison=3 detune=.6 cutoff=.4 reso=.2 fDrive=.5 m2src=2 m2dst=12 m2amt=.3 lfo2Rate=.3 voiceMode=1 reverb=0 delay=0 unison=4 fDrive=.6 fxDrive=.2 spread=.9 sub=.4 patchLevel=6.0") },
-        { "Acid Line", 0, kv ("cutoff=.25 reso=.8 envAmt=.7 eD=.2 eS=0 fDrive=.6 voiceMode=2 glide=.15 arpMode=6 arpRate=2 chorus=0 reverb=.1 delay=.2 fDrive=.8 reso=.85 patchLevel=2.2") },
+        { "Acid Line", 0, kv ("cutoff=.25 reso=.8 envAmt=.7 eD=.2 eS=0 fDrive=.6 voiceMode=2 glide=.15 arpMode=6 arpRate=2 chorus=0 reverb=.1 delay=.2 fDrive=.8 reso=.85 patchLevel=1.2") },
         { "FM Punch Bass", 0, kv ("aType=3 aWave=.12 aTimbre=.5 m2src=3 m2dst=3 m2amt=.5 eD=.2 eS=0 cutoff=.6 sub=.4 voiceMode=1 chorus=0 reverb=0 delay=0 patchLevel=7.0") },
         { "Chip Bass", 0, kv ("aType=7 aWave=.9 aTimbre=.7 cutoff=.9 voiceMode=1 chorus=0 reverb=0 delay=0 sub=.4 patchLevel=3.7") },
         { "Growl", 0, kv ("aType=9 aTimbre=.4 m2src=1 m2dst=3 m2amt=.4 lfo1Rate=4 fType=2 cutoff=.5 reso=.5 fDrive=.5 voiceMode=1 chorus=0 reverb=0 delay=0 fxDrive=.35 unison=2 detune=.25 spread=.8 patchLevel=4.0") },
@@ -153,11 +153,15 @@ const std::vector<FatCatProcessor::Preset>& FatCatProcessor::presets()
         { "Moog Thump", 0, kv ("bType=0 bWave=.33 bOct=-1 bLevel=.7 cutoff=.3 reso=.35 envAmt=.5 eD=.3 eS=.05 aD=.5 aS=.6 fDrive=.5 voiceMode=1 glide=.05 chorus=0 reverb=0 delay=0 fDrive=.65 sub=.5 unison=2 detune=.15 patchLevel=11.6") },
         { "Crushed Sub", 0, kv ("aWave=.33 sub=.7 crush=.45 cutoff=.4 voiceMode=1 reverb=0 delay=0 chorus=0 patchLevel=6.9") },
         { "Phat Unison Bass", 0, kv ("aType=1 aTimbre=.5 unison=5 detune=.35 sub=.6 cutoff=.35 envAmt=.5 eD=.25 eS=0 fDrive=.5 voiceMode=1 reverb=0 delay=0 patchLevel=7.6") },
-        { "Octave Bass", 0, kv ("chord=1 aWave=.33 cutoff=.35 envAmt=.45 eD=.2 eS=.1 voiceMode=0 fDrive=.4 reverb=0 delay=0 chorus=0 patchLevel=8.3") },
+        { "Octave Bass", 0, kv ("chord=1 aWave=.33 cutoff=.35 envAmt=.45 eD=.2 eS=.1 voiceMode=0 fDrive=.4 reverb=0 delay=0 chorus=0 patchLevel=0.3") },
         { "Talking Bass", 0, kv ("aType=6 aWave=.3 m2src=3 m2dst=2 m2amt=.6 eD=.3 eS=0 sub=.5 voiceMode=1 fDrive=.4 reverb=0 delay=0 patchLevel=7.3") },
         { "Phaser Bass", 0, kv ("aWave=.33 unison=2 detune=.2 phaser=.7 cutoff=.45 envAmt=.3 sub=.5 voiceMode=1 reverb=0 delay=0 patchLevel=8.1") },
         { "Comped Bass", 0, kv ("aWave=.33 unison=2 sub=.6 cutoff=.35 envAmt=.5 eD=.25 eS=0 comp=.7 fDrive=.4 voiceMode=1 reverb=0 delay=0 patchLevel=7.3") },
         { "Band Bass", 0, kv ("aType=1 f2Type=2 f2Route=0 f2Cutoff=.4 f2Reso=.5 sub=.5 voiceMode=1 reverb=0 delay=0 patchLevel=12.0") },
+        { "Hot Reese", 0, kv ("aType=1 unison=5 detune=.45 fDrive=.7 fxDrive=.3 cutoff=.4 m2src=2 m2dst=7 m2amt=.2 voiceMode=1 sub=.4 reverb=0 delay=0 patchLevel=5.0") },
+        { "Neuro Bass", 0, kv ("aType=8 aTimbre=.6 m2src=1 m2dst=3 m2amt=.5 lfo1Rate=3 f2Type=2 f2Route=1 f2Cutoff=.55 f2Reso=.6 fDrive=.6 voiceMode=1 sub=.5 reverb=0 delay=0 patchLevel=5.8") },
+        { "Juno Bass", 0, kv ("aWave=.33 unison=2 detune=.15 sub=.6 cutoff=.4 envAmt=.45 eD=.2 eS=0 chorus=.5 voiceMode=1 reverb=0 delay=0 patchLevel=9.7") },
+        { "808 Glide", 0, kv ("aType=4 aTimbre=.1 sub=.8 voiceMode=2 glide=.25 aD=.7 aS=.2 fxDrive=.3 cutoff=.5 reverb=0 delay=0 patchLevel=4.5") },
 
         { "Fat Supersaw Lead", 1, kv ("aType=1 aTimbre=.6 aShape=.8 unison=3 detune=.4 spread=.8 cutoff=.8 voiceMode=2 glide=.12 m2src=1 m2dst=1 m2amt=.015 lfo1Rate=5.5 delay=.3 reverb=.3 chorus=.3 unison=4 fxDrive=.15 unison=5 detune=.45 spread=.9 chorus=.35 patchLevel=1.4") },
         { "Sync Screamer", 1, kv ("aType=9 aTimbre=.5 m2src=3 m2dst=3 m2amt=.4 eD=.5 eS=.2 cutoff=.8 reso=.2 voiceMode=2 glide=.1 fxDrive=.3 delay=.25 fxDrive=.45 unison=2 detune=.25 patchLevel=-3.8") },
@@ -170,65 +174,79 @@ const std::vector<FatCatProcessor::Preset>& FatCatProcessor::presets()
         { "Whistle", 1, kv ("aType=10 aTimbre=.9 aWave=.5 voiceMode=2 glide=.15 m2src=1 m2dst=1 m2amt=.01 reverb=.5 patchLevel=2.8") },
         { "Square Lead", 1, kv ("aWave=.33 aTimbre=.3 m2src=1 m2dst=3 m2amt=.3 lfo1Rate=.4 voiceMode=2 glide=.08 delay=.3 unison=2 detune=.2 fDrive=.4 sub=.3 chorus=.3 patchLevel=1.9") },
         { "Spicy Lead", 1, kv ("aType=9 aTimbre=.55 unison=3 detune=.3 fxDrive=.45 m2src=1 m2dst=1 m2amt=.012 macroBright=.3 voiceMode=2 glide=.1 delay=.3 chorus=.3 patchLevel=-3.2") },
-        { "Power Lead", 1, kv ("chord=9 aType=1 unison=3 detune=.3 fDrive=.5 fxDrive=.3 voiceMode=0 delay=.25 patchLevel=2.1") },
+        { "Power Lead", 1, kv ("chord=9 aType=1 unison=3 detune=.3 fDrive=.5 fxDrive=.3 voiceMode=0 delay=.25 patchLevel=0.8") },
         { "Lo-Fi Lead", 1, kv ("aType=7 aWave=.6 crush=.35 chorus=.4 voiceMode=2 glide=.1 delay=.35 patchLevel=0.2") },
         { "Phase Lead", 1, kv ("aWave=.33 aTimbre=.4 phaser=.8 unison=2 detune=.25 voiceMode=2 glide=.12 delay=.3 patchLevel=1.9") },
         { "Hyper Saw", 1, kv ("aType=1 aTimbre=.8 aShape=.9 unison=7 detune=.55 spread=1 macroFat=.4 chorus=.4 voiceMode=2 delay=.3 reverb=.3 patchLevel=5.6") },
         { "Meow Lead", 1, kv ("aType=11 aTimbre=.6 voiceMode=2 glide=.12 delay=.3 reverb=.3 patchLevel=3.0") },
         { "Comb Lead", 1, kv ("aWave=.33 f2Type=5 f2Cutoff=.55 f2Reso=.7 voiceMode=2 glide=.1 delay=.3 patchLevel=5.1") },
+        { "Screaming Saw", 1, kv ("aType=1 unison=5 detune=.4 fDrive=.6 fxDrive=.35 reso=.4 cutoff=.65 voiceMode=2 glide=.1 delay=.3 patchLevel=4.9") },
+        { "Juno Lead", 1, kv ("aWave=.66 aShape=.5 m2src=1 m2dst=4 m2amt=.3 lfo1Rate=.6 chorus=.5 voiceMode=2 delay=.3 patchLevel=-0.6") },
+        { "Talkbox", 1, kv ("aType=6 aWave=.2 m2src=8 m2dst=2 m2amt=.6 m3src=3 m3dst=2 m3amt=.4 eD=.4 eS=.3 voiceMode=2 glide=.08 fDrive=.4 patchLevel=2.4") },
+        { "Retro Sync", 1, kv ("aType=9 aTimbre=.6 m2src=3 m2dst=3 m2amt=.5 eD=.6 eS=.2 voiceMode=2 tape=.4 delay=.35 patchLevel=1.7") },
 
         { "Fat Saw Pad", 2, kv ("aType=1 aTimbre=.5 bType=0 bOct=1 bLevel=.3 unison=4 detune=.5 spread=.9 aA=0.33 aR=.6 cutoff=.55 m2src=2 m2dst=7 m2amt=.2 lfo2Rate=.2 chorus=.4 reverb=.6 unison=5 unison=6 detune=.5 spread=1 chorus=.6 patchLevel=3.3") },
         { "Glass Wavetable", 2, kv ("aType=2 aWave=.7 aTimbre=.2 m2src=4 m2dst=3 m2amt=.6 cycRise=.7 cycFall=.7 aA=0.39 aR=.7 reverb=.6 chorus=.3 unison=3 detune=.25 spread=1 chorus=.5 patchLevel=2.7") },
-        { "Choir Pad", 2, kv ("aType=6 aWave=.5 aShape=.3 unison=3 detune=.3 aA=0.39 aR=.6 reverb=.7 unison=4 spread=1 chorus=.5 patchLevel=6.3") },
+        { "Choir Pad", 2, kv ("aType=6 aWave=.5 aShape=.3 unison=3 detune=.3 aA=0.39 aR=.6 reverb=.7 unison=4 spread=1 chorus=.5 patchLevel=6.1") },
         { "Warm Strings", 2, kv ("bType=0 bFine=.15 bLevel=.7 unison=3 detune=.4 cutoff=.5 aA=0.33 aR=.5 chorus=.5 reverb=.5 fType=1 unison=5 detune=.45 spread=1 chorus=.7 patchLevel=-4.0") },
         { "Dream Pad", 2, kv ("aType=4 aTimbre=.4 aShape=.5 unison=3 aA=0.45 aR=.8 m2src=2 m2dst=3 m2amt=.3 lfo2Rate=.1 delay=.3 reverb=.7 unison=4 spread=1 chorus=.5 patchLevel=0.8") },
         { "Dark Drone", 2, kv ("aType=8 aTimbre=.3 bType=10 bLevel=.3 aA=0.52 aR=.9 cutoff=.35 m2src=2 m2dst=7 m2amt=.3 reverb=.8 patchLevel=7.0") },
         { "Organ Pad", 2, kv ("aType=2 aWave=.2 aTimbre=.9 aA=0.13 aR=.4 chorus=.6 reverb=.4 patchLevel=0.4") },
-        { "Shimmer", 2, kv ("aType=3 aWave=.9 aTimbre=.2 unison=3 detune=.2 aA=0.33 aR=.7 m2src=4 m2dst=3 m2amt=.3 reverb=.9 delay=.4 patchLevel=-1.2") },
+        { "Shimmer", 2, kv ("aType=3 aWave=.9 aTimbre=.2 unison=3 detune=.2 aA=0.33 aR=.7 m2src=4 m2dst=3 m2amt=.3 reverb=.9 delay=.4 patchLevel=-1.3") },
         { "Breath Pad", 2, kv ("aType=10 aWave=.6 aTimbre=.6 bType=0 bWave=1 bLevel=.4 aA=0.45 aR=.8 reverb=.7 patchLevel=1.6") },
-        { "Sweep Pad", 2, kv ("aType=1 aTimbre=.4 unison=2 cutoff=.25 reso=.4 m2src=4 m2dst=7 m2amt=.6 cycRise=.8 cycFall=.8 aA=0.26 aR=.6 reverb=.6 unison=4 spread=1 chorus=.5 patchLevel=10.7") },
+        { "Sweep Pad", 2, kv ("aType=1 aTimbre=.4 unison=2 cutoff=.25 reso=.4 m2src=4 m2dst=7 m2amt=.6 cycRise=.8 cycFall=.8 aA=0.26 aR=.6 reverb=.6 unison=4 spread=1 chorus=.5 patchLevel=9.5") },
         { "Phaser Strings", 2, kv ("bType=0 bFine=.15 bLevel=.7 unison=5 detune=.4 spread=1 phaser=.7 chorus=.6 aA=.3 aR=.5 cutoff=.5 reverb=.5 patchLevel=-0.9") },
         { "Moving Clouds", 2, kv ("aType=2 aWave=.4 unison=4 macroMotion=.7 macroSpace=.6 aA=.4 aR=.7 cutoff=.55 patchLevel=1.1") },
-        { "Lo-Fi Choir", 2, kv ("aType=6 aWave=.5 unison=3 crush=.3 chorus=.6 aA=.35 aR=.6 reverb=.6 patchLevel=2.6") },
-        { "Minor 7 Pad", 2, kv ("chord=7 aType=1 aTimbre=.4 unison=3 detune=.35 spread=1 aA=.3 aR=.6 cutoff=.45 chorus=.5 reverb=.6 patchLevel=8.1") },
+        { "Lo-Fi Choir", 2, kv ("aType=6 aWave=.5 unison=3 crush=.3 chorus=.6 aA=.35 aR=.6 reverb=.6 patchLevel=2.2") },
+        { "Minor 7 Pad", 2, kv ("chord=7 aType=1 aTimbre=.4 unison=3 detune=.35 spread=1 aA=.3 aR=.6 cutoff=.45 chorus=.5 reverb=.6 patchLevel=8.0") },
         { "Wide Space Pad", 2, kv ("aType=4 aTimbre=.5 unison=4 macroSpace=.9 macroFat=.5 aA=.4 aR=.8 patchLevel=2.1") },
         { "Shimmer Heaven", 2, kv ("aType=1 unison=4 detune=.35 spread=1 shimmer=.8 reverb=.5 aA=.25 aR=.8 cutoff=.5 chorus=.4 patchLevel=8.7") },
         { "Granular Meow Cloud", 2, kv ("aType=12 aWave=.4 aTimbre=.6 aShape=.3 unison=2 aA=.3 aR=.8 reverb=.5 chorus=.4 patchLevel=1.3") },
         { "Dual Filter Pad", 2, kv ("aType=1 unison=4 f2Type=2 f2Route=1 f2Cutoff=.6 f2Reso=.6 cutoff=.4 m2src=2 m2dst=7 m2amt=.3 aA=.3 aR=.6 reverb=.5 chorus=.5 patchLevel=11.8") },
+        { "Juno Strings", 2, kv ("bType=0 bFine=.12 bLevel=.7 unison=3 chorus=.8 aA=.25 aR=.5 cutoff=.55 reverb=.4 patchLevel=-1.8") },
+        { "Hot Pad", 2, kv ("aType=1 unison=6 detune=.45 fDrive=.5 phaser=.4 aA=.3 aR=.6 cutoff=.55 reverb=.5 patchLevel=5.4") },
+        { "Tape Memories", 2, kv ("aType=2 aWave=.6 unison=3 tape=.8 delay=.4 chorus=.5 aA=.4 aR=.7 cutoff=.5 reverb=.6 patchLevel=7.7") },
+        { "Frozen Lake", 2, kv ("aType=12 aWave=.2 aTimbre=.9 aShape=.1 shimmer=.6 aA=.5 aR=.8 reverb=.6 patchLevel=2.2") },
 
         { "EP Tines", 3, kv ("aType=3 aWave=.12 aTimbre=.3 m2src=3 m2dst=3 m2amt=.4 eD=.4 eS=0 aD=.7 aS=.3 aR=.4 chorus=.4 reverb=.3 chorus=.55 patchLevel=-0.8") },
         { "Organ", 3, kv ("aType=2 aWave=.2 aTimbre=.8 aA=0 aR=.1 chorus=.5 chorus=.6 patchLevel=-2.2") },
-        { "Clav", 3, kv ("aWave=.33 aTimbre=.7 fType=2 cutoff=.6 reso=.3 aD=.3 aS=.2 envAmt=.3 patchLevel=8.7") },
-        { "Bell Keys", 3, kv ("aType=3 aWave=.6 aTimbre=.5 aD=.6 aS=.1 aR=.5 reverb=.4 patchLevel=-0.1") },
+        { "Clav", 3, kv ("aWave=.33 aTimbre=.7 fType=2 cutoff=.6 reso=.3 aD=.3 aS=.2 envAmt=.3 patchLevel=-1.3") },
+        { "Bell Keys", 3, kv ("aType=3 aWave=.6 aTimbre=.5 aD=.6 aS=.1 aR=.5 reverb=.4 patchLevel=-0.5") },
         { "Harmonic Piano", 3, kv ("aType=4 aWave=.3 aTimbre=.6 aD=.7 aS=.2 aR=.4 envAmt=.3 cutoff=.6 reso=.1 patchLevel=-1.1") },
-        { "Mallets", 3, kv ("aType=5 aTimbre=.6 aShape=.5 aR=.3 reverb=.3 patchLevel=9.3") },
-        { "Toy Piano", 3, kv ("aType=3 aWave=.7 aTimbre=.3 aD=.4 aS=0 delay=.2 patchLevel=4.8") },
+        { "Mallets", 3, kv ("aType=5 aTimbre=.6 aShape=.5 aR=.3 reverb=.3 patchLevel=5.5") },
+        { "Toy Piano", 3, kv ("aType=3 aWave=.7 aTimbre=.3 aD=.4 aS=0 delay=.2 patchLevel=-0.4") },
         { "Wurly Drive", 3, kv ("aType=3 aWave=.12 aTimbre=.5 fxDrive=.4 chorus=.3 aD=.5 aS=.4 chorus=.45 patchLevel=-7.0") },
         { "Lo-Fi Keys", 3, kv ("aType=3 aWave=.12 aTimbre=.3 m2src=3 m2dst=3 m2amt=.3 eD=.4 eS=0 aD=.6 aS=.3 crush=.25 chorus=.5 reverb=.3 patchLevel=0.1") },
-        { "Chord Stab", 3, kv ("chord=7 aWave=.33 unison=2 detune=.2 cutoff=.35 envAmt=.6 eD=.25 eS=0 aD=.35 aS=0 delay=.3 reverb=.3 patchLevel=3.5") },
+        { "Chord Stab", 3, kv ("chord=7 aWave=.33 unison=2 detune=.2 cutoff=.35 envAmt=.6 eD=.25 eS=0 aD=.35 aS=0 delay=.3 reverb=.3 patchLevel=-0.8") },
         { "Phaser EP", 3, kv ("aType=3 aWave=.12 aTimbre=.35 m2src=3 m2dst=3 m2amt=.35 eD=.4 eS=0 aD=.7 aS=.3 phaser=.7 chorus=.3 patchLevel=0.9") },
-        { "House Piano", 3, kv ("chord=4 aType=4 aWave=.3 aTimbre=.6 aD=.5 aS=.1 cutoff=.6 reverb=.3 patchLevel=1.8") },
+        { "House Piano", 3, kv ("chord=4 aType=4 aWave=.3 aTimbre=.6 aD=.5 aS=.1 cutoff=.6 reverb=.3 patchLevel=-1.2") },
         { "Tape Keys", 3, kv ("aType=3 aWave=.12 aTimbre=.3 m2src=3 m2dst=3 m2amt=.3 eD=.4 eS=0 aD=.6 aS=.3 tape=.7 delay=.35 chorus=.4 patchLevel=-0.0") },
         { "Glued Organ", 3, kv ("aType=2 aWave=.2 aTimbre=.8 comp=.6 chorus=.6 patchLevel=-3.5") },
+        { "Juno Piano", 3, kv ("aType=4 aWave=.3 aTimbre=.5 aD=.55 aS=.15 chorus=.6 cutoff=.6 reverb=.3 patchLevel=1.9") },
+        { "Dirty Rhodes", 3, kv ("aType=3 aWave=.12 aTimbre=.4 m2src=3 m2dst=3 m2amt=.35 eD=.4 eS=0 aD=.7 aS=.3 fxDrive=.35 tape=.4 chorus=.4 patchLevel=-6.6") },
+        { "Vibes", 3, kv ("aType=3 aWave=.45 aTimbre=.2 aD=.6 aS=.1 m2src=1 m2dst=9 m2amt=.25 lfo1Rate=5 reverb=.4 patchLevel=-1.9") },
 
-        { "Harp", 4, kv ("aType=5 aTimbre=.2 aWave=.3 reverb=.5 patchLevel=3.9") },
-        { "Koto", 4, kv ("aType=5 aTimbre=.4 aShape=.6 aWave=.1 delay=.2 reverb=.3 patchLevel=10.3") },
-        { "Pluck Saw", 4, kv ("cutoff=.25 envAmt=.7 eD=.25 eS=0 aD=.35 aS=0 unison=2 delay=.3 unison=3 detune=.3 spread=.9 chorus=.3 patchLevel=6.7") },
-        { "Bubble Pluck", 4, kv ("aType=4 aTimbre=.6 fType=2 cutoff=.4 reso=.6 envAmt=.6 eD=.15 eS=0 aD=.3 aS=0 delay=.35 patchLevel=10.2") },
-        { "Chip Pluck", 4, kv ("aType=7 aWave=.5 aD=.2 aS=0 delay=.3 chorus=0 patchLevel=-1.3") },
-        { "Glass Pluck", 4, kv ("aType=2 aWave=.7 aTimbre=.6 aD=.4 aS=0 reverb=.5 patchLevel=6.3") },
-        { "Steel Drum", 4, kv ("aType=3 aWave=.56 aTimbre=.3 aD=.5 aS=0 reverb=.3 patchLevel=2.7") },
-        { "Kalimba", 4, kv ("aType=3 aWave=.45 aTimbre=.25 aD=.4 aS=0 reverb=.3 patchLevel=3.2") },
-        { "Chord Pluck", 4, kv ("chord=3 aType=5 aTimbre=.3 delay=.35 reverb=.4 patchLevel=4.4") },
-        { "Spicy Pluck", 4, kv ("aType=2 aWave=.6 aD=.3 aS=0 spice=.5 arpMode=1 arpRate=2 arpOct=2 delay=.35 patchLevel=6.5") },
-        { "Crystal Drops", 4, kv ("aType=3 aWave=.8 aTimbre=.2 aD=.35 aS=0 phaser=.4 delay=.45 reverb=.5 patchLevel=4.8") },
-        { "Lo-Fi Harp", 4, kv ("aType=5 aTimbre=.25 crush=.35 delay=.3 reverb=.4 patchLevel=4.2") },
-        { "Shimmer Pluck", 4, kv ("aType=5 aTimbre=.3 shimmer=.6 delay=.3 reverb=.3 patchLevel=4.0") },
+        { "Harp", 4, kv ("aType=5 aTimbre=.2 aWave=.3 reverb=.5 patchLevel=2.1") },
+        { "Koto", 4, kv ("aType=5 aTimbre=.4 aShape=.6 aWave=.1 delay=.2 reverb=.3 patchLevel=6.0") },
+        { "Pluck Saw", 4, kv ("cutoff=.25 envAmt=.7 eD=.25 eS=0 aD=.35 aS=0 unison=2 delay=.3 unison=3 detune=.3 spread=.9 chorus=.3 patchLevel=3.3") },
+        { "Bubble Pluck", 4, kv ("aType=4 aTimbre=.6 fType=2 cutoff=.4 reso=.6 envAmt=.6 eD=.15 eS=0 aD=.3 aS=0 delay=.35 patchLevel=3.2") },
+        { "Chip Pluck", 4, kv ("aType=7 aWave=.5 aD=.2 aS=0 delay=.3 chorus=0 patchLevel=-1.4") },
+        { "Glass Pluck", 4, kv ("aType=2 aWave=.7 aTimbre=.6 aD=.4 aS=0 reverb=.5 patchLevel=1.8") },
+        { "Steel Drum", 4, kv ("aType=3 aWave=.56 aTimbre=.3 aD=.5 aS=0 reverb=.3 patchLevel=-0.2") },
+        { "Kalimba", 4, kv ("aType=3 aWave=.45 aTimbre=.25 aD=.4 aS=0 reverb=.3 patchLevel=1.2") },
+        { "Chord Pluck", 4, kv ("chord=3 aType=5 aTimbre=.3 delay=.35 reverb=.4 patchLevel=-1.1") },
+        { "Spicy Pluck", 4, kv ("aType=2 aWave=.6 aD=.3 aS=0 spice=.5 arpMode=1 arpRate=2 arpOct=2 delay=.35 patchLevel=6.4") },
+        { "Crystal Drops", 4, kv ("aType=3 aWave=.8 aTimbre=.2 aD=.35 aS=0 phaser=.4 delay=.45 reverb=.5 patchLevel=2.4") },
+        { "Lo-Fi Harp", 4, kv ("aType=5 aTimbre=.25 crush=.35 delay=.3 reverb=.4 patchLevel=2.1") },
+        { "Shimmer Pluck", 4, kv ("aType=5 aTimbre=.3 shimmer=.6 delay=.3 reverb=.3 patchLevel=2.2") },
+        { "Hot Pluck", 4, kv ("aType=1 unison=4 detune=.35 cutoff=.3 envAmt=.7 eD=.2 eS=0 aD=.35 aS=0 fDrive=.5 delay=.35 patchLevel=9.0") },
+        { "Marimba Bounce", 4, kv ("aType=3 aWave=.3 aTimbre=.15 aD=.3 aS=0 arpMode=3 arpRate=3 arpOct=2 delay=.3 patchLevel=-3.3") },
+        { "Lo-Fi Guitar", 4, kv ("aType=5 aTimbre=.5 aShape=.3 crush=.25 tape=.5 delay=.3 chorus=.3 patchLevel=4.2") },
 
-        { "Acid Seq", 5, kv ("cutoff=.25 reso=.8 envAmt=.7 eD=.2 eS=0 fDrive=.5 voiceMode=1 arpMode=6 arpRate=2 delay=.25 chorus=0 fDrive=.7 reso=.85 patchLevel=1.9") },
+        { "Acid Seq", 5, kv ("cutoff=.25 reso=.8 envAmt=.7 eD=.2 eS=0 fDrive=.5 voiceMode=1 arpMode=6 arpRate=2 delay=.25 chorus=0 fDrive=.7 reso=.85 patchLevel=0.4") },
         { "Trance Gate Arp", 5, kv ("aType=1 unison=3 arpMode=1 arpRate=2 arpOct=2 arpGate=.4 delay=.3 reverb=.3 unison=5 detune=.4 spread=1 chorus=.3 patchLevel=12.0") },
-        { "Berlin School", 5, kv ("aWave=.33 cutoff=.35 reso=.5 envAmt=.4 eD=.25 eS=0 m2src=10 m2dst=7 m2amt=.4 arpMode=6 arpRate=2 delay=.4 patchLevel=2.5") },
-        { "Chip Arp", 5, kv ("aType=7 arpMode=3 arpRate=3 arpOct=2 chorus=0 patchLevel=2.3") },
+        { "Berlin School", 5, kv ("aWave=.33 cutoff=.35 reso=.5 envAmt=.4 eD=.25 eS=0 m2src=10 m2dst=7 m2amt=.4 arpMode=6 arpRate=2 delay=.4 patchLevel=2.3") },
+        { "Chip Arp", 5, kv ("aType=7 arpMode=3 arpRate=3 arpOct=2 chorus=0 patchLevel=-0.8") },
         { "Pluck Arp", 5, kv ("aType=5 arpMode=4 arpRate=2 arpOct=2 delay=.35 reverb=.4 chorus=.35 patchLevel=3.3") },
         { "FM Seq", 5, kv ("aType=3 aWave=.3 m2src=10 m2dst=3 m2amt=.6 arpMode=6 arpRate=2 aD=.3 aS=.1 patchLevel=2.0") },
         { "Wobble Seq", 5, kv ("aType=8 m2src=10 m2dst=3 m2amt=.7 arpMode=6 arpRate=1 cutoff=.5 voiceMode=1 fxDrive=.3 patchLevel=-2.2") },
@@ -240,30 +258,37 @@ const std::vector<FatCatProcessor::Preset>& FatCatProcessor::presets()
         { "Random Walk", 5, kv ("aType=4 arpMode=4 arpRate=3 arpOct=3 spice=.6 macroMotion=.5 delay=.4 reverb=.4 patchLevel=1.8") },
         { "Scale Arp", 5, kv ("aType=2 aWave=.5 arpMode=4 arpRate=2 arpOct=2 scale=8 spice=.4 delay=.35 reverb=.3 patchLevel=2.0") },
         { "Lane Seq", 5, kv ("aWave=.33 arpMode=6 arpRate=2 lane1Dst=7 lane1Amt=.7 lane2Dst=3 lane2Amt=.6 cutoff=.35 reso=.6 voiceMode=1 delay=.3 patchLevel=1.7") },
+        { "Hot Acid", 5, kv ("cutoff=.25 reso=.85 envAmt=.75 eD=.18 eS=0 fDrive=.8 fxDrive=.3 voiceMode=1 arpMode=6 arpRate=2 spice=.5 delay=.25 patchLevel=-2.6") },
+        { "Chord Machine", 5, kv ("chord=7 aType=1 unison=3 arpMode=6 arpRate=1 cutoff=.35 envAmt=.6 eD=.25 eS=0 aD=.35 aS=0 delay=.3 patchLevel=12.0") },
+        { "Rubber Seq", 5, kv ("aType=8 aTimbre=.4 lane1Dst=3 lane1Amt=.8 arpMode=6 arpRate=2 voiceMode=1 sub=.4 patchLevel=0.0") },
 
-        { "Laser", 6, kv ("aWave=.33 m2src=3 m2dst=1 m2amt=1 eA=0 eD=.3 eS=0 aD=.3 aS=0 delay=.4 patchLevel=-3.9") },
+        { "Laser", 6, kv ("aWave=.33 m2src=3 m2dst=1 m2amt=1 eA=0 eD=.3 eS=0 aD=.3 aS=0 delay=.4 patchLevel=-1.4") },
         { "Riser", 6, kv ("aType=10 aWave=.5 aTimbre=.5 m2src=4 m2dst=7 m2amt=.8 cycLoop=0 cycRise=1 cycFall=1 m3src=4 m3dst=1 m3amt=.5 aA=.9 reverb=.6 patchLevel=12.0") },
-        { "Sci-Fi Drop", 6, kv ("aType=3 aWave=.9 aTimbre=.9 m2src=3 m2dst=1 m2amt=-1 eD=.6 eS=0 reverb=.5 patchLevel=-0.8") },
+        { "Sci-Fi Drop", 6, kv ("aType=3 aWave=.9 aTimbre=.9 m2src=3 m2dst=1 m2amt=-1 eD=.6 eS=0 reverb=.5 patchLevel=-1.2") },
         { "Radio Noise", 6, kv ("aType=10 aWave=.8 aTimbre=.3 aShape=.8 fType=2 cutoff=.6 reso=.5 m2src=9 m2dst=7 m2amt=.5 patchLevel=7.9") },
         { "Alien Talk", 6, kv ("aType=6 m2src=2 m2dst=2 m2amt=.8 lfo2Shape=4 lfo2Rate=6 m3src=2 m3dst=1 m3amt=.2 voiceMode=1 patchLevel=-1.0") },
         { "Wind", 6, kv ("aType=10 aWave=.4 aTimbre=.2 aLevel=1 cutoff=.6 reso=.5 m2src=2 m2dst=7 m2amt=.4 lfo2Shape=5 lfo2Rate=.3 aA=.7 aR=.8 reverb=.6 patchLevel=12.0") },
-        { "Bit Laser", 6, kv ("crush=.6 aWave=.33 m2src=3 m2dst=1 m2amt=1 eD=.3 eS=0 aD=.3 aS=0 delay=.4 patchLevel=-1.8") },
-        { "Jet Plane", 6, kv ("aType=10 aWave=.4 aTimbre=.5 phaser=1 aA=.5 aR=.8 cutoff=.7 reverb=.5 patchLevel=8.6") },
+        { "Bit Laser", 6, kv ("crush=.6 aWave=.33 m2src=3 m2dst=1 m2amt=1 eD=.3 eS=0 aD=.3 aS=0 delay=.4 patchLevel=-1.4") },
+        { "Jet Plane", 6, kv ("aType=10 aWave=.4 aTimbre=.5 phaser=1 aA=.5 aR=.8 cutoff=.7 reverb=.5 patchLevel=7.0") },
         { "Alarm", 6, kv ("aType=7 aWave=.5 m2src=1 m2dst=1 m2amt=.3 lfo1Shape=3 lfo1Rate=4 voiceMode=1 patchLevel=-2.5") },
-        { "Angel Riser", 6, kv ("aType=10 aWave=.5 shimmer=1 m2src=4 m2dst=7 m2amt=.7 cycLoop=0 cycRise=1 aA=.6 reverb=.5 patchLevel=9.3") },
+        { "Angel Riser", 6, kv ("aType=10 aWave=.5 shimmer=1 m2src=4 m2dst=7 m2amt=.7 cycLoop=0 cycRise=1 aA=.6 reverb=.5 patchLevel=9.6") },
         { "Granular Storm", 6, kv ("aType=12 aWave=.5 aTimbre=.2 aShape=1 m2src=9 m2dst=2 m2amt=.6 reverb=.5 patchLevel=2.8") },
+        { "Siren", 6, kv ("aWave=.33 m2src=1 m2dst=1 m2amt=.5 lfo1Rate=.5 voiceMode=1 phaser=.5 patchLevel=-2.6") },
+        { "Tape Stop Drop", 6, kv ("aType=1 m2src=3 m2dst=1 m2amt=-1 eA=0 eD=.7 eS=0 tape=1 delay=.5 patchLevel=2.4") },
 
         { "Broken Robot", 7, kv ("aType=9 aTimbre=.7 m2src=2 m2dst=3 m2amt=.6 lfo2Shape=4 lfo2Rate=8 m3src=9 m3dst=1 m3amt=.3 voiceMode=1 patchLevel=-1.2") },
         { "Granite", 7, kv ("aType=8 aTimbre=.9 aShape=.8 bType=10 bLevel=.4 fxDrive=.5 cutoff=.5 reso=.5 patchLevel=-6.0") },
         { "Bit Choir", 7, kv ("aType=6 aWave=.6 bType=7 bLevel=.4 bTimbre=.9 reverb=.5 patchLevel=-3.0") },
         { "Rubber Band", 7, kv ("aType=5 aTimbre=.1 m2src=3 m2dst=1 m2amt=.3 eD=.2 eS=0 voiceMode=1 patchLevel=7.0") },
         { "Haunted Box", 7, kv ("aType=2 aWave=.5 aTimbre=.5 m2src=2 m2dst=3 m2amt=.5 lfo2Shape=5 m3src=1 m3dst=1 m3amt=.05 lfo1Rate=6 reverb=.7 delay=.4 patchLevel=-4.7") },
-        { "Insect Swarm", 7, kv ("aType=3 aWave=.8 aTimbre=.6 unison=7 detune=.9 spread=1 m2src=9 m2dst=12 m2amt=.3 cutoff=.6 patchLevel=2.2") },
+        { "Insect Swarm", 7, kv ("aType=3 aWave=.8 aTimbre=.6 unison=7 detune=.9 spread=1 m2src=9 m2dst=12 m2amt=.3 cutoff=.6 patchLevel=1.1") },
         { "Broken Toy", 7, kv ("aType=3 aWave=.7 crush=.6 spice=.8 arpMode=4 arpRate=3 arpOct=2 delay=.3 patchLevel=-2.9") },
         { "Glitch Choir", 7, kv ("chord=6 aType=6 crush=.4 phaser=.5 m2src=9 m2dst=2 m2amt=.6 reverb=.6 patchLevel=-4.2") },
-        { "Space Cat", 7, kv ("aType=2 aWave=.8 macroMotion=1 macroSpace=1 m3src=2 m3dst=1 m3amt=.08 aA=.5 aR=.8 patchLevel=3.0") },
+        { "Space Cat", 7, kv ("aType=2 aWave=.8 macroMotion=1 macroSpace=1 m3src=2 m3dst=1 m3amt=.08 aA=.5 aR=.8 patchLevel=-0.2") },
         { "Cat Choir", 7, kv ("aType=11 aTimbre=.5 chord=4 unison=3 detune=.3 chorus=.5 reverb=.6 patchLevel=-1.3") },
         { "Tape Ghost", 7, kv ("aType=12 aWave=.3 aTimbre=.8 aShape=.2 tape=1 delay=.6 reverb=.6 patchLevel=-1.6") },
+        { "Meow Arp", 7, kv ("aType=11 aTimbre=.5 arpMode=4 arpRate=2 arpOct=2 spice=.5 delay=.35 patchLevel=3.7") },
+        { "Possessed Cat", 7, kv ("aType=12 aWave=.5 aTimbre=.3 aShape=.6 chord=4 m2src=9 m2dst=1 m2amt=.1 reverb=.7 shimmer=.4 patchLevel=-1.1") },
     };
     return list;
 }
@@ -272,6 +297,7 @@ void FatCatProcessor::applyPreset (int index)
 {
     if (! isPositiveAndBelow (index, (int) presets().size())) return;
     morphOn = false;
+    spiceLevel = 0;
     currentPreset = index;
     patchName = {};
     for (auto* prm : getParameters())
@@ -349,12 +375,58 @@ void FatCatProcessor::captureMorph (bool intoB)
     if (hasA && hasB) morphOn = true;
 }
 
+int FatCatProcessor::makeSpicy (Random& r)
+{
+    undoState = apvts.copyState();
+    undoName = patchName;
+    undoPreset = currentPreset.load();
+    const int lvl = ++spiceLevel;
+    auto add = [this] (const char* id, float by, float lo, float hi) { setP (id, jlimit (lo, hi, raw (id) + by)); };
+    auto jitter = [&r] (float x) { return x * (0.7f + 0.6f * r.nextFloat()); };
+    // heat: drive in the filter and after it
+    add ("fDrive", jitter (0.15f), 0.0f, 1.0f);
+    add ("fxDrive", jitter (0.08f), 0.0f, 0.6f);
+    // width and weight: one more unison copy, a touch more detune, more sub
+    if (raw ("unison") < 5.0f) add ("unison", 1.0f, 1.0f, 7.0f);
+    add ("detune", jitter (0.06f), 0.0f, 0.7f);
+    add ("spread", 0.1f, 0.0f, 1.0f);
+    add ("sub", jitter (0.05f), 0.0f, 0.7f);
+    // bite: the filter a little brighter and more resonant, the envelope snappier
+    add ("cutoff", jitter (0.04f), 0.0f, 0.95f);
+    add ("reso", jitter (0.07f), 0.0f, 0.8f);
+    add ("envAmt", jitter (0.06f), -1.0f, 1.0f);
+    // movement: the first press brings an LFO onto the timbre (in a free matrix slot), later presses deepen it
+    {
+        int slot = -1;
+        for (int k = 1; k < fat::numSlots && slot < 0; ++k)
+            if (roundToInt (raw (slotId (k, "src"))) == fat::SrcLfo2 && roundToInt (raw (slotId (k, "dst"))) == fat::DstATimbre) slot = k;
+        if (slot < 0) for (int k = 1; k < fat::numSlots && slot < 0; ++k) if (roundToInt (raw (slotId (k, "src"))) == 0) slot = k;
+        if (slot >= 0)
+        {
+            setP (slotId (slot, "src"), (float) fat::SrcLfo2); setP (slotId (slot, "dst"), (float) fat::DstATimbre);
+            add (slotId (slot, "amt").toRawUTF8(), jitter (0.12f), -1.0f, 0.6f);
+            if (raw ("lfo2Rate") < 0.3f) setP ("lfo2Rate", 0.3f + r.nextFloat() * 0.5f);
+        }
+    }
+    // a pinch of space, and every other press: a little phaser or tape
+    add ("chorus", 0.05f, 0.0f, 0.7f);
+    if (lvl % 2 == 0) add (r.nextBool() ? "phaser" : "tape", jitter (0.15f), 0.0f, 0.7f);
+    // hotter is louder: give a little level back, so SPICY is about character, not volume
+    add ("patchLevel", -0.8f, -12.0f, 12.0f);
+    const auto base = patchName.isNotEmpty() ? patchName.upToFirstOccurrenceOf (" +", false, false)
+                    : (currentPreset.load() >= 0 ? String (presets()[(size_t) currentPreset.load()].name) : String ("Init"));
+    patchName = base + " +" + String::repeatedString ("*", jmin (lvl, 5));
+    currentPreset = -1;
+    return lvl;
+}
+
 bool FatCatProcessor::undo()
 {
     if (! undoState.isValid()) return false;
     apvts.replaceState (undoState);
     patchName = undoName;
     currentPreset = undoPreset;
+    spiceLevel = jmax (0, spiceLevel - 1);
     undoState = {};
     return true;
 }

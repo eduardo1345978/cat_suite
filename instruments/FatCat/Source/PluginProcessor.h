@@ -53,6 +53,10 @@ public:
 
     /** RANDOM: a whole new patch that still sounds like an instrument; UNDO goes back */
     juce::String randomPatch (juce::Random&);
+    /** SPICY: every press makes the CURRENT sound a step hotter - more drive, more copies, more bite, more movement
+        (with a little chance in it, so no two presses are the same). UNDO goes back one press. */
+    int makeSpicy (juce::Random&);
+    int spiceLevel = 0;
     bool undo();
     bool canUndo() const { return undoState.isValid(); }
     juce::String patchName;

@@ -565,6 +565,7 @@ void Engine::startVoice (Voice& v, int note, float vel, const Settings& s, bool 
         for (auto& x : v.s) x = 0.0f;
         for (auto& x : v.sR) x = 0.0f;
         v.svf1 = v.svf2 = v.svfR1 = v.svfR2 = 0.0f;
+        v.modsInit = false;
         v.gNow = -1.0f; v.g2Now = -1.0f; v.f2a = v.f2b = v.f2aR = v.f2bR = 0.0f;
         v.combL.fill (0.0f); v.combR.fill (0.0f);
         for (size_t k = 0; k < v.drift.size(); ++k) { v.drift[k] = rng.nextFloat() * 2.0f - 1.0f; v.driftTo[k] = rng.nextFloat() * 2.0f - 1.0f; }
@@ -681,11 +682,20 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
         v.cyc = cycBackup;
 
         const float* md = v.mods;
-        const float aWave = jlimit (0.0f, 1.0f, s.a.wave + md[DstAWave]), aTim = jlimit (0.0f, 1.0f, s.a.timbre + md[DstATimbre]), aSh = jlimit (0.0f, 1.0f, s.a.shape + md[DstAShape]);
-        const float bTim = jlimit (0.0f, 1.0f, s.b.timbre + md[DstBTimbre]), bSh = jlimit (0.0f, 1.0f, s.b.shape + md[DstBShape]);
-        const float detune = jlimit (0.0f, 1.0f, s.detune + md[DstDetune]);
-        const float noiseLv = jlimit (0.0f, 1.0f, s.noise + md[DstNoise]);
-        const double pitchMul = std::pow (2.0, (md[DstPitch] * 12.0 + bend * s.bendRange + (s.mpe ? chBend[(size_t) v.channel] * 48.0f : 0.0f)) / 12.0);   // MPE bends +-48 semitones
+        if (! v.modsInit) { std::copy (std::begin (v.mods), std::end (v.mods), std::begin (v.modsPrev)); v.modsInit = true; }
+        const float* m0 = v.modsPrev;
+        // every modulated value at the START of this chunk (m0) and at its END (md): the samples in between glide from one to the other.
+        // (Jumping once every 16 samples = 3000 small steps a second = a thin whistle you can hear, especially from a fast LFO.)
+        struct Vals { float aWave, aTim, aSh, bTim, bSh, detune, noiseLv, pitchSemis, ampMod, panMod; };
+        auto vals = [&] (const float* mm)
+        {
+            return Vals { jlimit (0.0f, 1.0f, s.a.wave + mm[DstAWave]), jlimit (0.0f, 1.0f, s.a.timbre + mm[DstATimbre]), jlimit (0.0f, 1.0f, s.a.shape + mm[DstAShape]),
+                          jlimit (0.0f, 1.0f, s.b.timbre + mm[DstBTimbre]), jlimit (0.0f, 1.0f, s.b.shape + mm[DstBShape]),
+                          jlimit (0.0f, 1.0f, s.detune + mm[DstDetune]), jlimit (0.0f, 1.0f, s.noise + mm[DstNoise]),
+                          mm[DstPitch] * 12.0f + bend * (float) s.bendRange + (s.mpe ? chBend[(size_t) v.channel] * 48.0f : 0.0f),   // MPE bends +-48 semitones
+                          jmax (0.0f, 1.0f + mm[DstAmp]), mm[DstPan] };
+        };
+        const Vals v0 = vals (m0), v1 = vals (md);
         const float keyOct = s.keyTrack * (float) (v.note - 60) / 12.0f;
         float fc = 20.0f * std::pow (2.0f, s.cutoff * 10.0f + s.envAmt * v.modEnv * 7.0f + md[DstCutoff] * 5.0f + keyOct);
         fc = jlimit (20.0f, (float) sr * 0.45f, fc);
@@ -702,14 +712,18 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
         const float gTarget = std::tan (MathConstants<float>::pi * fc / (float) sr);
         if (v.gNow < 0.0f) v.gNow = gTarget;
         const float gStep = (gTarget - v.gNow) / (float) m;
-        const float ampMod = jmax (0.0f, 1.0f + md[DstAmp]);
-        const float panMod = md[DstPan];
         const float velGain = 1.0f - s.velAmt + s.velAmt * v.vel;
         const float drive = 1.0f + s.drive * 6.0f;
 
         for (int k = 0; k < m; ++k)
         {
             const int i = start + k;
+            const float fr = (float) (k + 1) / (float) m;
+            auto lerp = [fr] (float a, float b) { return a + (b - a) * fr; };
+            const float aWave = lerp (v0.aWave, v1.aWave), aTim = lerp (v0.aTim, v1.aTim), aSh = lerp (v0.aSh, v1.aSh);
+            const float bTim = lerp (v0.bTim, v1.bTim), bSh = lerp (v0.bSh, v1.bSh), detune = lerp (v0.detune, v1.detune), noiseLv = lerp (v0.noiseLv, v1.noiseLv);
+            const double pitchMul = std::exp2 ((double) lerp (v0.pitchSemis, v1.pitchSemis) / 12.0);
+            const float ampMod = lerp (v0.ampMod, v1.ampMod), panMod = lerp (v0.panMod, v1.panMod);
             // the amp envelope, every sample (fast attacks must be smooth)
             if (v.ampStage == 4) { v.ampEnv *= dipC; if (v.ampEnv < 0.02f) v.ampStage = 0; }
             else if (v.ampStage == 0) { v.ampEnv += aAtt; if (v.ampEnv >= 1.0f) { v.ampEnv = 1.0f; v.ampStage = 1; } }
@@ -735,7 +749,7 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
                     // the spread curve: the outer copies go further out (like the classic supersaw), up to +-0.8 semitone,
                     // plus each copy's own drift (about +-4 cents, more when DETUNE is up)
                     const float curve = pos * (0.35f + 0.65f * std::abs (pos));
-                    const float cents = curve * detune * detune * 80.0f + v.drift[(size_t) (which * maxUnison + u)] * (un > 1 ? 0.6f + detune * 1.2f : 0.35f);   // about 1 cent - you feel it, you don't hear it as out of tune
+                    const float cents = curve * detune * detune * 80.0f + (useAnalog ? 1.0f : 0.0f) * v.drift[(size_t) (which * maxUnison + u)] * (un > 1 ? 0.6f + detune * 1.2f : 0.35f);   // about 1 cent - you feel it, you don't hear it as out of tune
                     const double hz = base * std::pow (2.0, cents / 1200.0);
                     const float smp = oscSample (o, os, u, hz / sr, w, t, sh, hz) * os.level / std::sqrt ((float) un);
                     const float p = 0.5f + pos * s.spread * 0.5f;
@@ -758,7 +772,7 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
             auto filt = [&] (float x, float* st, float& s1, float& s2)
             {
                 // a slightly lopsided saturation (like a transistor): it adds even harmonics = warmth
-                x = (std::tanh (x * drive + 0.15f) - 0.1489f) / std::sqrt (drive);
+                x = useAnalog ? (std::tanh (x * drive + 0.15f) - 0.1489f) / std::sqrt (drive) : std::tanh (x * drive) / std::sqrt (drive);
                 if (s.filterType == 0)
                 {
                     // the ladder: 4 one-poles in a row, the output fed back for the resonance (the Moog sound)
@@ -767,7 +781,7 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
                     for (int st4 = 0; st4 < 4; ++st4)
                     {
                         // each stage saturates a little, like the transistors in a real ladder: loud notes get rounder, not harsher
-                        const float in = st4 == 0 ? y : std::tanh (y * 0.8f) * 1.25f;
+                        const float in = st4 == 0 || ! useAnalog ? y : std::tanh (y * 0.8f) * 1.25f;
                         const float vv = (in - st[st4]) * G; y = vv + st[st4]; st[st4] = y + vv;
                     }
                     return y * (1.0f + reso * 0.8f);
@@ -825,6 +839,7 @@ void Engine::renderVoice (Voice& v, float* L, float* R, int n, const Settings& s
             L[i] += l * gain * std::sqrt (2.0f * (1.0f - p));
             R[i] += r * gain * std::sqrt (2.0f * p);
         }
+        std::copy (std::begin (v.mods), std::end (v.mods), std::begin (v.modsPrev));
     }
 }
 
@@ -1024,7 +1039,8 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
             int sounding = 0;   // a new note counts at once (before its attack), a released one while it is still loud
             for (auto& v : voices) sounding += v.active && (! v.released || v.ampEnv > 0.05f) ? 1 : 0;
             const float target = 1.0f / std::sqrt (1.0f + 0.4f * (float) jmax (0, sounding - 1));
-            polyGain += (target - polyGain) * (target < polyGain ? 0.3f : 0.01f);   // down within ~1 ms (a new note), back up slowly
+            polyGain += (target - polyGain) * (target < polyGain ? 0.3f : 0.01f);
+            if (! useAnalog) polyGain = 1.0f;   // down within ~1 ms (a new note), back up slowly
         }
         for (auto& v : voices) if (v.active) renderVoice (v, L + pos, R + pos, chunk, s);
         pos += chunk;
@@ -1183,9 +1199,9 @@ void Engine::process (AudioBuffer<float>& buffer, const MidiBuffer& midi, const 
         { const float x = L[i]; dcYL = x - dcXL + 0.9995f * dcYL; dcXL = x; L[i] = dcYL; }
         { const float x = R[i]; dcYR = x - dcXR + 0.9995f * dcYR; dcXR = x; R[i] = dcYR; }
         const float mid = 0.5f * (L[i] + R[i]), side = 0.5f * (L[i] - R[i]) * (1.0f + s.width);
-        // a SOFT CEILING: up to 0.6 nothing happens; above it the peaks are rounded off smoothly towards 1.0
+        // a SOFT CEILING: up to 0.8 nothing happens (the sound keeps its punch); above it the peaks are rounded off smoothly towards 1.0
         // (like tape), instead of being chopped flat by the safety limiter (that chop is the "crackle")
-        auto soft = [] (float x) { const float a = std::abs (x); return a <= 0.6f ? x : std::copysign (0.6f + 0.4f * std::tanh ((a - 0.6f) / 0.4f), x); };
+        auto soft = [this] (float x) { if (! useAnalog) return x; const float a = std::abs (x); return a <= 0.8f ? x : std::copysign (0.8f + 0.2f * std::tanh ((a - 0.8f) / 0.2f), x); };
         L[i] = soft ((mid + side) * g);
         if (buffer.getNumChannels() > 1) R[i] = soft ((mid - side) * g);
         peak = jmax (peak, std::abs (L[i]), std::abs (R[i]));

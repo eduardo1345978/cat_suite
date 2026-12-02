@@ -170,7 +170,7 @@ private:
     FatCatProcessor& processor;
     cat::PresetBar presetBar { processor.presetManager, "" };
     std::array<juce::TextButton, 8> categoryButtons;
-    juce::TextButton randomButton { "RANDOM" }, undoButton { "UNDO" }, diceButton { "DICE" }, browseButton { "BROWSE" };
+    juce::TextButton randomButton { "RANDOM" }, undoButton { "UNDO" }, diceButton { "DICE" }, browseButton { "BROWSE" }, spicyButton { "SPICY" };
     juce::TextButton f1Tab { "F1" }, f2Tab { "F2" }, setA { "SET A" }, setB { "SET B" }, morphOnButton { "MORPH" };
     juce::TextButton loadA { "LOAD SAMPLE" }, loadB { "LOAD SAMPLE" };
     std::unique_ptr<juce::FileChooser> chooser;

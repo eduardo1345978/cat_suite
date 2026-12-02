@@ -739,6 +739,12 @@ FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
     undoButton.setColour (TextButton::textColourOffId, cream);
     undoButton.onClick = [this] { processor.undo(); oled.refresh(); };
     addAndMakeVisible (randomButton);
+    spicyButton.setButtonText (String::fromUTF8 ("SPICY \xf0\x9f\x8c\xb6"));
+    spicyButton.setColour (TextButton::buttonColourId, Colour (0xffd9261c));
+    spicyButton.setColour (TextButton::textColourOffId, Colours::white);
+    spicyButton.setTooltip ("SPICY: every press makes THIS sound a step hotter - drive, unison, bite, movement (a bit different every time). UNDO = one step back.");
+    spicyButton.onClick = [this] { Random r; processor.makeSpicy (r); oled.refresh(); };
+    addAndMakeVisible (spicyButton);
     browseButton.setColour (TextButton::buttonColourId, Colour (0xff3a3540));
     browseButton.setColour (TextButton::textColourOffId, amber);
     browseButton.setTooltip ("BROWSE: search, favourites, tags, save your own sound into a category");
@@ -955,9 +961,10 @@ void FatCatEditor::resized()
     // top bar
     presetBar.setBounds (290, 10, 300, 30);
     browseButton.setBounds (598, 12, 70, 26);
-    for (int i = 0; i < 8; ++i) categoryButtons[(size_t) i].setBounds (672 + i * 52, 12, 49, 26);
+    for (int i = 0; i < 8; ++i) categoryButtons[(size_t) i].setBounds (672 + i * 48, 12, 45, 26);
+    spicyButton.setBounds (1058, 10, 70, 30);
     browser.setBounds (getLocalBounds());
-    meter.setBounds (1092, 17, 72, 16);
+    meter.setBounds (1132, 17, 34, 16);
     randomButton.setBounds (1170, 10, 80, 30);
     undoButton.setBounds (1254, 10, 56, 30);
 

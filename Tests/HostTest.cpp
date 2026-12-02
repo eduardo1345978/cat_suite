@@ -2012,7 +2012,8 @@ void testMasterCat()
     fx->setCurrentProgram (8);    // Loud & Proud
     fx->prepareToPlay (sampleRate, blockSize);
     check (fx->getLatencySamples() > 0, "Master-Cat reports its look-ahead latency (" + juce::String (fx->getLatencySamples()) + " samples)");
-    juce::AudioBuffer<float> audio (2, blockSize);
+    juce::AudioBuffer<float> audio (juce::jmax (2, fx->getTotalNumInputChannels(), fx->getTotalNumOutputChannels()), blockSize);
+    audio.clear();
     juce::Random r (2);
     float inPk = 0.0f, outPk = 0.0f;
     for (int b = 0; b < 400; ++b)
@@ -2020,7 +2021,7 @@ void testMasterCat()
         for (int i = 0; i < blockSize; ++i) { const float x = (r.nextFloat() - 0.5f) * 0.2f; inPk = juce::jmax (inPk, std::abs (x)); audio.setSample (0, i, x); audio.setSample (1, i, x * 0.9f); }
         juce::MidiBuffer midi;
         fx->processBlock (audio, midi);
-        if (b > 20) outPk = juce::jmax (outPk, audio.getMagnitude (0, blockSize), audio.getMagnitude (1, blockSize));
+        if (b > 20) outPk = juce::jmax (outPk, audio.getMagnitude (0, 0, blockSize), audio.getMagnitude (1, 0, blockSize));
     }
     check (outPk > inPk * 2.0f && outPk <= 0.8913f, "Master-Cat makes it louder and stays under -1 dB (peak " + juce::String (juce::Decibels::gainToDecibels (outPk), 2) + " dB)");
     fx->releaseResources();
@@ -2050,14 +2051,14 @@ void testPinballCat()
     syn->releaseResources();
 }
 
-/** Fat-Cat: a poly synth - a chord sounds, 116 presets. */
+/** Fat-Cat: a poly synth - a chord sounds, 141 presets. */
 void testFatCat()
 {
     std::cout << "\n== Fat-Cat ==" << std::endl;
     auto syn = loadPlugin (FATCAT_VST3);
     if (syn == nullptr) { ++failures; return; }
     check (syn->getPluginDescription().isInstrument && syn->getTotalNumOutputChannels() == 2, "Fat-Cat is a stereo instrument");
-    check (syn->getNumPrograms() == 116 && syn->getProgramName (0) == "Bass: Fat Saw Bass", "Fat-Cat has its 116 presets");
+    check (syn->getNumPrograms() == 141 && syn->getProgramName (0) == "Bass: Fat Saw Bass", "Fat-Cat has its 141 presets");
     syn->setCurrentProgram (20);
     syn->prepareToPlay (sampleRate, blockSize);
     juce::AudioBuffer<float> audio (2, blockSize);
@@ -2229,6 +2230,18 @@ void testNegative()
 int main()
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    // HOST_ONLY=Master (or Fat, Pinball...): just that one test, for hunting a single plug-in's problem
+    if (auto only = juce::SystemStats::getEnvironmentVariable ("HOST_ONLY", {}); only.isNotEmpty())
+    {
+        if (only == "Master") testMasterCat();
+        else if (only == "Fat") testFatCat();
+        else if (only == "Pinball") testPinballCat();
+        else if (only == "Chop") testChopCat();
+        else if (only == "Hero") testHeroCat();
+        std::cout << "\n" << (failures == 0 ? "ALL TESTS PASSED" : juce::String (failures) + " TEST(S) FAILED") << std::endl;
+        return failures == 0 ? 0 : 1;
+    }
 
     testChordCatStandalone (CHORDCAT_VST3);
     testChain (CHORDCAT_VST3, PATTCAT_VST3, BENDCAT_VST3);

@@ -23,10 +23,11 @@
 - **CHORD**: one key plays a whole chord (octave, fifth, major, minor, sus4, maj7, min7, add9, power). It works with the arp too.
 - **SPICE** (like on the MicroFreak): the arp or sequencer varies itself, with different note lengths and loudness, a rest now and then, and an octave jump. **DICE**: a brand new sequence from a minor pentatonic scale, where step 1 always stays your key.
 - **BROWSE**: search, favourites, categories and tags that are worked out from the sound itself (Dark, Bright, Hard, Soft, Wide, Lo-Fi, Moving, Mono, Chord, Arp). Save your own sound into a category.
+- **SPICY**: every press makes the current sound a step hotter (more drive, unison, bite and movement, a bit different each time). UNDO takes back one press.
 - **RANDOM** makes a brand new patch that is still a playable bass, lead, pad, pluck or keys sound. **UNDO** brings the old one back.
 - The screen shows both waveforms, the output, the LFOs and the step that is playing.
 
-116 presets in 8 categories, every one measured to the same loudness, from *Fat Saw Bass*, *Reese* and *Acid Line* to *Fat Supersaw Lead*, *Glass Wavetable*, *EP Tines*, *Berlin School*, *Laser*, *Alien Talk*, *Insect Swarm*, *Hyper Saw*, *Phaser Strings*, *Chord Stab*, *Spice Machine*, *Space Cat*, *Shimmer Heaven*, *Granular Meow Cloud*, *Tape Keys* and *Cat Choir*.
+141 presets in 8 categories, every one measured to the same loudness, from *Fat Saw Bass*, *Reese* and *Acid Line* to *Fat Supersaw Lead*, *Glass Wavetable*, *EP Tines*, *Berlin School*, *Laser*, *Alien Talk*, *Insect Swarm*, *Hyper Saw*, *Phaser Strings*, *Chord Stab*, *Spice Machine*, *Space Cat*, *Shimmer Heaven*, *Granular Meow Cloud*, *Tape Keys* and *Cat Choir*.
 
 **Tip:** set ARP / SEQ to *Sequencer*, route **SEQ** to **CUT** in the matrix and draw the green lane. That gives you a Berlin-school filter line with one finger.
 

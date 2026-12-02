@@ -54,6 +54,48 @@ int main()
 {
     ScopedJuceInitialiser_GUI gui;
 
+    // MASTER_REPEAT=n: the host test's "Loud & Proud" scenario n times, each with a fresh processor - catches values that are sometimes uninitialised
+    if (auto rep = SystemStats::getEnvironmentVariable ("MASTER_REPEAT", {}); rep.isNotEmpty())
+    {
+        int bad = 0;
+        for (int k = 0; k < rep.getIntValue(); ++k)
+        {
+            // dirty the heap first: blocks of every size filled with huge numbers, then freed - like after other plug-ins ran
+            {
+                std::vector<std::unique_ptr<float[]>> junk;
+                for (int sz = 16; sz < (1 << 20); sz = sz * 3 / 2 + 7) { junk.emplace_back (new float[(size_t) sz]); std::fill (junk.back().get(), junk.back().get() + sz, 3.0e30f); }
+            }
+            auto fx = std::make_unique<MasterCatProcessor>();
+            fx->setPlayConfigDetails (2, 2, 48000.0, 512);
+            fx->setCurrentProgram (8);
+            // MASTER_OFF=onEq,onDyn,... : those modules off (to find which one passes garbage)
+            for (auto& id : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("MASTER_OFF", ""), ",", ""))
+                if (auto* prm = fx->apvts.getParameter (id)) prm->setValueNotifyingHost (0.0f);
+            fx->prepareToPlay (48000.0, 512);
+            AudioBuffer<float> audio (2, 512); Random r (2); float outPk = 0; int firstBad = -1;
+            for (int b = 0; b < 400; ++b)
+            {
+                for (int i = 0; i < 512; ++i) { const float x = (r.nextFloat() - 0.5f) * 0.2f; audio.setSample (0, i, x); audio.setSample (1, i, x * 0.9f); }
+                MidiBuffer midi; fx->processBlock (audio, midi);
+                const float m = jmax (audio.getMagnitude (0, 0, 512), audio.getMagnitude (1, 0, 512));   // (channel, start, count) - the 2-number form means (start, count)!
+                if ((m > 0.95f || ! std::isfinite (m)) && firstBad < 0)
+                {
+                    firstBad = b;
+                    int cnt = 0, first = -1, ch = -1;
+                    for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) if (std::abs (audio.getSample (c, i)) > 0.95f) { ++cnt; if (first < 0) { first = i; ch = c; } }
+                    float man = 0; for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) man = jmax (man, std::abs (audio.getSample (c, i)));
+                    std::printf ("   getMagnitude %g / ch0 %g / ch1 %g / by hand %g / buffer %d x %d\n", m, audio.getMagnitude (0, 0, 512), audio.getMagnitude (1, 0, 512), man, audio.getNumChannels(), audio.getNumSamples());
+                    std::printf ("   %d bad samples, first at ch %d index %d; compare=%g role=%g latency=%d\n", cnt, ch, first,
+                                 fx->apvts.getRawParameterValue ("compare")->load(), fx->apvts.getRawParameterValue ("role")->load(), fx->getLatencySamples());
+                }
+                if (b > 20) outPk = jmax (outPk, m);
+            }
+            if (firstBad >= 0) { ++bad; std::printf ("run %d: BAD from block %d (peak %g)\n", k, firstBad, outPk); }
+        }
+        std::printf ("%d of %d runs bad\n", bad, rep.getIntValue());
+        return bad;
+    }
+
     {   // filters
         master::Biquad b; b.setPeak (sr, 1000.0, 0.8, 6.0);
         check (std::abs (20.0 * std::log10 (b.magnitude (sr, 1000.0)) - 6.0) < 0.05 && std::abs (20.0 * std::log10 (b.magnitude (sr, 50.0))) < 0.2, "EQ bell: +6 dB at its frequency, ~0 far away");
