@@ -339,7 +339,7 @@ PattCatEditor::PattCatEditor (PattCatProcessor& p)
     addAndMakeVisible (surpriseControls);
     addAndMakeVisible (bootScreen);   // last: drawn over everything until it fades out
 
-    setSize (1320, 880);
+    setSize (1500, 880);
     refreshAll();
     startTimerHz (30);
 }
@@ -474,18 +474,18 @@ void PattCatEditor::resized()
         top.removeFromLeft (120);
         juce::FlexBox fb;
         fb.alignItems = juce::FlexBox::AlignItems::center;
-        fb.items.add (item (*presetStepper, 320));
-        fb.items.add (item (generateButton, 90));
-        fb.items.add (item (inputMode, 140));
-        fb.items.add (item (latch, 58));
+        fb.items.add (item (*presetStepper, 352));
+        fb.items.add (item (generateButton, 82));
+        fb.items.add (item (inputMode, 122));
+        fb.items.add (item (latch, 54));
         fb.items.add (item (runStopped, 74));
         fb.items.add (item (thru, 50));
         fb.items.add (item (useInputVel, 62));
-        fb.items.add (item (clearChordsButton, 124));
+        fb.items.add (item (clearChordsButton, 112));
         fb.items.add (juce::FlexItem().withFlex (1.0f));
-        fb.items.add (item (globalSwing, 130));
+        fb.items.add (item (globalSwing, 100));
         fb.items.add (item (followGroove, 92));
-        fb.items.add (item (gateRandom, 140));
+        fb.items.add (item (gateRandom, 104));
         fb.items.add (item (dragButton, 92));
         fb.performLayout (top);
     }
