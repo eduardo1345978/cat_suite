@@ -10,6 +10,11 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 if(MSVC)
     # Static runtime: the .vst3 bundles load in Cubase without a VC++ redistributable.
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    # The Visual Studio generator builds several projects at once, but each project's files one by one.
+    # /MP: the compiler takes all of a project's files at once, on every core (Ninja already does this itself).
+    if(CMAKE_GENERATOR MATCHES "Visual Studio")
+        add_compile_options(/MP)
+    endif()
 endif()
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/JuceSetup.cmake)
