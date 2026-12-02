@@ -508,7 +508,7 @@ void testCommandsAndLife (const juce::File& outDir)
     check (music.currentKey() == 9, "music: the key moves to the one the fish like (now " + cat::muse::keyName (music.currentKey()) + ")");
     const double bpmBefore = music.currentBpm();
     for (int s = 0; s < 60 * 6; ++s) engine.runFrames (30);
-    const double want = sim.targetTempo();
+    const double want = sim.targetTempo() * (0.88 + 0.12 * sim.daylight);   // the same night slow-down the music uses
     check (std::abs (music.currentBpm() - want) <= 3.5 || std::abs (music.currentBpm() - want) < std::abs (bpmBefore - want),
            "music: the tempo moves towards what the fish like (" + juce::String (want, 0) + " wanted, "
            + juce::String (bpmBefore, 0) + " -> " + juce::String (music.currentBpm(), 0) + " bpm)");
