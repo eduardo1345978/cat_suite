@@ -2,6 +2,8 @@
 
 **Start here:** [Install](Install.md) · [Using it in your DAW](DAW.md) · [FAQ](FAQ.md)
 
+**New: [Cat Suite 1.0 – the MIDI Cats](Release-1.0.md)** 🎉
+
 ## Plug-ins
 
 ⭐ = recommended: the best ones to start with.
