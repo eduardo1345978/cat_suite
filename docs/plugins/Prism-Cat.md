@@ -15,9 +15,11 @@ Nobody picks the tones. The object is covered in a net of points joined by sprin
 - **The material:** 10 materials to morph between – Glass, Crystal, Steel, Bronze, Aluminium, Ice, Ceramic, Wood, Bamboo, Stone – and 4 knobs to make your own: DECAY, DAMPING (how fast the highs die), STIFFNESS (a skin ... a rigid plate), IMPERFECT (the shimmer of a real, uneven object).
 - **The mallet:** HARDNESS (felt ... steel), POSITION (where you strike), SPREAD (every note a slightly different spot), VEL>HARD (play harder = brighter).
 - **BOW:** instead of striking, rub the object while the key is held – a wet finger on a glass, a stick on a singing bowl. PRESSURE (and the mod wheel / aftertouch) feeds it.
+- **CHIME** strikes the object by itself while you hold a key – softly, at random spots, like wind chimes or rain on glass: one held chord becomes an endless texture.
+- **TAIL** how long the room rings (1 ... 15 s); its delay lines drift slowly, so long tails turn into a cloud instead of ringing like metal.
 - **DAMPER** mutes the object when you let go of a key (like a vibraphone). STEREO moves the two microphones apart. SPACE is a smooth room, ECHO a ping-pong echo.
 
-24 presets: *Singing Bowl*, *Glass Harmonica*, *Gamelan*, *Temple Bell*, *Marimba Cube*, *Steel Tongue*, *Ice Cave*, *Broken Glass*, *Alien Object*, *Rubbed Stone* ...
+40 presets, 16 of them AMBIENT (*Wind Chimes*, *Rain on Glass*, *Cathedral Bowl*, *Glass Cloud*, *Deep Space Bell*, *Monastery*, *Halo* ...), and *Singing Bowl*, *Glass Harmonica*, *Gamelan*, *Temple Bell*, *Marimba Cube*, *Steel Tongue*, *Ice Cave*, *Broken Glass*, *Alien Object*, *Rubbed Stone* ...
 
 **Tip:** load *Glass Icosahedron*, hold one key and click different points of the object – the same note, a different colour every time.
 

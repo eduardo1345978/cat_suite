@@ -253,9 +253,29 @@ void Engine::handle (const juce::MidiMessage& m)
     else if (m.isChannelPressure()) pressure = (float) m.getChannelPressureValue() / 127.0f;
 }
 
+void Engine::restrike (Voice& v, float velocity)
+{
+    if (v.model == nullptr) return;
+    v.node = rnd.nextInt ((int) v.model->nodes.size());
+    v.velocity = velocity;
+    v.hard = juce::jlimit (0.0f, 1.0f, settings.hardness * (0.6f + 0.4f * velocity));
+    v.contactPos = 0;
+    lastNode.store (v.node);
+    strikes.fetch_add (1);
+    updateVoice (v);
+}
+
 void Engine::renderRange (float* l, float* r, int n)
 {
     if (n <= 0) return;
+    // CHIME: while a key is held (or the pedal is down), the object is struck again now and then, softly, somewhere else
+    if (settings.chime > 0.001f)
+    {
+        const float perSecond = settings.chime * settings.chime * 7.0f;
+        for (auto& v : voices)
+            if (v.on && ! v.fading && (v.held || v.sustained) && rnd.nextFloat() < perSecond * (float) n / (float) sr)
+                restrike (v, 0.15f + 0.45f * rnd.nextFloat() * rnd.nextFloat());
+    }
     int on = 0;
     for (auto& v : voices) if (v.on) ++on;
     const float want = 1.0f / std::sqrt (1.0f + 0.25f * (float) juce::jmax (0, on - 1));
@@ -323,7 +343,7 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& 
             if (++echoPos >= len) echoPos = 0;
         }
     }
-    fdn.process (l, r, n, settings.space);
+    fdn.process (l, r, n, settings.space, settings.tail);
 
     // level and a soft ceiling: hard strikes round off instead of clipping
     const float g = juce::Decibels::decibelsToGain (settings.level);
@@ -349,7 +369,8 @@ void Engine::Fdn::prepare (double sampleRate)
     for (int i = 0; i < 8; ++i)
     {
         len[(size_t) i] = (int) (base[i] * sampleRate / 48000.0);
-        line[(size_t) i].assign ((size_t) len[(size_t) i] + 1, 0.0f);
+        line[(size_t) i].assign ((size_t) len[(size_t) i] + 2, 0.0f);
+        modPhase[(size_t) i] = (float) i * 0.7f;
         pos[(size_t) i] = 0;
         damp[(size_t) i] = 0.0f;
     }
@@ -358,10 +379,10 @@ void Engine::Fdn::prepare (double sampleRate)
     ap1p = ap2p = 0;
 }
 
-void Engine::Fdn::process (float* l, float* r, int n, float amount)
+void Engine::Fdn::process (float* l, float* r, int n, float amount, float tail)
 {
     if (amount < 0.001f) return;
-    const float t = 1.2f + amount * 4.5f;               // T60 1.2 .. 5.7 s
+    const float t = 1.0f + tail * tail * 14.0f;          // TAIL: T60 1 .. 15 s
     const float wet = amount * 0.5f;
     std::array<float, 8> g;
     for (int i = 0; i < 8; ++i) g[(size_t) i] = std::pow (10.0f, -3.0f * (float) len[(size_t) i] / (float) (t * rate));
@@ -385,8 +406,16 @@ void Engine::Fdn::process (float* l, float* r, int n, float amount)
         for (int i = 0; i < 8; ++i)
         {
             const size_t k = (size_t) i;
-            int rp = pos[k] - len[k]; if (rp < 0) rp += (int) line[k].size();
-            float y = line[k][(size_t) rp];
+            // every line's length drifts by a few samples, slowly: the tail turns into a cloud instead of ringing like metal
+            modPhase[k] += (0.07f + 0.031f * (float) i) / (float) rate * juce::MathConstants<float>::twoPi;
+            if (modPhase[k] > juce::MathConstants<float>::twoPi) modPhase[k] -= juce::MathConstants<float>::twoPi;
+            const float delay = (float) len[k] - 9.0f + 8.0f * std::sin (modPhase[k]);
+            const int size = (int) line[k].size();
+            float rpf = (float) pos[k] - delay;
+            while (rpf < 0.0f) rpf += (float) size;
+            const int r0 = (int) rpf % size, r1 = (r0 + 1) % size;
+            const float fr = rpf - std::floor (rpf);
+            float y = line[k][(size_t) r0] * (1.0f - fr) + line[k][(size_t) r1] * fr;
             damp[k] += (y - damp[k]) * 0.45f;            // each trip around darkens the tail a little
             o[k] = damp[k] * g[k];
             sum += o[k];

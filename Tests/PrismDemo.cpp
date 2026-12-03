@@ -39,7 +39,19 @@ int main (int argc, char** argv)
             MidiBuffer midi;
             const double t0 = pos / sr, t1 = (pos + block) / sr;
             const double playFor = secsPer - 2.0;                 // the last 2 s = the tail
-            if (SystemStats::getEnvironmentVariable ("PRISM_MELODY", "").isNotEmpty())
+            if (SystemStats::getEnvironmentVariable ("PRISM_AMBIENT", "").isNotEmpty())
+            {
+                // ambient: an open fifth chord held, one note added later, all let go 2.5 s before the end
+                const double hold = secsPer - 2.5;
+                const int notes[] { 45, 52, 59, 64 };
+                const double at[] { 0.0, 0.15, 0.4, hold * 0.45 };
+                for (int k = 0; k < 4; ++k)
+                {
+                    if (at[k] >= t0 && at[k] < t1) midi.addEvent (MidiMessage::noteOn (1, notes[k], (uint8) (70 + k * 8)), (int) ((at[k] - t0) * sr));
+                    if (hold >= t0 && hold < t1) midi.addEvent (MidiMessage::noteOff (1, notes[k]), (int) ((hold - t0) * sr));
+                }
+            }
+            else if (SystemStats::getEnvironmentVariable ("PRISM_MELODY", "").isNotEmpty())
             {
                 // the prototype's melody: A minor pentatonic in eighths at 100 bpm, single notes, a slightly human timing
                 static const int pent[] { 57, 60, 62, 64, 67, 69, 72, 74 };

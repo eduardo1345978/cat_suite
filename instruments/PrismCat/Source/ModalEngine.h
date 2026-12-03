@@ -31,6 +31,7 @@ struct Settings
     float hardness = 0.5f, velHard = 0.5f, position = 0.3f, spread = 0.2f;
     float bow = 0.0f, bowPressure = 0.5f;
     float damper = 0.3f, stereo = 0.6f;
+    float tail = 0.35f, chime = 0.0f;      // TAIL = how long the room rings; CHIME = the object strikes itself while held (wind)
     float space = 0.3f, echo = 0.0f, echoTime = 0.375f, level = 0.0f, bendRange = 2.0f;
 };
 
@@ -71,6 +72,7 @@ private:
     void handle (const juce::MidiMessage&);
     void start (Voice&, int note, float velocity, int channel, int node);
     void updateVoice (Voice&);
+    void restrike (Voice&, float velocity);   // CHIME: hit a ringing voice again at a new spot
     void renderVoice (Voice&, float* l, float* r, int n);
     void renderRange (float* l, float* r, int n);
     Voice* voiceFor (int note, int channel);
@@ -92,7 +94,7 @@ private:
     struct Fdn
     {
         void prepare (double sr);
-        void process (float* l, float* r, int n, float amount);
+        void process (float* l, float* r, int n, float amount, float tail);
         std::array<std::vector<float>, 8> line;
         std::array<int, 8> pos {}, len {};
         std::array<float, 8> damp {};
@@ -100,6 +102,7 @@ private:
         std::vector<float> ap1, ap2; int ap1p = 0, ap2p = 0;
         double rate = 48000.0;
         float t60 = 2.5f;
+        std::array<float, 8> modPhase {};
     } fdn;
     std::vector<float> echoL, echoR;
     int echoPos = 0;
