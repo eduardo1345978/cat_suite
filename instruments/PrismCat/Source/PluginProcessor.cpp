@@ -235,6 +235,7 @@ void PrismCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     limiter.prepare (sampleRate);
     engine.prepare (sampleRate, samplesPerBlock);
+    setLatencySamples (engine.latency());     // the DAW shifts the track back by the limiter's 2 ms
 }
 
 float PrismCatProcessor::p (const char* id) const

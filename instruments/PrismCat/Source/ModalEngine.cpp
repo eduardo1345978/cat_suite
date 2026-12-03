@@ -50,6 +50,11 @@ void Engine::prepare (double sampleRate, int)
     sr = sampleRate > 0 ? sampleRate : 48000.0;
     for (auto& v : voices) v.on = false;
     fdn.prepare (sr);
+    limL.assign ((size_t) juce::jmax (1, (int) (0.002 * sr)), 0.0f);
+    limR.assign (limL.size(), 0.0f);
+    limPos = 0; limGain = 1.0f; limHold = 1.0f; limHoldCount = 0;
+    limAttack = 1.0f - std::exp (-6.0f / (float) limL.size());          // reaches the target (99.7 %) within the look-ahead
+    limRelease = 1.0f - std::exp (-1.0f / (0.25f * (float) sr));       // lets go over ~0.25 s
     const auto len = (size_t) (sr * 2.1);
     echoL.assign (len, 0.0f);
     echoR.assign (len, 0.0f);
@@ -211,8 +216,8 @@ void Engine::renderVoice (Voice& v, float* l, float* r, int n)
             outL += ny * v.gl[i];
             outR += ny * v.gr[i];
         }
-        l[j] += outL * 0.05f;
-        r[j] += outR * 0.05f;
+        l[j] += outL * 0.0667f;
+        r[j] += outR * 0.0667f;
     }
     for (int m = 0; m < v.modes; ++m)
     {
@@ -339,7 +344,7 @@ void Engine::renderSegment (float* l, float* r, int n)
     }
     int on = 0;
     for (auto& v : voices) if (v.on) ++on;
-    const float want = 1.0f / std::sqrt (1.0f + 0.25f * (float) juce::jmax (0, on - 1));
+    const float want = 1.0f / std::sqrt (1.0f + 0.7f * (float) juce::jmax (0, on - 1));     // 8 notes = about as loud as 2.6, not 8
     for (auto& v : voices) if (v.on) renderVoice (v, l, r, n);
     const float coef = want < polyGain ? 0.3f : 0.01f;
     for (int i = 0; i < n; ++i)
@@ -427,19 +432,32 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& 
         }
     }
 
-    // level and a soft ceiling: hard strikes round off instead of clipping
+    // LIMITER (2 ms look-ahead): when many notes pile up, the volume is turned down smoothly before the peak arrives,
+    // so the waveform keeps its shape (a ceiling would bend it = distortion). A safety ceiling stays far above it.
     const float g = juce::Decibels::decibelsToGain (settings.level);
+    const int D = (int) limL.size();
     float peak = 0.0f;
     for (int i = 0; i < n; ++i)
-        for (float* s : { l + i, r + i })
+    {
+        const float xl = l[i] * g, xr = r[i] * g;
+        const float want = juce::jmin (1.0f, 0.72f / juce::jmax (1.0e-6f, juce::jmax (std::abs (xl), std::abs (xr))));
+        // hold the lowest gain needed for the whole look-ahead: the peak that asked for it is still on its way to the output
+        if (want <= limHold || limHoldCount <= 0) { limHold = want; limHoldCount = D; }
+        else --limHoldCount;
+        limGain = limHold < limGain ? limGain + (limHold - limGain) * limAttack : limGain + (limHold - limGain) * limRelease;
+        const float dl = limL[(size_t) limPos], dr = limR[(size_t) limPos];
+        limL[(size_t) limPos] = xl; limR[(size_t) limPos] = xr;
+        if (++limPos >= D) limPos = 0;
+        for (auto [src, dst] : { std::pair<float, float*> { dl * limGain, l + i }, std::pair<float, float*> { dr * limGain, r + i } })
         {
-            float x = *s * g;
+            float x = src;
             const float ax = std::abs (x);
-            if (ax > 0.8f) x = std::copysign (0.8f + 0.2f * std::tanh ((ax - 0.8f) / 0.2f), x);
+            if (ax > 0.92f) x = std::copysign (0.92f + 0.08f * std::tanh ((ax - 0.92f) / 0.08f), x);
             if (! std::isfinite (x)) x = 0.0f;
-            *s = x;
+            *dst = x;
             peak = juce::jmax (peak, std::abs (x));
         }
+    }
     outLevel.store (peak);
 }
 

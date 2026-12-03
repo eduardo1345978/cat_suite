@@ -32,14 +32,26 @@ int main (int argc, char** argv)
         p->setCurrentProgram (idx);
         const bool bass = String (p->getProgramName (idx)).containsIgnoreCase ("Bass") || String (p->getProgramName (idx)).containsIgnoreCase ("Sub");
         const int total = (int) (sr * secsPer);
-        float peak = 0, prevL = 0; bool bad = false; float maxJump = 0; double sumSq = 0; long cnt = 0;
+        float peak = 0, prevL = 0; bool bad = false; float maxJump = 0; double sumSq = 0; long cnt = 0; long hot = 0;
         AudioBuffer<float> buf (2, block);
         for (int pos = 0; pos < total; pos += block)
         {
             MidiBuffer midi;
             const double t0 = pos / sr, t1 = (pos + block) / sr;
             const double playFor = secsPer - 2.0;                 // the last 2 s = the tail
-            if (SystemStats::getEnvironmentVariable ("PRISM_AMBIENT", "").isNotEmpty())
+            if (SystemStats::getEnvironmentVariable ("PRISM_BIG", "").isNotEmpty())
+            {
+                // the worst case: an 8-note chord, hard, twice, with the pedal down
+                const int notes[] { 36, 43, 48, 55, 60, 64, 67, 72 };
+                if (pos == 0) midi.addEvent (MidiMessage::controllerEvent (1, 64, 127), 0);
+                for (double at : { 0.0, 1.5 })
+                    for (int k = 0; k < 8; ++k)
+                        if (at >= t0 && at < t1) midi.addEvent (MidiMessage::noteOn (1, notes[k], (uint8) 120), (int) ((at - t0) * sr));
+                const double up = secsPer - 2.5;
+                if (up >= t0 && up < t1) for (int k = 0; k < 8; ++k) midi.addEvent (MidiMessage::noteOff (1, notes[k]), (int) ((up - t0) * sr));
+                if (up >= t0 && up < t1) midi.addEvent (MidiMessage::controllerEvent (1, 64, 0), (int) ((up - t0) * sr));
+            }
+            else if (SystemStats::getEnvironmentVariable ("PRISM_AMBIENT", "").isNotEmpty())
             {
                 // ambient: an open fifth chord held, one note added later, all let go 2.5 s before the end
                 const double hold = secsPer - 2.5;
@@ -94,6 +106,7 @@ int main (int argc, char** argv)
                 const float l = buf.getSample (0, i), r = buf.getSample (1, i);
                 if (! std::isfinite (l) || ! std::isfinite (r)) bad = true;
                 peak = jmax (peak, std::abs (l), std::abs (r));
+                if (std::abs (l) > 0.8f || std::abs (r) > 0.8f) ++hot;
                 maxJump = jmax (maxJump, std::abs (l - prevL)); prevL = l;
                 if (pos < (int) (sr * (secsPer - 2.0))) { sumSq += 0.5 * (l * l + r * r); ++cnt; }
             }
@@ -118,7 +131,7 @@ int main (int argc, char** argv)
         if (! ok) ++fails;
         if (auto* pc = dynamic_cast<PrismCatProcessor*> (p.get()))
             std::cout << "      swaps while ringing " << pc->engine.modelSwapsWhileRinging.exchange (0) << ", steals " << pc->engine.steals.exchange (0) << "\n";
-        std::cout << (ok ? "ok   " : "FAIL ") << String (p->getProgramName (idx)).paddedRight (' ', 18) << " peak " << String (peak, 3) << "  jump " << String (maxJump, 3) << "  rmsdb " << String (Decibels::gainToDecibels ((float) std::sqrt (sumSq / jmax (1L, cnt))), 1) << (bad ? "  NaN!" : "") << "\n";
+        std::cout << (ok ? "ok   " : "FAIL ") << String (p->getProgramName (idx)).paddedRight (' ', 18) << " peak " << String (peak, 3) << "  jump " << String (maxJump, 3) << "  ceiling " << String (100.0 * hot / jmax (1L, (long) total), 2) << "%  rmsdb " << String (Decibels::gainToDecibels ((float) std::sqrt (sumSq / jmax (1L, cnt))), 1) << (bad ? "  NaN!" : "") << "\n";
     }
     all.setSize (2, writePos, true);
     WavAudioFormat wav;

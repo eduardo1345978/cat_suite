@@ -42,6 +42,7 @@ class Engine
 public:
     Engine();
     void prepare (double sampleRate, int blockSize);
+    int latency() const noexcept { return (int) limL.size(); }   // the limiter's look-ahead
     void setSettings (const Settings& s) noexcept { settings = s; if (! (s.shape == requested)) { requested = s.shape; builder.request (s.shape); } }
     void process (juce::AudioBuffer<float>&, const juce::MidiBuffer&);
     void strikeAt (int node, float velocity);      // from the screen: hit the object right there (thread safe)
@@ -116,6 +117,10 @@ private:
     double wowPhase = 0.0, flutterPhase = 0.0;
     float tapeCents = 0.0f, lofiL = 0.0f, lofiR = 0.0f;
     juce::uint32 hissSeed = 77;
+    std::vector<float> limL, limR;
+    int limPos = 0;
+    float limGain = 1.0f, limAttack = 0.1f, limRelease = 0.0001f, limHold = 1.0f;
+    int limHoldCount = 0;
     std::vector<float> echoL, echoR;
     int echoPos = 0;
     float echoLp = 0.0f, echoLpR = 0.0f, echoTimeNow = 0.375f;
