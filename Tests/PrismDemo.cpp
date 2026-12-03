@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <iostream>
+#include "../instruments/PrismCat/Source/PluginProcessor.h"
 using namespace juce;
 AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
@@ -38,6 +39,18 @@ int main (int argc, char** argv)
             MidiBuffer midi;
             const double t0 = pos / sr, t1 = (pos + block) / sr;
             const double playFor = secsPer - 2.0;                 // the last 2 s = the tail
+            if (SystemStats::getEnvironmentVariable ("PRISM_FLOOD", "").isNotEmpty())
+            {
+                // 40 fast notes with the sustain pedal down: forces voice stealing
+                if (pos == 0) midi.addEvent (MidiMessage::controllerEvent (1, 64, 127), 0);
+                for (int k = 0; k < 40; ++k)
+                {
+                    const double on = k * 0.08;
+                    if (on >= t0 && on < t1) midi.addEvent (MidiMessage::noteOn (1, 48 + (k * 7) % 36, (uint8) 100), (int) ((on - t0) * sr));
+                    if (on + 0.05 >= t0 && on + 0.05 < t1) midi.addEvent (MidiMessage::noteOff (1, 48 + (k * 7) % 36), (int) ((on + 0.05 - t0) * sr));
+                }
+            }
+            else
             for (int c = 0; c < 4; ++c)
             {
                 const double on = c * playFor / 4.0, off = on + playFor / 4.0 * 0.92;
@@ -60,6 +73,15 @@ int main (int argc, char** argv)
             }
             for (int ch = 0; ch < 2; ++ch) all.copyFrom (ch, writePos + pos, buf, ch, 0, n);
         }
+        // a smooth fade over the last 0.25 s, so presets never butt against each other in the demo file
+        {
+            const int fade = (int) (sr * 0.25);
+            for (int i = 0; i < fade; ++i)
+            {
+                const float gfade = 1.0f - (float) i / (float) fade;
+                for (int ch = 0; ch < 2; ++ch) all.setSample (ch, writePos + total - fade + i, all.getSample (ch, writePos + total - fade + i) * gfade * gfade);
+            }
+        }
         // silence between presets
         MidiBuffer off; off.addEvent (MidiMessage::allNotesOff (1), 0);
         AudioBuffer<float> b2 (2, block);
@@ -68,6 +90,8 @@ int main (int argc, char** argv)
         peakAll = jmax (peakAll, peak);
         const bool ok = ! bad && peak <= 1.0f && maxJump < 0.9f;
         if (! ok) ++fails;
+        if (auto* pc = dynamic_cast<PrismCatProcessor*> (p.get()))
+            std::cout << "      swaps while ringing " << pc->engine.modelSwapsWhileRinging.exchange (0) << ", steals " << pc->engine.steals.exchange (0) << "\n";
         std::cout << (ok ? "ok   " : "FAIL ") << String (p->getProgramName (idx)).paddedRight (' ', 18) << " peak " << String (peak, 3) << "  jump " << String (maxJump, 3) << "  rmsdb " << String (Decibels::gainToDecibels ((float) std::sqrt (sumSq / jmax (1L, cnt))), 1) << (bad ? "  NaN!" : "") << "\n";
     }
     all.setSize (2, writePos, true);

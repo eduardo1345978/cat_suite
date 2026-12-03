@@ -246,7 +246,7 @@ PrismCatEditor::PrismCatEditor (PrismCatProcessor& p) : processor (p)
     mainCount = knobs.size();
     // shaping the object and the details
     for (auto [id, cap] : std::initializer_list<std::pair<const char*, const char*>> {
-            { "width", "WIDTH" }, { "height", "HEIGHT" }, { "twist", "TWIST" }, { "dents", "DENTS" }, { "stiffness", "STIFFNESS" },
+            { "width", "WIDTH" }, { "height", "HEIGHT" }, { "twist", "TWIST" }, { "dents", "DENTS" }, { "stiffness", "STIFFNESS" }, { "tune", "TUNE" },
             { "imperfect", "IMPERFECT" }, { "velhard", "VEL>HARD" }, { "spread", "SPREAD" }, { "stereo", "STEREO" },
             { "echo", "ECHO" }, { "echotime", "TIME" }, { "level", "VOLUME" } })
         add (id, cap);

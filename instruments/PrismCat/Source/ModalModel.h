@@ -58,7 +58,8 @@ public:
     Builder();
     ~Builder() override;
     void request (const Shape&);
-    std::shared_ptr<const Model> latest() const;      // never blocks for long (a spin lock around a pointer copy)
+    std::shared_ptr<const Model> latest() const;
+    void buildNow (const Shape&);      // never blocks for long (a spin lock around a pointer copy)
 private:
     void run() override;
     juce::CriticalSection wantLock;

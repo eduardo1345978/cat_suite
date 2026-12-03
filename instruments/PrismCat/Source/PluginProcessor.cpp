@@ -18,9 +18,10 @@ namespace
             { "dents",     "Dents",         0.0f, 1.0f,  0.0f,  1.0f, "%" },
             { "material",  "Material",      0.0f, 9.0f,  0.0f,  1.0f, "mat" },
             { "decay",     "Decay",         0.0f, 1.0f,  0.5f,  1.0f, "%" },
-            { "damping",   "Damping",       0.0f, 1.0f,  0.5f,  1.0f, "%" },
+            { "damping",   "Damping",       0.0f, 1.0f,  0.6f,  1.0f, "%" },
             { "stiffness", "Stiffness",     0.0f, 1.0f,  0.5f,  1.0f, "%" },
             { "imperfect", "Imperfection",  0.0f, 1.0f,  0.5f,  1.0f, "%" },
+            { "tune",      "Tune",          0.0f, 1.0f,  0.6f,  1.0f, "%" },
             { "hardness",  "Hardness",      0.0f, 1.0f,  0.55f, 1.0f, "%" },
             { "velhard",   "Vel > Hard",    0.0f, 1.0f,  0.5f,  1.0f, "%" },
             { "position",  "Position",      0.0f, 1.0f,  0.3f,  1.0f, "%" },
@@ -80,29 +81,29 @@ const std::vector<PrismCatProcessor::Preset>& PrismCatProcessor::presets()
     // material: 0 Glass, 1 Crystal, 2 Steel, 3 Bronze, 4 Aluminium, 5 Ice, 6 Ceramic, 7 Wood, 8 Bamboo, 9 Stone
     static const std::vector<Preset> list {
         { "Glass Icosahedron",  "STRIKE", {{"level",5.1f} } },
-        { "Crystal Bells",      "STRIKE", { {"material",1},{"hardness",0.7f},{"decay",0.6f},{"space",0.4f},{"position",0.15f},{"level",2.6f} } },
-        { "Singing Bowl",       "BOW",    { {"material",3},{"solid",3},{"height",0.55f},{"width",1.3f},{"bow",0.7f},{"pressure",0.6f},{"hardness",0.35f},{"decay",0.75f},{"damper",0.0f},{"space",0.45f},{"level",-2.2f} } },
-        { "Glass Harmonica",    "BOW",    { {"material",0},{"solid",4},{"height",0.7f},{"bow",1.0f},{"pressure",1.0f},{"decay",0.6f},{"damper",0.4f},{"space",0.5f},{"imperfect",0.3f},{"level",6.0f} } },
-        { "Gamelan",            "STRIKE", { {"material",3},{"solid",1},{"width",1.6f},{"height",0.5f},{"imperfect",0.85f},{"hardness",0.6f},{"decay",0.55f},{"space",0.35f},{"level",-2.7f} } },
-        { "Steel Tongue",       "STRIKE", { {"material",2},{"solid",2},{"width",1.4f},{"height",0.6f},{"hardness",0.35f},{"decay",0.65f},{"damping",0.6f},{"space",0.4f},{"level",-0.7f} } },
-        { "Marimba Cube",       "STRIKE", { {"material",7},{"solid",1},{"width",1.8f},{"height",0.45f},{"hardness",0.45f},{"damper",0.1f},{"space",0.25f},{"position",0.5f},{"level",0.8f} } },
-        { "Bamboo Rain",        "STRIKE", { {"material",8},{"solid",0},{"height",1.6f},{"hardness",0.6f},{"spread",0.8f},{"space",0.35f},{"echo",0.25f},{"echotime",0.25f},{"level",0.1f} } },
-        { "Ice Cave",           "STRIKE", { {"material",5},{"solid",2},{"dents",0.4f},{"hardness",0.75f},{"space",0.75f},{"echo",0.2f},{"decay",0.6f},{"level",-1.1f} } },
-        { "Temple Bell",        "STRIKE", { {"material",3},{"solid",3},{"height",1.4f},{"hardness",0.3f},{"decay",0.85f},{"imperfect",0.7f},{"damper",0.0f},{"space",0.55f},{"position",0.05f},{"level",-2.2f} } },
-        { "Tubular Steel",      "STRIKE", { {"material",2},{"solid",1},{"width",0.45f},{"height",2.0f},{"hardness",0.75f},{"decay",0.7f},{"space",0.4f},{"level",0.0f} } },
-        { "Ceramic Pots",       "STRIKE", { {"material",6},{"solid",3},{"dents",0.6f},{"hardness",0.55f},{"space",0.3f},{"spread",0.5f},{"level",6.0f} } },
-        { "Stone Age",          "STRIKE", { {"material",9},{"solid",0},{"dents",0.8f},{"hardness",0.8f},{"space",0.4f},{"level",2.6f} } },
-        { "Aluminium Kalimba",  "STRIKE", { {"material",4},{"solid",1},{"width",0.5f},{"height",1.8f},{"hardness",0.4f},{"decay",0.45f},{"damper",0.5f},{"space",0.3f},{"echo",0.2f},{"level",2.4f} } },
-        { "Twisted Crystal",    "STRIKE", { {"material",1},{"solid",4},{"twist",0.8f},{"hardness",0.65f},{"space",0.45f},{"echo",0.2f},{"echotime",0.5f},{"level",0.6f} } },
-        { "Broken Glass",       "STRIKE", { {"material",0},{"dents",1.0f},{"imperfect",1.0f},{"hardness",0.9f},{"decay",0.35f},{"space",0.3f},{"level",0.5f} } },
-        { "Soft Mallet Pad",    "BOW",    { {"material",1},{"bow",0.5f},{"pressure",0.4f},{"hardness",0.1f},{"decay",0.8f},{"damper",0.2f},{"space",0.7f},{"echo",0.15f},{"level",4.3f} } },
+        { "Crystal Bells",      "STRIKE", { {"material",1},{"hardness",0.7f},{"decay",0.6f},{"space",0.4f},{"position",0.15f},{"level",2.7f} } },
+        { "Singing Bowl",       "BOW",    { {"material",3},{"solid",3},{"height",0.55f},{"width",1.3f},{"bow",0.7f},{"pressure",0.6f},{"hardness",0.35f},{"decay",0.75f},{"damper",0.0f},{"space",0.45f},{"level",-5.6f} } },
+        { "Glass Harmonica",    "BOW",    { {"material",0},{"solid",4},{"height",0.7f},{"bow",1.0f},{"pressure",1.0f},{"decay",0.6f},{"damper",0.4f},{"space",0.5f},{"imperfect",0.3f},{"level",5.8f} } },
+        { "Gamelan",            "STRIKE", { {"material",3},{"solid",1},{"width",1.6f},{"height",0.5f},{"imperfect",0.85f},{"hardness",0.6f},{"decay",0.55f},{"space",0.35f},{"level",-2.1f} } },
+        { "Steel Tongue",       "STRIKE", { {"material",2},{"solid",2},{"width",1.4f},{"height",0.6f},{"hardness",0.35f},{"decay",0.65f},{"damping",0.6f},{"space",0.4f},{"level",-1.2f} } },
+        { "Marimba Cube",       "STRIKE", { {"material",7},{"solid",1},{"width",1.8f},{"height",0.45f},{"hardness",0.45f},{"damper",0.1f},{"space",0.25f},{"position",0.5f},{"level",2.7f} } },
+        { "Bamboo Rain",        "STRIKE", { {"material",8},{"solid",0},{"height",1.6f},{"hardness",0.6f},{"spread",0.8f},{"space",0.35f},{"echo",0.25f},{"echotime",0.25f},{"level",-0.3f} } },
+        { "Ice Cave",           "STRIKE", { {"material",5},{"solid",2},{"dents",0.4f},{"hardness",0.75f},{"space",0.75f},{"echo",0.2f},{"decay",0.6f},{"level",1.0f} } },
+        { "Temple Bell",        "STRIKE", { {"material",3},{"solid",3},{"height",1.4f},{"hardness",0.3f},{"decay",0.85f},{"imperfect",0.7f},{"damper",0.0f},{"space",0.55f},{"position",0.05f},{"level",1.1f} } },
+        { "Tubular Steel",      "STRIKE", { {"material",2},{"solid",1},{"width",0.45f},{"height",2.0f},{"hardness",0.75f},{"decay",0.7f},{"space",0.4f},{"level",-0.3f} } },
+        { "Ceramic Pots",       "STRIKE", { {"material",6},{"solid",3},{"dents",0.6f},{"hardness",0.55f},{"space",0.3f},{"spread",0.5f},{"level",3.4f} } },
+        { "Stone Age",          "STRIKE", { {"material",9},{"solid",0},{"dents",0.8f},{"hardness",0.8f},{"space",0.4f},{"level",1.8f} } },
+        { "Aluminium Kalimba",  "STRIKE", { {"material",4},{"solid",1},{"width",0.5f},{"height",1.8f},{"hardness",0.4f},{"decay",0.45f},{"damper",0.5f},{"space",0.3f},{"echo",0.2f},{"level",2.7f} } },
+        { "Twisted Crystal",    "STRIKE", { {"material",1},{"solid",4},{"twist",0.8f},{"hardness",0.65f},{"space",0.45f},{"echo",0.2f},{"echotime",0.5f},{"level",-3.0f} } },
+        { "Broken Glass",       "STRIKE", { {"material",0},{"dents",1.0f},{"imperfect",1.0f},{"hardness",0.9f},{"decay",0.35f},{"space",0.3f},{"level",5.1f} } },
+        { "Soft Mallet Pad",    "BOW",    { {"material",1},{"bow",0.5f},{"pressure",0.4f},{"hardness",0.1f},{"decay",0.8f},{"damper",0.2f},{"space",0.7f},{"echo",0.15f},{"level",5.4f} } },
         { "Bowed Steel",        "BOW",    { {"material",2},{"solid",1},{"width",1.5f},{"bow",1.0f},{"pressure",0.7f},{"decay",0.7f},{"damper",0.3f},{"space",0.6f},{"imperfect",0.7f},{"level",6.0f} } },
-        { "Frozen Choir",       "BOW",    { {"material",5},{"solid",3},{"bow",0.9f},{"pressure",0.5f},{"decay",0.75f},{"damper",0.3f},{"stereo",1.0f},{"space",0.8f},{"level",-3.9f} } },
-        { "Deep Bronze",        "STRIKE", { {"material",3},{"solid",4},{"width",1.5f},{"height",1.5f},{"hardness",0.25f},{"decay",0.9f},{"damper",0.0f},{"space",0.5f},{"level",-2.1f} } },
-        { "Music Box",          "STRIKE", { {"material",2},{"solid",1},{"width",0.4f},{"height",0.6f},{"hardness",0.85f},{"decay",0.35f},{"damper",0.0f},{"space",0.35f},{"position",0.9f},{"level",-1.0f} } },
-        { "Water Glass",        "STRIKE", { {"material",0},{"solid",3},{"height",1.3f},{"width",0.8f},{"hardness",0.6f},{"damping",0.7f},{"decay",0.45f},{"space",0.3f},{"level",3.8f} } },
-        { "Alien Object",       "STRIKE", { {"material",4},{"solid",4},{"twist",-1.0f},{"dents",0.7f},{"width",1.7f},{"height",0.5f},{"imperfect",0.9f},{"space",0.6f},{"echo",0.3f},{"level",1.6f} } },
-        { "Rubbed Stone",       "BOW",    { {"material",9},{"solid",0},{"bow",0.8f},{"pressure",0.9f},{"dents",0.6f},{"decay",0.9f},{"space",0.5f},{"level",3.3f} } },
+        { "Frozen Choir",       "BOW",    { {"material",5},{"solid",3},{"bow",0.9f},{"pressure",0.5f},{"decay",0.75f},{"damper",0.3f},{"stereo",1.0f},{"space",0.8f},{"level",-1.8f} } },
+        { "Deep Bronze",        "STRIKE", { {"material",3},{"solid",4},{"width",1.5f},{"height",1.5f},{"hardness",0.25f},{"decay",0.9f},{"damper",0.0f},{"space",0.5f},{"level",-3.2f} } },
+        { "Music Box",          "STRIKE", { {"material",2},{"solid",1},{"width",0.4f},{"height",0.6f},{"hardness",0.85f},{"decay",0.35f},{"damper",0.0f},{"space",0.35f},{"position",0.9f},{"level",-0.1f} } },
+        { "Water Glass",        "STRIKE", { {"material",0},{"solid",3},{"height",1.3f},{"width",0.8f},{"hardness",0.6f},{"damping",0.7f},{"decay",0.45f},{"space",0.3f},{"level",5.4f} } },
+        { "Alien Object",       "STRIKE", { {"material",4},{"solid",4},{"twist",-1.0f},{"dents",0.7f},{"width",1.7f},{"height",0.5f},{"imperfect",0.9f},{"space",0.6f},{"echo",0.3f},{"level",0.5f} } },
+        { "Rubbed Stone",       "BOW",    { {"material",9},{"solid",0},{"bow",0.8f},{"pressure",0.9f},{"dents",0.6f},{"decay",0.9f},{"space",0.5f},{"level",2.7f} } },
     };
     return list;
 }
@@ -123,6 +124,11 @@ void PrismCatProcessor::applyPreset (int index)
         if (auto* r = apvts.getParameter (id))
             r->setValueNotifyingHost (r->convertTo0to1 (v));
     currentPreset.store (index);
+    // work out the preset's shape right away, so its first notes already ring on it
+    modal::Shape sh;
+    sh.solid = jlimit (0, 4, roundToInt (p ("solid")));
+    sh.width = p ("width"); sh.height = p ("height"); sh.twist = p ("twist"); sh.dents = p ("dents");
+    engine.buildNow (sh);
 }
 
 void PrismCatProcessor::randomise()
@@ -184,7 +190,7 @@ void PrismCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
     s.shape.solid = jlimit (0, 4, roundToInt (p ("solid")));
     s.shape.width = p ("width"); s.shape.height = p ("height"); s.shape.twist = p ("twist"); s.shape.dents = p ("dents");
     s.material = p ("material"); s.decay = p ("decay"); s.damping = p ("damping"); s.stiffness = p ("stiffness"); s.imperfection = p ("imperfect");
-    s.hardness = p ("hardness"); s.velHard = p ("velhard"); s.position = p ("position"); s.spread = p ("spread");
+    s.tune = p ("tune"); s.hardness = p ("hardness"); s.velHard = p ("velhard"); s.position = p ("position"); s.spread = p ("spread");
     s.bow = p ("bow"); s.bowPressure = p ("pressure"); s.damper = p ("damper"); s.stereo = p ("stereo");
     s.space = p ("space"); s.echo = p ("echo"); s.echoTime = p ("echotime"); s.level = p ("level"); s.bendRange = p ("bend");
     engine.setSettings (s);

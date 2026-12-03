@@ -367,6 +367,19 @@ void Builder::request (const Shape& s)
     wake.signal();
 }
 
+void Builder::buildNow (const Shape& s)
+{
+    if (auto cur = latest(); cur != nullptr && cur->shape == s) return;
+    auto m = build (s);
+    {
+        const juce::SpinLock::ScopedLockType sl (modelLock);
+        model = m;
+    }
+    const juce::ScopedLock sl (wantLock);
+    keep.push_back (std::move (m));
+    if (keep.size() > 16) keep.erase (keep.begin());
+}
+
 std::shared_ptr<const Model> Builder::latest() const
 {
     const juce::SpinLock::ScopedLockType sl (modelLock);
@@ -390,9 +403,10 @@ void Builder::run()
             const juce::SpinLock::ScopedLockType sl (modelLock);
             model = m;
         }
-        // keep the last few models alive here, so the audio thread never frees one (it only drops its copy)
+        // keep the last models alive here, so the audio thread (whose ringing notes hold older shapes) never frees one
+        const juce::ScopedLock kl (wantLock);
         keep.push_back (std::move (m));
-        if (keep.size() > 4) keep.erase (keep.begin());
+        if (keep.size() > 16) keep.erase (keep.begin());
     }
 }
 } // namespace modal

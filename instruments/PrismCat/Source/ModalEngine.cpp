@@ -65,10 +65,20 @@ void Engine::strikeAt (int node, float velocity)
 Engine::Voice* Engine::voiceFor (int note, int channel)
 {
     // the same key on a ringing voice: strike that same object again (the energy adds up, like a real one)
-    for (auto& v : voices) if (v.on && v.note == note && v.channel == channel) return &v;
+    for (auto& v : voices) if (v.on && ! v.fading && v.note == note && v.channel == channel) return &v;
+    int sounding = 0;
+    for (auto& v : voices) if (v.on && ! v.fading) ++sounding;
+    if (sounding >= maxSounding)
+    {
+        // too many: the oldest (released first) fades out in ~10 ms instead of being cut (a cut = a click)
+        Voice* old = nullptr;
+        for (auto& v : voices) if (v.on && ! v.fading && ! v.held && (old == nullptr || v.order < old->order)) old = &v;
+        if (old == nullptr) for (auto& v : voices) if (v.on && ! v.fading && (old == nullptr || v.order < old->order)) old = &v;
+        if (old != nullptr) { old->fading = true; old->held = old->sustained = false; old->bowTarget = 0.0f; updateVoice (*old); steals.fetch_add (1); }
+    }
     for (auto& v : voices) if (! v.on) return &v;
-    Voice* best = nullptr;
-    for (auto& v : voices) if (! v.held && (best == nullptr || v.order < best->order)) best = &v;
+    Voice* best = nullptr;                 // every slot busy (very rare): take the quietest fading one
+    for (auto& v : voices) if (v.fading && (best == nullptr || v.order < best->order)) best = &v;
     if (best == nullptr) for (auto& v : voices) if (best == nullptr || v.order < best->order) best = &v;
     return best;
 }
@@ -80,11 +90,12 @@ void Engine::start (Voice& v, int note, float velocity, int channel, int node)
         v.re.fill (0.0f); v.im.fill (0.0f);
         v.lp = 0.0f;
     }
-    v.on = true; v.held = true; v.sustained = false;
+    v.on = true; v.held = true; v.sustained = false; v.fading = false;
     v.note = note; v.channel = channel; v.velocity = velocity; v.order = ++orderCounter;
     v.seed = (juce::uint32) (note * 7919 + (int) v.order * 31 + 1);
 
     // where the mallet lands: POSITION, plus a little SPREAD so every note is a slightly different spot
+    v.model = current;
     if (node < 0 && current != nullptr)
     {
         const float pos = juce::jlimit (0.0f, 1.0f, settings.position + (rnd.nextFloat() * 2.0f - 1.0f) * settings.spread * 0.35f);
@@ -109,15 +120,16 @@ void Engine::start (Voice& v, int note, float velocity, int channel, int node)
 
 void Engine::updateVoice (Voice& v)
 {
-    if (current == nullptr) return;
-    const auto& M = *current;
+    if (v.model == nullptr) v.model = current;
+    if (v.model == nullptr) return;
+    const auto& M = *v.model;
     const Blend mat = blendAt (settings.material);
     const float p = juce::jlimit (0.5f, 1.0f, mat.stiff + (settings.stiffness - 0.5f) * 0.4f);
     const float decayMul = std::pow (4.0f, (settings.decay - 0.5f) * 2.0f);        // 0.25x .. 4x as long
     const float dampMul = std::pow (4.0f, (settings.damping - 0.5f) * 2.0f);       // highs die 0.25x .. 4x as fast
     const float split = mat.split * std::pow (4.0f, (settings.imperfection - 0.5f) * 2.0f);
     const bool damped = ! v.held && ! v.sustained;
-    const float damperLoss = damped ? settings.damper * settings.damper * 60.0f : 0.0f;
+    const float damperLoss = v.fading ? 700.0f : damped ? settings.damper * settings.damper * 60.0f : 0.0f;
     const double f0 = 440.0 * std::pow (2.0, (v.note - 69 + bend * settings.bendRange) / 12.0);
     const float width = settings.stereo;
 
@@ -126,7 +138,10 @@ void Engine::updateVoice (Voice& v)
     {
         const size_t i = (size_t) m;
         const float e = M.eigen[i];
-        double f = e > 0.0f ? f0 * std::pow ((double) e, (double) p) : 0.0;
+        double ratio0 = e > 0.0f ? std::pow ((double) e, (double) p) : 0.0;
+        // TUNE: pull every tone towards the nearest whole multiple of the note (the harmonic series)
+        if (ratio0 > 0.0) ratio0 += settings.tune * (std::max (1.0, std::round (ratio0)) - ratio0);
+        double f = f0 * ratio0;
         f *= 1.0 + (double) (split * modeJitter (m));
         if (e <= 0.0f || f >= sr * 0.45)
         {
@@ -199,7 +214,7 @@ void Engine::renderVoice (Voice& v, float* l, float* r, int n)
         const float shown = std::sqrt (a) * 0.6f;
         if (shown > modeLevel[i].load (std::memory_order_relaxed)) modeLevel[i].store (shown, std::memory_order_relaxed);
     }
-    if (energy < 1.0e-9f && v.contactPos >= v.contactLen && v.bowAmt < 1.0e-4f && ! v.held && ! v.sustained) { v.on = false; v.note = -1; }
+    if (energy < 1.0e-9f && v.contactPos >= v.contactLen && v.bowAmt < 1.0e-4f && ! v.held && ! v.sustained) { v.on = false; v.fading = false; v.note = -1; }
 }
 
 void Engine::handle (const juce::MidiMessage& m)
@@ -261,10 +276,9 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& 
     // a new shape finished in the background: re-tune every ringing voice to it
     if (auto latest = builder.latest(); latest != current)
     {
-        current = latest;
-        for (auto& v : voices) if (v.on) { v.node = juce::jmin (v.node, (int) current->nodes.size() - 1); updateVoice (v); }
+        current = latest;        // new notes use the new shape; ringing ones keep theirs (no jump in pitch mid-note)
     }
-    else for (auto& v : voices) if (v.on) updateVoice (v);      // knobs / bend may have moved
+    for (auto& v : voices) if (v.on) updateVoice (v);            // knobs / bend may have moved
 
     for (auto& lv : modeLevel) lv.store (lv.load (std::memory_order_relaxed) * 0.85f, std::memory_order_relaxed);
 

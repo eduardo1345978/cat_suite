@@ -14,7 +14,8 @@
 */
 namespace modal
 {
-constexpr int maxVoices = 16;
+constexpr int maxVoices = 24;          // 16 sound, the rest are for notes fading out after being stolen
+constexpr int maxSounding = 16;
 constexpr int numMaterials = 10;
 
 struct Material { const char* name; float a, b, c, stiff, split; };
@@ -26,6 +27,7 @@ struct Settings
     Shape shape;
     float material = 0.0f;                 // 0..9, blends neighbours
     float decay = 0.5f, damping = 0.5f, stiffness = 0.5f, imperfection = 0.5f;   // 0.5 = as the material is
+    float tune = 0.6f;                     // pull the object's tones towards the harmonic series (like tuning a marimba bar)
     float hardness = 0.5f, velHard = 0.5f, position = 0.3f, spread = 0.2f;
     float bow = 0.0f, bowPressure = 0.5f;
     float damper = 0.3f, stereo = 0.6f;
@@ -41,17 +43,19 @@ public:
     void process (juce::AudioBuffer<float>&, const juce::MidiBuffer&);
     void strikeAt (int node, float velocity);      // from the screen: hit the object right there (thread safe)
     std::shared_ptr<const Model> model() const { return builder.latest(); }
+    void buildNow (const Shape& s) { builder.buildNow (s); }   // message thread: e.g. right after a preset, so its first notes are already right
 
     // for the screen
     std::array<std::atomic<float>, maxModes> modeLevel {};
     std::atomic<int> lastNode { -1 }, strikes { 0 };
+    std::atomic<int> modelSwapsWhileRinging { 0 }, steals { 0 };   // diagnostics
     std::atomic<float> lastHit { 0.0f };
     std::atomic<float> outLevel { 0.0f };
 
 private:
     struct Voice
     {
-        bool on = false, held = false, sustained = false;
+        bool on = false, held = false, sustained = false, fading = false;
         int note = -1, channel = 1, node = 0;
         juce::uint32 order = 0;
         float velocity = 0, bowAmt = 0, bowTarget = 0;
@@ -61,6 +65,7 @@ private:
         int modes = 0;
         juce::uint32 seed = 1;
         float lp = 0.0f;
+        std::shared_ptr<const Model> model;     // the shape this note was struck on (a ringing note never changes shape)
     };
 
     void handle (const juce::MidiMessage&);
