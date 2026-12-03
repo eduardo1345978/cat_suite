@@ -99,7 +99,8 @@ void Engine::start (Voice& v, int note, float velocity, int channel, int node)
     v.model = current;
     if (node < 0 && current != nullptr)
     {
-        const float pos = juce::jlimit (0.0f, 1.0f, settings.position + (rnd.nextFloat() * 2.0f - 1.0f) * settings.spread * 0.35f);
+        const float pos = juce::jlimit (0.0f, 1.0f, settings.position + settings.move * 0.45f * (float) std::sin (movePhase)
+                                                    + (rnd.nextFloat() * 2.0f - 1.0f) * settings.spread * 0.35f);
         node = current->nodeFor (pos);
     }
     v.node = juce::jmax (0, node);
@@ -228,10 +229,22 @@ void Engine::handle (const juce::MidiMessage& m)
 {
     if (m.isNoteOn())
     {
+        // STRUM: notes that arrive together (a chord) are played one after another, like a hand across strings
+        if (settings.strum > 0.001f)
+        {
+            chordIndex = (clock - lastOnAt) < (juce::int64) (0.03 * sr) ? chordIndex + 1 : 0;
+            lastOnAt = clock;
+            if (chordIndex > 0)
+            {
+                pending.push_back ({ m.getNoteNumber(), m.getChannel(), (int) (chordIndex * settings.strum * 0.09 * sr), m.getFloatVelocity(), false });
+                return;
+            }
+        }
         if (auto* v = voiceFor (m.getNoteNumber(), m.getChannel())) start (*v, m.getNoteNumber(), m.getFloatVelocity(), m.getChannel(), -1);
     }
     else if (m.isNoteOff())
     {
+        for (auto& p : pending) if (p.note == m.getNoteNumber() && p.channel == m.getChannel()) p.released = true;
         for (auto& v : voices)
             if (v.on && v.held && v.note == m.getNoteNumber() && v.channel == m.getChannel())
             {
@@ -249,6 +262,7 @@ void Engine::handle (const juce::MidiMessage& m)
     else if (m.isAllNotesOff() || m.isAllSoundOff())
     {
         pedal = false;
+        pending.clear();
         for (auto& v : voices) if (v.on) { v.held = v.sustained = false; updateVoice (v); }
     }
     else if (m.isPitchWheel()) bend = ((float) m.getPitchWheelValue() - 8192.0f) / 8192.0f;
@@ -270,7 +284,34 @@ void Engine::restrike (Voice& v, float velocity)
 
 void Engine::renderRange (float* l, float* r, int n)
 {
+    while (n > 0)
+    {
+        int step = n;
+        for (auto& p : pending) step = juce::jmin (step, juce::jmax (0, p.wait));
+        if (step > 0) { renderSegment (l, r, step); l += step; r += step; n -= step; clock += step; }
+        for (auto& p : pending) p.wait -= step;
+        for (size_t i = 0; i < pending.size();)
+        {
+            if (pending[i].wait <= 0)
+            {
+                const auto p = pending[i];
+                pending.erase (pending.begin() + (long) i);
+                if (auto* v = voiceFor (p.note, p.channel))
+                {
+                    start (*v, p.note, p.velocity, p.channel, -1);
+                    if (p.released) { v->held = false; v->sustained = pedal; updateVoice (*v); }
+                }
+            }
+            else ++i;
+        }
+        if (step == 0 && pending.empty()) continue;
+    }
+}
+
+void Engine::renderSegment (float* l, float* r, int n)
+{
     if (n <= 0) return;
+    movePhase = std::fmod (movePhase + (double) n / sr * 0.13 * juce::MathConstants<double>::twoPi, juce::MathConstants<double>::twoPi);
     // WARP: worn tape - a slow wow (~0.5 Hz) and a quick flutter (~6 Hz), and every note wanders on its own
     if (settings.warp > 0.001f)
     {

@@ -11,7 +11,7 @@ namespace
     const std::vector<P>& paramList()
     {
         static const std::vector<P> list {
-            { "solid",     "Shape",         0.0f, 4.0f,  4.0f,  1.0f, "solid" },
+            { "solid",     "Shape",         0.0f, 6.0f,  4.0f,  1.0f, "solid" },
             { "width",     "Width",         0.4f, 2.0f,  1.0f,  1.0f, "x" },
             { "height",    "Height",        0.4f, 2.0f,  1.0f,  1.0f, "x" },
             { "twist",     "Twist",         -1.0f, 1.0f, 0.0f,  1.0f, "%" },
@@ -32,6 +32,8 @@ namespace
             { "stereo",    "Stereo",        0.0f, 1.0f,  0.6f,  1.0f, "%" },
             { "tail",      "Tail",          0.0f, 1.0f,  0.35f, 1.0f, "tail" },
             { "chime",     "Chime",         0.0f, 1.0f,  0.0f,  1.0f, "%" },
+            { "strum",     "Strum",         0.0f, 1.0f,  0.0f,  1.0f, "%" },
+            { "move",      "Move",          0.0f, 1.0f,  0.0f,  1.0f, "%" },
             { "warp",      "Warp",          0.0f, 1.0f,  0.0f,  1.0f, "%" },
             { "lofi",      "Lo-Fi",         0.0f, 1.0f,  0.0f,  1.0f, "%" },
             { "space",     "Space",         0.0f, 1.0f,  0.3f,  1.0f, "%" },
@@ -60,7 +62,7 @@ AudioProcessorValueTreeState::ParameterLayout PrismCatProcessor::createLayout()
             if (unit == "st") return String (roundToInt (v)) + " st";
             if (unit == "x")  return String (v, 2) + " x";
             if (unit == "tail") return String (1.0f + v * v * 14.0f, 1) + " s";
-            if (unit == "solid") { static const char* n[] { "Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron" }; return String (n[jlimit (0, 4, roundToInt (v))]); }
+            if (unit == "solid") { static const char* n[] { "Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron", "Sphere", "Ring" }; return String (n[jlimit (0, 6, roundToInt (v))]); }
             if (unit == "mat")
             {
                 const auto names = modal::materialNames();
@@ -117,7 +119,7 @@ const std::vector<PrismCatProcessor::Preset>& PrismCatProcessor::presets()
         { "Glass Cloud",        "AMBIENT", { {"material",1},{"solid",4},{"bow",0.8f},{"pressure",0.45f},{"chime",0.25f},{"decay",0.8f},{"damper",0.2f},{"space",0.85f},{"tail",0.9f},{"stereo",1.0f},{"level",-11.6f} } },
         { "Underwater Bronze",  "AMBIENT", { {"material",3},{"solid",3},{"hardness",0.15f},{"damping",0.8f},{"decay",0.8f},{"damper",0.0f},{"space",0.7f},{"tail",0.75f},{"echo",0.3f},{"echotime",0.7f},{"level",-11.6f} } },
         { "Monastery",          "AMBIENT", { {"material",3},{"solid",3},{"height",1.5f},{"hardness",0.35f},{"decay",0.9f},{"imperfect",0.8f},{"damper",0.0f},{"chime",0.15f},{"space",0.8f},{"tail",0.95f},{"position",0.05f},{"level",-11.9f} } },
-        { "Night Garden",       "AMBIENT", { {"material",8},{"solid",0},{"height",1.8f},{"chime",0.45f},{"hardness",0.45f},{"spread",1.0f},{"space",0.6f},{"tail",0.6f},{"echo",0.3f},{"echotime",0.45f},{"level",-13.4f} } },
+        { "Night Garden",       "AMBIENT", { {"material",8},{"solid",0},{"height",1.8f},{"chime",0.45f},{"hardness",0.45f},{"spread",1.0f},{"space",0.6f},{"tail",0.6f},{"echo",0.3f},{"echotime",0.45f},{"level",-13.3f} } },
         { "Aurora Bowl",        "AMBIENT", { {"material",1},{"solid",3},{"height",0.6f},{"twist",0.4f},{"bow",0.9f},{"pressure",0.6f},{"decay",0.8f},{"damper",0.1f},{"space",0.8f},{"tail",0.9f},{"stereo",1.0f},{"level",-15.5f} } },
         { "Slow Gong",          "AMBIENT", { {"material",3},{"solid",1},{"width",1.8f},{"height",0.35f},{"dents",0.3f},{"bow",0.5f},{"pressure",0.7f},{"hardness",0.2f},{"decay",0.95f},{"damper",0.0f},{"space",0.7f},{"tail",0.85f},{"level",-4.2f} } },
         { "Crystal Cave Drip",  "AMBIENT", { {"material",1},{"solid",2},{"dents",0.5f},{"chime",0.35f},{"hardness",0.85f},{"decay",0.45f},{"spread",1.0f},{"space",0.75f},{"tail",0.9f},{"echo",0.35f},{"echotime",0.6f},{"level",3.1f} } },
@@ -141,6 +143,30 @@ const std::vector<PrismCatProcessor::Preset>& PrismCatProcessor::presets()
         { "Moonlight Bowl",     "AMBIENT", { {"material",1},{"solid",3},{"height",0.5f},{"width",1.4f},{"bow",0.75f},{"pressure",0.45f},{"hardness",0.25f},{"decay",0.85f},{"damper",0.0f},{"space",0.8f},{"tail",0.9f},{"echo",0.2f},{"echotime",0.8f},{"level",-12.3f} } },
         { "Sleeping Machines",  "AMBIENT", { {"material",2},{"solid",1},{"twist",0.7f},{"bow",0.8f},{"pressure",0.55f},{"imperfect",0.9f},{"lofi",0.3f},{"warp",0.25f},{"decay",0.9f},{"space",0.75f},{"tail",0.9f},{"level",-10.0f} } },
         { "Slow Light",         "AMBIENT", { {"material",1},{"solid",4},{"bow",0.85f},{"pressure",0.5f},{"tune",0.3f},{"decay",0.85f},{"damper",0.15f},{"space",0.9f},{"tail",1.0f},{"stereo",1.0f},{"level",-12.7f} } },
+        { "Crystal Sphere",     "STRIKE",  { {"material",1},{"solid",5},{"hardness",0.6f},{"move",0.4f},{"space",0.5f},{"tail",0.6f},{"level",-5.5f} } },
+        { "Tibetan Bowl",       "BOW",     { {"material",3},{"solid",5},{"height",0.55f},{"bow",0.8f},{"pressure",0.6f},{"imperfect",0.7f},{"decay",0.85f},{"damper",0.0f},{"space",0.6f},{"tail",0.8f},{"level",-9.8f} } },
+        { "Gong Ring",          "STRIKE",  { {"material",3},{"solid",6},{"hardness",0.3f},{"decay",0.85f},{"imperfect",0.8f},{"damper",0.0f},{"space",0.6f},{"tail",0.75f},{"level",-16.5f} } },
+        { "Steel Hoop",         "STRIKE",  { {"material",2},{"solid",6},{"height",0.6f},{"hardness",0.7f},{"decay",0.7f},{"move",0.5f},{"space",0.45f},{"level",-12.4f} } },
+        { "Glass Harp",         "STRUM",   { {"material",0},{"solid",5},{"strum",0.45f},{"hardness",0.55f},{"decay",0.6f},{"tune",0.4f},{"space",0.55f},{"tail",0.6f},{"stereo",1.0f},{"level",-11.5f} } },
+        { "Bronze Harp",        "STRUM",   { {"material",3},{"solid",1},{"width",0.45f},{"height",1.9f},{"strum",0.6f},{"hardness",0.5f},{"tune",0.5f},{"decay",0.6f},{"space",0.5f},{"level",0.0f} } },
+        { "Kalimba Strum",      "STRUM",   { {"material",4},{"solid",1},{"width",0.5f},{"height",1.8f},{"strum",0.35f},{"hardness",0.4f},{"decay",0.45f},{"damper",0.4f},{"tune",0.6f},{"space",0.35f},{"echo",0.2f},{"level",-0.4f} } },
+        { "Ice Arpeggio",       "STRUM",   { {"material",5},{"solid",2},{"strum",0.8f},{"hardness",0.75f},{"tune",0.5f},{"space",0.6f},{"echo",0.3f},{"echotime",0.375f},{"level",-2.0f} } },
+        { "Wooden Strum",       "STRUM",   { {"material",7},{"solid",1},{"width",1.7f},{"height",0.5f},{"strum",0.3f},{"hardness",0.5f},{"tune",0.7f},{"damper",0.2f},{"space",0.3f},{"level",0.1f} } },
+        { "Wandering Glass",    "MOVE",    { {"material",0},{"solid",4},{"move",1.0f},{"spread",0.1f},{"hardness",0.6f},{"space",0.5f},{"tail",0.6f},{"level",-2.0f} } },
+        { "Shifting Bronze",    "MOVE",    { {"material",3},{"solid",3},{"move",0.9f},{"hardness",0.45f},{"decay",0.75f},{"damper",0.1f},{"space",0.55f},{"level",-11.0f} } },
+        { "Orbiting Bell",      "MOVE",    { {"material",2},{"solid",5},{"move",0.8f},{"chime",0.15f},{"hardness",0.5f},{"decay",0.8f},{"space",0.65f},{"tail",0.8f},{"echo",0.2f},{"level",-6.8f} } },
+        { "Ring Drone",         "AMBIENT", { {"material",3},{"solid",6},{"bow",0.9f},{"pressure",0.6f},{"decay",0.9f},{"damper",0.1f},{"warp",0.2f},{"space",0.8f},{"tail",0.95f},{"level",-21.9f} } },
+        { "Sphere of Rain",     "AMBIENT", { {"material",0},{"solid",5},{"chime",0.75f},{"hardness",0.7f},{"spread",1.0f},{"decay",0.4f},{"space",0.6f},{"tail",0.7f},{"stereo",1.0f},{"level",-11.1f} } },
+        { "Whale Ring",         "AMBIENT", { {"material",2},{"solid",6},{"width",1.6f},{"bow",1.0f},{"pressure",0.4f},{"warp",0.45f},{"damping",0.75f},{"decay",0.95f},{"space",0.9f},{"tail",1.0f},{"echo",0.25f},{"echotime",1.1f},{"level",-2.8f} } },
+        { "Lantern Garden",     "AMBIENT", { {"material",6},{"solid",5},{"dents",0.5f},{"chime",0.4f},{"move",0.6f},{"hardness",0.4f},{"space",0.65f},{"tail",0.7f},{"echo",0.25f},{"echotime",0.6f},{"level",0.0f} } },
+        { "Cassette Sphere",    "TAPE",    { {"material",1},{"solid",5},{"hardness",0.55f},{"warp",0.55f},{"lofi",0.65f},{"move",0.5f},{"space",0.55f},{"tail",0.6f},{"level",-8.2f} } },
+        { "VHS Gamelan",        "TAPE",    { {"material",3},{"solid",1},{"width",1.6f},{"height",0.5f},{"imperfect",0.85f},{"hardness",0.6f},{"warp",0.4f},{"lofi",0.75f},{"space",0.4f},{"level",-2.6f} } },
+        { "Haunted Ring",       "TAPE",    { {"material",2},{"solid",6},{"bow",0.6f},{"pressure",0.5f},{"warp",0.8f},{"lofi",0.6f},{"decay",0.85f},{"space",0.75f},{"tail",0.9f},{"level",-12.1f} } },
+        { "Toy Planet",         "TAPE",    { {"material",4},{"solid",5},{"width",0.7f},{"hardness",0.8f},{"decay",0.4f},{"damper",0.2f},{"warp",0.6f},{"lofi",0.5f},{"echo",0.3f},{"echotime",0.3f},{"space",0.45f},{"level",-6.4f} } },
+        { "Bamboo Ring",        "STRIKE",  { {"material",8},{"solid",6},{"hardness",0.55f},{"move",0.4f},{"space",0.35f},{"level",-12.6f} } },
+        { "Stone Sphere",       "STRIKE",  { {"material",9},{"solid",5},{"dents",0.7f},{"hardness",0.75f},{"space",0.45f},{"level",-12.0f} } },
+        { "Ceramic Bowl",       "STRIKE",  { {"material",6},{"solid",5},{"height",0.55f},{"width",1.3f},{"hardness",0.5f},{"space",0.4f},{"position",0.1f},{"level",2.6f} } },
+        { "Twisted Hoop",       "STRIKE",  { {"material",4},{"solid",6},{"twist",0.9f},{"dents",0.3f},{"hardness",0.65f},{"move",0.3f},{"space",0.5f},{"echo",0.2f},{"level",-4.2f} } },
     };
     return list;
 }
@@ -163,7 +189,7 @@ void PrismCatProcessor::applyPreset (int index)
     currentPreset.store (index);
     // work out the preset's shape right away, so its first notes already ring on it
     modal::Shape sh;
-    sh.solid = jlimit (0, 4, roundToInt (p ("solid")));
+    sh.solid = jlimit (0, 6, roundToInt (p ("solid")));
     sh.width = p ("width"); sh.height = p ("height"); sh.twist = p ("twist"); sh.dents = p ("dents");
     engine.buildNow (sh);
 }
@@ -172,7 +198,7 @@ void PrismCatProcessor::randomise()
 {
     Random rnd;
     auto set = [this] (const char* id, float v) { if (auto* r = apvts.getParameter (id)) r->setValueNotifyingHost (r->convertTo0to1 (v)); };
-    set ("solid",     (float) rnd.nextInt (5));
+    set ("solid",     (float) rnd.nextInt (7));
     set ("width",     0.5f + rnd.nextFloat() * 1.3f);
     set ("height",    0.5f + rnd.nextFloat() * 1.3f);
     set ("twist",     rnd.nextFloat() < 0.4f ? rnd.nextFloat() * 2.0f - 1.0f : 0.0f);
@@ -224,12 +250,12 @@ void PrismCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
     midiLearn.processMidi (midi);
 
     modal::Settings s;
-    s.shape.solid = jlimit (0, 4, roundToInt (p ("solid")));
+    s.shape.solid = jlimit (0, 6, roundToInt (p ("solid")));
     s.shape.width = p ("width"); s.shape.height = p ("height"); s.shape.twist = p ("twist"); s.shape.dents = p ("dents");
     s.material = p ("material"); s.decay = p ("decay"); s.damping = p ("damping"); s.stiffness = p ("stiffness"); s.imperfection = p ("imperfect");
     s.tune = p ("tune"); s.hardness = p ("hardness"); s.velHard = p ("velhard"); s.position = p ("position"); s.spread = p ("spread");
     s.bow = p ("bow"); s.bowPressure = p ("pressure"); s.damper = p ("damper"); s.stereo = p ("stereo");
-    s.warp = p ("warp"); s.lofi = p ("lofi"); s.tail = p ("tail"); s.chime = p ("chime"); s.space = p ("space"); s.echo = p ("echo"); s.echoTime = p ("echotime"); s.level = p ("level"); s.bendRange = p ("bend");
+    s.strum = p ("strum"); s.move = p ("move"); s.warp = p ("warp"); s.lofi = p ("lofi"); s.tail = p ("tail"); s.chime = p ("chime"); s.space = p ("space"); s.echo = p ("echo"); s.echoTime = p ("echotime"); s.level = p ("level"); s.bendRange = p ("bend");
     engine.setSettings (s);
 
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, buffer.getNumSamples());

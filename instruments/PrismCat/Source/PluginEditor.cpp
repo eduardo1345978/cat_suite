@@ -5,7 +5,7 @@ using namespace juce;
 /*  The look: one dark surface, the object drawn in thin lines, one accent colour that only appears where it vibrates. */
 namespace
 {
-    constexpr int W = 1100, H = 700;
+    constexpr int W = 1280, H = 700;
     const Colour bg      (0xff0e0f12);
     const Colour surface (0xff15161a);
     const Colour line    (0xff26282e);
@@ -188,8 +188,8 @@ void CrystalView::paint (Graphics& g)
     }
 
     // what it is
-    static const char* solids[] { "Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron" };
-    String label = String (solids[jlimit (0, 4, M.shape.solid)]).toUpperCase();
+    static const char* solids[] { "Tetrahedron", "Cube", "Octahedron", "Dodecahedron", "Icosahedron", "Sphere", "Ring" };
+    String label = String (solids[jlimit (0, 6, M.shape.solid)]).toUpperCase();
     if (auto* m = processor.apvts.getParameter ("material")) label << "   /   " << m->getCurrentValueAsText().toUpperCase();
     g.setColour (dim);
     g.setFont (FontOptions (11.0f));
@@ -238,17 +238,19 @@ PrismCatEditor::PrismCatEditor (PrismCatProcessor& p) : processor (p)
     diceButton.setTooltip ("DICE: a new object (shape, material, mallet). Undo brings the old one back.");
     diceButton.onClick = [this] { processor.randomise(); };
 
-    // the 10 that matter most
+    // the 12 that matter most
     for (auto [id, cap] : std::initializer_list<std::pair<const char*, const char*>> {
             { "solid", "SHAPE" }, { "material", "MATERIAL" }, { "decay", "DECAY" }, { "damping", "DAMPING" }, { "hardness", "HARDNESS" },
-            { "position", "POSITION" }, { "bow", "BOW" }, { "pressure", "PRESSURE" }, { "damper", "DAMPER" }, { "space", "SPACE" } })
+            { "position", "POSITION" }, { "bow", "BOW" }, { "chime", "CHIME" }, { "warp", "WARP" }, { "lofi", "LO-FI" },
+            { "space", "SPACE" }, { "tail", "TAIL" } })
         add (id, cap);
     mainCount = knobs.size();
     // shaping the object and the details
     for (auto [id, cap] : std::initializer_list<std::pair<const char*, const char*>> {
-            { "width", "WIDTH" }, { "height", "HEIGHT" }, { "twist", "TWIST" }, { "dents", "DENTS" }, { "stiffness", "STIFFNESS" }, { "tune", "TUNE" },
-            { "imperfect", "IMPERFECT" }, { "velhard", "VEL>HARD" }, { "spread", "SPREAD" }, { "stereo", "STEREO" },
-            { "warp", "WARP" }, { "lofi", "LO-FI" }, { "tail", "TAIL" }, { "chime", "CHIME" }, { "echo", "ECHO" }, { "echotime", "TIME" }, { "level", "VOLUME" } })
+            { "width", "WIDTH" }, { "height", "HEIGHT" }, { "twist", "TWIST" }, { "dents", "DENTS" }, { "stiffness", "STIFF" },
+            { "tune", "TUNE" }, { "imperfect", "IMPERF." }, { "velhard", "VEL>HARD" }, { "spread", "SPREAD" }, { "move", "MOVE" },
+            { "strum", "STRUM" }, { "pressure", "PRESSURE" }, { "damper", "DAMPER" }, { "stereo", "STEREO" },
+            { "echo", "ECHO" }, { "echotime", "TIME" }, { "level", "VOLUME" } })
         add (id, cap);
 
     keys.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffd4d6dc));
@@ -281,12 +283,12 @@ void PrismCatEditor::resized()
     crystal.setBounds (0, 56, W, 374);
     presetBar.setBounds (W - 28 - 90 - 420, 16, 420, 30);
     diceButton.setBounds (W - 28 - 80, 16, 80, 30);
-    auto main = Rectangle<int> (40, 442, W - 80, 104);
+    auto main = Rectangle<int> (24, 442, W - 48, 104);
     const int mw = main.getWidth() / mainCount;
     for (int i = 0; i < mainCount; ++i) knobs[i]->setBounds (main.removeFromLeft (mw).reduced (6, 0));
-    auto small = Rectangle<int> (24, 552, W - 48, 94);
+    auto small = Rectangle<int> (12, 552, W - 24, 94);
     const int rest = knobs.size() - mainCount;
     const int sw = small.getWidth() / rest;
-    for (int i = mainCount; i < knobs.size(); ++i) knobs[i]->setBounds (small.removeFromLeft (sw).reduced (2, 0));
+    for (int i = mainCount; i < knobs.size(); ++i) knobs[i]->setBounds (small.removeFromLeft (sw).reduced (1, 0));
     keys.setBounds (0, 650, W, 50);
 }

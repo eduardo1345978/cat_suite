@@ -241,12 +241,44 @@ P3 deform (P3 p, const Shape& s)
     return { p.x * s.width, p.y * s.height, p.z };
 }
 
+/** RING: a torus (a gong ring, a steel hoop) - its own grid of points, not a Platonic solid. */
+static void buildRing (Model& m, const Shape& shape)
+{
+    const int U = 36, V = 9;
+    const float R = 0.72f, r = 0.26f;
+    auto id = [&] (int u, int v) { return ((u + U) % U) * V + ((v + V) % V); };
+    for (int u = 0; u < U; ++u)
+        for (int v = 0; v < V; ++v)
+        {
+            const float a = juce::MathConstants<float>::twoPi * (float) u / (float) U, b = juce::MathConstants<float>::twoPi * (float) v / (float) V;
+            m.nodes.push_back ({ (R + r * std::cos (b)) * std::cos (a), r * std::sin (b), (R + r * std::cos (b)) * std::sin (a) });
+        }
+    for (int u = 0; u < U; ++u)
+        for (int v = 0; v < V; ++v)
+        {
+            m.edges.push_back ({ id (u, v), id (u + 1, v) });
+            m.edges.push_back ({ id (u, v), id (u, v + 1) });
+            m.edges.push_back ({ id (u, v), id (u + 1, v + 1) });
+            if (u % 2 == 0)
+            {
+                std::vector<P3> quad { m.nodes[(size_t) id (u, v)], m.nodes[(size_t) id (u + 2, v)], m.nodes[(size_t) id (u + 2, v + 1)], m.nodes[(size_t) id (u, v + 1)] };
+                for (auto& p : quad) p = deform (p, shape);
+                m.faces.push_back (quad);
+            }
+        }
+    for (auto& e : m.edges) if (e.first > e.second) std::swap (e.first, e.second);
+    std::sort (m.edges.begin(), m.edges.end());
+    m.edges.erase (std::unique (m.edges.begin(), m.edges.end()), m.edges.end());
+    for (auto& p : m.nodes) p = deform (p, shape);
+}
+
 std::shared_ptr<const Model> build (const Shape& shape)
 {
     auto m = std::make_shared<Model>();
     m->shape = shape;
     int perFace = 3;
-    const auto v = corners (juce::jlimit (0, 4, shape.solid), perFace);
+    const bool sphere = shape.solid == 5, ring = shape.solid == 6;
+    const auto v = corners (sphere ? 4 : juce::jlimit (0, 4, shape.solid), perFace);
     const auto faces = hullFaces (v, perFace);
 
     // the net: every face is cut into a fan of triangles, every triangle into a grid of small ones
@@ -262,7 +294,8 @@ std::shared_ptr<const Model> build (const Shape& shape)
         return i;
     };
     std::vector<std::pair<int, int>> edges;
-    for (auto& f : faces)
+    if (ring) buildRing (*m, shape);
+    else for (auto& f : faces)
     {
         P3 c; for (auto& p : f) c = c + p;
         c = c * (1.0f / (float) f.size());
@@ -281,20 +314,42 @@ std::shared_ptr<const Model> build (const Shape& shape)
                     if (i >= 1 && j + 1 <= sub - (i - 1)) edges.push_back ({ grid[i][j], grid[i - 1][j + 1] });
                 }
         }
-        std::vector<P3> df;
-        for (auto& p : f) df.push_back (deform (p, shape));
-        m->faces.push_back (df);
+        if (sphere)
+        {
+            // SPHERE: the icosahedron's net pushed out onto a ball; drawn as its small (curved) triangles
+            for (size_t t = 0; t < f.size(); ++t)
+            {
+                const P3 A = unit (c), B = unit (f[t]), C = unit (f[(t + 1) % f.size()]);
+                const P3 AB = unit ((A + B) * 0.5f), BC = unit ((B + C) * 0.5f), CA = unit ((C + A) * 0.5f);
+                for (auto tri : { std::vector<P3> { A, AB, CA }, { AB, B, BC }, { CA, BC, C }, { AB, BC, CA } })
+                {
+                    for (auto& p : tri) p = deform (p, shape);
+                    m->faces.push_back (tri);
+                }
+            }
+        }
+        else
+        {
+            std::vector<P3> df;
+            for (auto& p : f) df.push_back (deform (p, shape));
+            m->faces.push_back (df);
+        }
     }
-    for (auto& e : edges) if (e.first > e.second) std::swap (e.first, e.second);
-    std::sort (edges.begin(), edges.end());
-    edges.erase (std::unique (edges.begin(), edges.end()), edges.end());
-    m->edges = edges;
-    for (auto& p : m->nodes) p = deform (p, shape);
+    if (! ring)
+    {
+        for (auto& e : edges) if (e.first > e.second) std::swap (e.first, e.second);
+        std::sort (edges.begin(), edges.end());
+        edges.erase (std::unique (edges.begin(), edges.end()), edges.end());
+        m->edges = edges;
+        if (sphere) for (auto& p : m->nodes) p = unit (p);
+        for (auto& p : m->nodes) p = deform (p, shape);
+    }
+    const auto& edgesUsed = m->edges;
 
     // the stiffness matrix: a spring between neighbours, stiffer when they are close
     const int n = (int) m->nodes.size();
     std::vector<double> K ((size_t) n * (size_t) n, 0.0);
-    for (auto [i, j] : edges)
+    for (auto [i, j] : edgesUsed)
     {
         const P3 dlt = m->nodes[(size_t) i] - m->nodes[(size_t) j];
         const double w = 1.0 / juce::jmax (1.0e-6, (double) dot (dlt, dlt));
@@ -311,7 +366,7 @@ std::shared_ptr<const Model> build (const Shape& shape)
     // (K was overwritten by the eigenvectors: the largest spring sum is worked out again from the edges)
     {
         std::vector<double> diag ((size_t) n, 0.0);
-        for (auto [i, j] : edges)
+        for (auto [i, j] : edgesUsed)
         {
             const P3 dlt = m->nodes[(size_t) i] - m->nodes[(size_t) j];
             const double w = 1.0 / juce::jmax (1.0e-6, (double) dot (dlt, dlt));

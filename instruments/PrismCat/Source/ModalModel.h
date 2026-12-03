@@ -20,7 +20,7 @@ constexpr int usedModes = 40;     // the prototype rang 40 modes: more = brighte
 
 struct Shape
 {
-    int solid = 4;                 // 0 tetrahedron, 1 cube, 2 octahedron, 3 dodecahedron, 4 icosahedron
+    int solid = 4;                 // 0 tetrahedron, 1 cube, 2 octahedron, 3 dodecahedron, 4 icosahedron, 5 sphere, 6 ring
     float width = 1.0f, height = 1.0f, twist = 0.0f, dents = 0.0f;
     bool operator== (const Shape&) const = default;
 };

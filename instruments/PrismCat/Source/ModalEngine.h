@@ -32,7 +32,8 @@ struct Settings
     float bow = 0.0f, bowPressure = 0.5f;
     float damper = 0.3f, stereo = 0.6f;
     float tail = 0.35f, chime = 0.0f;
-    float warp = 0.0f, lofi = 0.0f;       // WARP = worn tape: wow, flutter, every note drifting; LOFI = tape warmth, darker, hiss      // TAIL = how long the room rings; CHIME = the object strikes itself while held (wind)
+    float warp = 0.0f, lofi = 0.0f;
+    float strum = 0.0f, move = 0.0f;      // STRUM = a chord's notes one after another; MOVE = the strike point wanders over the object       // WARP = worn tape: wow, flutter, every note drifting; LOFI = tape warmth, darker, hiss      // TAIL = how long the room rings; CHIME = the object strikes itself while held (wind)
     float space = 0.3f, echo = 0.0f, echoTime = 0.375f, level = 0.0f, bendRange = 2.0f;
 };
 
@@ -77,6 +78,12 @@ private:
     void restrike (Voice&, float velocity);   // CHIME: hit a ringing voice again at a new spot
     void renderVoice (Voice&, float* l, float* r, int n);
     void renderRange (float* l, float* r, int n);
+    void renderSegment (float* l, float* r, int n);
+    struct Pending { int note, channel, wait; float velocity; bool released; };
+    std::vector<Pending> pending;
+    juce::int64 clock = 0, lastOnAt = -1000000;
+    int chordIndex = 0;
+    double movePhase = 0.0;
     Voice* voiceFor (int note, int channel);
 
     Settings settings;
