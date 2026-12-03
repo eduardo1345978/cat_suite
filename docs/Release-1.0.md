@@ -1,8 +1,8 @@
 # Cat Suite 1.0 – the MIDI Cats
 
-The first stable release. The nine MIDI Cats write notes for any synth in your DAW, and they are now finished, tested and ready to use in real songs.
+The first stable release. The eight MIDI Cats write notes for any synth in your DAW, and they are now finished, tested and ready to use in real songs.
 
-![The nine MIDI Cats](screenshots/midi-cats-1.0.jpg)
+![The eight MIDI Cats](screenshots/midi-cats-1.0.jpg)
 
 | | |
 |---|---|
@@ -13,7 +13,6 @@ The first stable release. The nine MIDI Cats write notes for any synth in your D
 | [**Orbit-Cat**](plugins/Orbit-Cat.md) | An arpeggiator where every note is a planet on an orbit. |
 | [**Bass-Cat**](plugins/Bass-Cat.md) | Bass lines that follow your chords, in 18 styles. |
 | [**Micro-Cat**](plugins/Micro-Cat.md) | Microtonal tunings: 37 tunings, its own sound, MPE and an MTS-ESP master (Windows, Mac and Linux). |
-| [**Hum-Cat**](plugins/Hum-Cat.md) | Sing or hum a tune and get lead, chords, bass and drums. |
 | [**Phase-Cat**](plugins/Phase-Cat.md) | Drifting, phasing rhythms (Steve Reich, Risset) for drums. |
 
 ## New in 1.0
