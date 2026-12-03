@@ -2,6 +2,8 @@
 
 The first stable release. The nine MIDI Cats write notes for any synth in your DAW, and they are now finished, tested and ready to use in real songs.
 
+![The nine MIDI Cats](screenshots/midi-cats-1.0.jpg)
+
 | | |
 |---|---|
 | [**Chord-Cat**](plugins/Chord-Cat.md) | One-finger chord progressions: 16 pads, voice leading, strum, a progression generator. |
