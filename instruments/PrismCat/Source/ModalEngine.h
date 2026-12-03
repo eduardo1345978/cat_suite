@@ -31,7 +31,8 @@ struct Settings
     float hardness = 0.5f, velHard = 0.5f, position = 0.3f, spread = 0.2f;
     float bow = 0.0f, bowPressure = 0.5f;
     float damper = 0.3f, stereo = 0.6f;
-    float tail = 0.35f, chime = 0.0f;      // TAIL = how long the room rings; CHIME = the object strikes itself while held (wind)
+    float tail = 0.35f, chime = 0.0f;
+    float warp = 0.0f, lofi = 0.0f;       // WARP = worn tape: wow, flutter, every note drifting; LOFI = tape warmth, darker, hiss      // TAIL = how long the room rings; CHIME = the object strikes itself while held (wind)
     float space = 0.3f, echo = 0.0f, echoTime = 0.375f, level = 0.0f, bendRange = 2.0f;
 };
 
@@ -60,6 +61,7 @@ private:
         int note = -1, channel = 1, node = 0;
         juce::uint32 order = 0;
         float velocity = 0, bowAmt = 0, bowTarget = 0, hard = 0.5f;
+        float drift = 0.0f, driftTo = 0.0f;       // WARP: this note's own slow wander (cents)
         int contactPos = 0, contactLen = 0;
         float contactSum = 1.0f, tickPrev = 0.0f;
         std::array<float, maxModes> re {}, im {}, cr {}, ci {}, gl {}, gr {}, push {};
@@ -104,6 +106,9 @@ private:
         float t60 = 2.5f;
         std::array<float, 8> modPhase {};
     } fdn;
+    double wowPhase = 0.0, flutterPhase = 0.0;
+    float tapeCents = 0.0f, lofiL = 0.0f, lofiR = 0.0f;
+    juce::uint32 hissSeed = 77;
     std::vector<float> echoL, echoR;
     int echoPos = 0;
     float echoLp = 0.0f, echoLpR = 0.0f, echoTimeNow = 0.375f;

@@ -17,9 +17,10 @@ Nobody picks the tones. The object is covered in a net of points joined by sprin
 - **BOW:** instead of striking, rub the object while the key is held – a wet finger on a glass, a stick on a singing bowl. PRESSURE (and the mod wheel / aftertouch) feeds it.
 - **CHIME** strikes the object by itself while you hold a key – softly, at random spots, like wind chimes or rain on glass: one held chord becomes an endless texture.
 - **TAIL** how long the room rings (1 ... 15 s); its delay lines drift slowly, so long tails turn into a cloud instead of ringing like metal.
+- **WARP** worn tape: a slow wow, a quick flutter and every note drifting a little out of tune on its own. **LO-FI** an old cassette: warm saturation, darker, a little hiss.
 - **DAMPER** mutes the object when you let go of a key (like a vibraphone). STEREO moves the two microphones apart. SPACE is a smooth room, ECHO a ping-pong echo.
 
-40 presets, 16 of them AMBIENT (*Wind Chimes*, *Rain on Glass*, *Cathedral Bowl*, *Glass Cloud*, *Deep Space Bell*, *Monastery*, *Halo* ...), and *Singing Bowl*, *Glass Harmonica*, *Gamelan*, *Temple Bell*, *Marimba Cube*, *Steel Tongue*, *Ice Cave*, *Broken Glass*, *Alien Object*, *Rubbed Stone* ...
+56 presets: 12 TAPE (*Selected Ambience*, *Warped Music Box*, *Melting Glass*, *Prepared Box*, *Broken Lullaby* ...), 20 AMBIENT (*Wind Chimes*, *Rain on Glass*, *Cathedral Bowl*, *Glass Cloud*, *Deep Space Bell*, *Monastery*, *Halo* ...), and *Singing Bowl*, *Glass Harmonica*, *Gamelan*, *Temple Bell*, *Marimba Cube*, *Steel Tongue*, *Ice Cave*, *Broken Glass*, *Alien Object*, *Rubbed Stone* ...
 
 **Tip:** load *Glass Icosahedron*, hold one key and click different points of the object – the same note, a different colour every time.
 

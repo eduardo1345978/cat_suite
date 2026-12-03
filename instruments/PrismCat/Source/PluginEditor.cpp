@@ -248,7 +248,7 @@ PrismCatEditor::PrismCatEditor (PrismCatProcessor& p) : processor (p)
     for (auto [id, cap] : std::initializer_list<std::pair<const char*, const char*>> {
             { "width", "WIDTH" }, { "height", "HEIGHT" }, { "twist", "TWIST" }, { "dents", "DENTS" }, { "stiffness", "STIFFNESS" }, { "tune", "TUNE" },
             { "imperfect", "IMPERFECT" }, { "velhard", "VEL>HARD" }, { "spread", "SPREAD" }, { "stereo", "STEREO" },
-            { "tail", "TAIL" }, { "chime", "CHIME" }, { "echo", "ECHO" }, { "echotime", "TIME" }, { "level", "VOLUME" } })
+            { "warp", "WARP" }, { "lofi", "LO-FI" }, { "tail", "TAIL" }, { "chime", "CHIME" }, { "echo", "ECHO" }, { "echotime", "TIME" }, { "level", "VOLUME" } })
         add (id, cap);
 
     keys.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffd4d6dc));

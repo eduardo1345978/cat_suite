@@ -91,6 +91,7 @@ void Engine::start (Voice& v, int note, float velocity, int channel, int node)
         v.lp = 0.0f;
     }
     v.on = true; v.held = true; v.sustained = false; v.fading = false;
+    v.drift = (rnd.nextFloat() * 2.0f - 1.0f) * 9.0f; v.driftTo = v.drift;     // every note starts a little out of tune (WARP)
     v.note = note; v.channel = channel; v.velocity = velocity; v.order = ++orderCounter;
     v.seed = (juce::uint32) (note * 7919 + (int) v.order * 31 + 1);
 
@@ -134,7 +135,9 @@ void Engine::updateVoice (Voice& v)
     const float split = mat.split * std::pow (4.0f, (settings.imperfection - 0.5f) * 2.0f);
     const bool damped = ! v.held && ! v.sustained;
     const float damperLoss = v.fading ? 700.0f : damped ? settings.damper * settings.damper * 60.0f : 0.0f;
-    const double f0 = 440.0 * std::pow (2.0, (v.note - 69 + bend * settings.bendRange) / 12.0);
+    // WARP: the tape's wow / flutter (shared) plus this note's own drift, in cents
+    const double warpSemis = (tapeCents + v.drift * settings.warp) / 100.0;
+    const double f0 = 440.0 * std::pow (2.0, (v.note - 69 + bend * settings.bendRange + warpSemis) / 12.0);
     const float width = settings.stereo;
     const double fc = 600.0 + v.hard * 9000.0;                                     // the mallet: a soft one lets fewer highs through
 
@@ -268,6 +271,23 @@ void Engine::restrike (Voice& v, float velocity)
 void Engine::renderRange (float* l, float* r, int n)
 {
     if (n <= 0) return;
+    // WARP: worn tape - a slow wow (~0.5 Hz) and a quick flutter (~6 Hz), and every note wanders on its own
+    if (settings.warp > 0.001f)
+    {
+        const double dt = (double) n / sr;
+        wowPhase = std::fmod (wowPhase + dt * 0.47 * juce::MathConstants<double>::twoPi, juce::MathConstants<double>::twoPi);
+        flutterPhase = std::fmod (flutterPhase + dt * 6.3 * juce::MathConstants<double>::twoPi, juce::MathConstants<double>::twoPi);
+        const float w = settings.warp;
+        tapeCents = w * w * 22.0f * (float) std::sin (wowPhase) + w * 3.5f * (float) std::sin (flutterPhase)
+                  + w * 6.0f * (float) std::sin (wowPhase * 0.37 + 1.3);
+        for (auto& v : voices)
+            if (v.on)
+            {
+                if (rnd.nextFloat() < (float) dt * 0.7f) v.driftTo = (rnd.nextFloat() * 2.0f - 1.0f) * 14.0f;
+                v.drift += (v.driftTo - v.drift) * juce::jmin (1.0f, (float) dt * 0.8f);
+            }
+    }
+    else tapeCents = 0.0f;
     // CHIME: while a key is held (or the pedal is down), the object is struck again now and then, softly, somewhere else
     if (settings.chime > 0.001f)
     {
@@ -344,6 +364,27 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& 
         }
     }
     fdn.process (l, r, n, settings.space, settings.tail);
+
+    // LOFI: an old cassette - warm saturation, the highs rolled off, a little hiss
+    if (settings.lofi > 0.001f)
+    {
+        const float lf = settings.lofi;
+        const float cutoff = 18000.0f * std::pow (0.16f, lf);                  // 18 kHz .. ~2.9 kHz
+        const float a = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * cutoff / (float) sr);
+        const float drive = 1.0f + lf * 2.5f, make = 1.0f / std::tanh (drive * 0.5f) * 0.5f;
+        const float hiss = lf * lf * 0.004f;
+        for (int i = 0; i < n; ++i)
+        {
+            hissSeed = hissSeed * 1664525u + 1013904223u;
+            const float h1 = (float) (int) hissSeed * (1.0f / 2147483648.0f);
+            hissSeed = hissSeed * 1664525u + 1013904223u;
+            const float h2 = (float) (int) hissSeed * (1.0f / 2147483648.0f);
+            lofiL += (std::tanh (l[i] * drive) * make - lofiL) * a;
+            lofiR += (std::tanh (r[i] * drive) * make - lofiR) * a;
+            l[i] = lofiL + h1 * hiss;
+            r[i] = lofiR + h2 * hiss;
+        }
+    }
 
     // level and a soft ceiling: hard strikes round off instead of clipping
     const float g = juce::Decibels::decibelsToGain (settings.level);
