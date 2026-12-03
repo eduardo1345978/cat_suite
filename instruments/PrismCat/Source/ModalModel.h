@@ -16,6 +16,7 @@
 namespace modal
 {
 constexpr int maxModes = 96;
+constexpr int usedModes = 40;     // the prototype rang 40 modes: more = brighter and harsher
 
 struct Shape
 {
@@ -33,7 +34,8 @@ struct Model
     std::vector<P3> nodes;                          // the net's points
     std::vector<std::pair<int, int>> edges;         // the springs
     std::vector<std::vector<P3>> faces;             // the solid's faces (deformed) for drawing
-    std::vector<float> eigen;                       // maxModes eigenvalues (relative to the first)
+    std::vector<float> eigen;                       // maxModes eigenvalues of the spring net (0 = not there)
+    float maxDiag = 1.0f;                           // the stiffest point's spring sum (scales the plate term)
     std::vector<float> modeShape;                   // nodes.size() x maxModes, normalised to max |1|
     std::vector<int> order;                         // the nodes in a sweep order (POSITION 0..1 walks over the object)
     int micL = 0, micR = 0;                         // where the two "microphones" sit (STEREO moves them apart)

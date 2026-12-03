@@ -39,7 +39,21 @@ int main (int argc, char** argv)
             MidiBuffer midi;
             const double t0 = pos / sr, t1 = (pos + block) / sr;
             const double playFor = secsPer - 2.0;                 // the last 2 s = the tail
-            if (SystemStats::getEnvironmentVariable ("PRISM_FLOOD", "").isNotEmpty())
+            if (SystemStats::getEnvironmentVariable ("PRISM_MELODY", "").isNotEmpty())
+            {
+                // the prototype's melody: A minor pentatonic in eighths at 100 bpm, single notes, a slightly human timing
+                static const int pent[] { 57, 60, 62, 64, 67, 69, 72, 74 };
+                static const int line[] { 0, 2, 4, 5, 4, 2, 3, 1, 0, 2, 4, 7, 6, 4, 5, 3 };
+                const double eighth = 60.0 / 100.0 / 2.0;
+                for (int k = 0; k < 16; ++k)
+                {
+                    const double on = k * eighth + 0.004 * std::sin (k * 2.3), off = on + eighth * 0.9;
+                    const int note = pent[line[k]];
+                    if (on >= t0 && on < t1)  midi.addEvent (MidiMessage::noteOn (1, note, (uint8) (85 + (k * 37) % 40)), (int) ((on - t0) * sr));
+                    if (off >= t0 && off < t1) midi.addEvent (MidiMessage::noteOff (1, note), (int) ((off - t0) * sr));
+                }
+            }
+            else if (SystemStats::getEnvironmentVariable ("PRISM_FLOOD", "").isNotEmpty())
             {
                 // 40 fast notes with the sustain pedal down: forces voice stealing
                 if (pos == 0) midi.addEvent (MidiMessage::controllerEvent (1, 64, 127), 0);

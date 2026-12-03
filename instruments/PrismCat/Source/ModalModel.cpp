@@ -249,7 +249,7 @@ std::shared_ptr<const Model> build (const Shape& shape)
     const auto faces = hullFaces (v, perFace);
 
     // the net: every face is cut into a fan of triangles, every triangle into a grid of small ones
-    const int sub = 3;
+    const int sub = 4;      // the same density as the prototype
     std::map<std::tuple<int, int, int>, int> index;
     auto pointIndex = [&] (P3 p)
     {
@@ -303,19 +303,31 @@ std::shared_ptr<const Model> build (const Shape& shape)
     std::vector<double> ev;
     symmetricEigen (K, ev, n);
 
-    // skip mode 0 (the whole object moving at once = no sound)
-    const int count = juce::jmin (maxModes, n - 1);
-    const double first = juce::jmax (1.0e-9, ev[1]);
+    // skip mode 0 (the whole object moving at once = no sound).
+    // eigen[k] = the spring net's own eigenvalue (absolute); the engine turns it into a frequency with the material's stiffness.
+    const int count = juce::jmin (usedModes, n - 1);
+    m->maxDiag = 0.0f;
+    // (K was overwritten by the eigenvectors: the largest spring sum is worked out again from the edges)
+    {
+        std::vector<double> diag ((size_t) n, 0.0);
+        for (auto [i, j] : edges)
+        {
+            const P3 dlt = m->nodes[(size_t) i] - m->nodes[(size_t) j];
+            const double w = 1.0 / juce::jmax (1.0e-6, (double) dot (dlt, dlt));
+            diag[(size_t) i] += w; diag[(size_t) j] += w;
+        }
+        for (auto d : diag) m->maxDiag = juce::jmax (m->maxDiag, (float) d);
+    }
     m->eigen.assign (maxModes, 0.0f);
     m->modeShape.assign ((size_t) n * maxModes, 0.0f);
+    float peak = 1.0e-9f;                  // one scale for all modes (like the prototype): low modes stay as strong as they are
+    for (int k = 0; k < count; ++k)
+        for (int i = 0; i < n; ++i) peak = juce::jmax (peak, (float) std::abs (K[(size_t) i * n + (size_t) k + 1]));
     for (int k = 0; k < count; ++k)
     {
-        m->eigen[(size_t) k] = (float) (ev[(size_t) k + 1] / first);
-        float peak = 1.0e-9f;
-        for (int i = 0; i < n; ++i) peak = juce::jmax (peak, (float) std::abs (K[(size_t) i * n + (size_t) k + 1]));
+        m->eigen[(size_t) k] = (float) juce::jmax (1.0e-9, ev[(size_t) k + 1]);
         for (int i = 0; i < n; ++i) m->modeShape[(size_t) i * maxModes + (size_t) k] = (float) (K[(size_t) i * n + (size_t) k + 1] / peak);
     }
-    for (int k = count; k < maxModes; ++k) m->eigen[(size_t) k] = 0.0f;   // 0 = not there
 
     // POSITION walks over the object in a spiral from the top to the bottom
     m->order.resize ((size_t) n);

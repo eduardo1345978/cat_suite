@@ -18,7 +18,7 @@ constexpr int maxVoices = 24;          // 16 sound, the rest are for notes fadin
 constexpr int maxSounding = 16;
 constexpr int numMaterials = 10;
 
-struct Material { const char* name; float a, b, c, stiff, split; };
+struct Material { const char* name; float t60, loss, stiff, split; };   // ring time (s), how much faster highs die (per kHz), skin..plate, imperfection
 const Material& material (int i);
 juce::StringArray materialNames();
 
@@ -58,7 +58,7 @@ private:
         bool on = false, held = false, sustained = false, fading = false;
         int note = -1, channel = 1, node = 0;
         juce::uint32 order = 0;
-        float velocity = 0, bowAmt = 0, bowTarget = 0;
+        float velocity = 0, bowAmt = 0, bowTarget = 0, hard = 0.5f;
         int contactPos = 0, contactLen = 0;
         float contactSum = 1.0f, tickPrev = 0.0f;
         std::array<float, maxModes> re {}, im {}, cr {}, ci {}, gl {}, gr {}, push {};

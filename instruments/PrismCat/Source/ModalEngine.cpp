@@ -4,18 +4,18 @@ namespace modal
 {
 namespace
 {
-    //                       name         base loss  loss/kHz  loss/kHz^2  stiffness  split (imperfection)
+    //  The prototype's physics: name, ring time, loss per kHz, stiffness (0 skin .. 1 plate), imperfection
     const Material materials[numMaterials] {
-        { "Glass",     2.0f, 0.35f, 0.05f,  0.85f, 0.0018f },
-        { "Crystal",   1.2f, 0.20f, 0.03f,  0.90f, 0.0010f },
-        { "Steel",     1.0f, 0.08f, 0.010f, 0.95f, 0.0012f },
-        { "Bronze",    0.7f, 0.15f, 0.020f, 0.92f, 0.0030f },
-        { "Aluminium", 1.6f, 0.12f, 0.015f, 0.93f, 0.0020f },
-        { "Ice",       3.5f, 1.20f, 0.25f,  0.80f, 0.0025f },
-        { "Ceramic",   4.0f, 0.80f, 0.15f,  0.82f, 0.0040f },
-        { "Wood",      5.0f, 4.00f, 1.20f,  0.70f, 0.0040f },
-        { "Bamboo",    3.5f, 2.50f, 0.80f,  0.72f, 0.0030f },
-        { "Stone",     9.0f, 2.00f, 0.40f,  0.90f, 0.0060f },
+        { "Glass",     2.2f,  0.35f, 0.55f, 0.0008f },
+        { "Crystal",   2.8f,  0.25f, 0.60f, 0.0005f },
+        { "Steel",     6.0f,  0.08f, 0.75f, 0.0006f },
+        { "Bronze",    5.0f,  0.12f, 0.70f, 0.0015f },
+        { "Aluminium", 3.5f,  0.15f, 0.72f, 0.0010f },
+        { "Ice",       1.2f,  0.60f, 0.60f, 0.0012f },
+        { "Ceramic",   0.9f,  0.80f, 0.50f, 0.0020f },
+        { "Wood",      0.55f, 1.60f, 0.35f, 0.0020f },
+        { "Bamboo",    0.8f,  1.20f, 0.40f, 0.0015f },
+        { "Stone",     0.35f, 0.90f, 0.65f, 0.0030f },
     };
 
     /** A repeatable "random" number -1..1 per mode (the object's own imperfection: the same every time you play). */
@@ -26,7 +26,7 @@ namespace
         return (float) (x & 0xffff) / 32767.5f - 1.0f;
     }
 
-    struct Blend { float a, b, c, stiff, split; };
+    struct Blend { float t60, loss, stiff, split; };
     Blend blendAt (float x)
     {
         x = juce::jlimit (0.0f, (float) (numMaterials - 1), x);
@@ -35,7 +35,7 @@ namespace
         const auto& A = materials[i];
         const auto& B = materials[i + 1];
         auto lg = [t] (float p, float q) { return std::exp (std::log (p) * (1.0f - t) + std::log (q) * t); };
-        return { lg (A.a, B.a), lg (A.b, B.b), lg (A.c, B.c), A.stiff * (1.0f - t) + B.stiff * t, lg (A.split, B.split) };
+        return { lg (A.t60, B.t60), lg (A.loss, B.loss), A.stiff * (1.0f - t) + B.stiff * t, lg (A.split, B.split) };
     }
 }
 
@@ -108,8 +108,8 @@ void Engine::start (Voice& v, int note, float velocity, int channel, int node)
 
     // the mallet: a harder strike = a shorter contact = a brighter sound (0.15 .. 3.2 ms)
     const float h = juce::jlimit (0.0f, 1.0f, settings.hardness + settings.velHard * (velocity - 0.6f) * 0.8f);
-    const float tau = 0.003f * (1.0f - h) * (1.0f - h) + 0.00015f;
-    v.contactLen = juce::jmax (2, (int) (tau * sr));
+    v.hard = h;
+    v.contactLen = juce::jmax (2, (int) (0.00025 * sr));     // a very short push; the mallet's softness is a filter (as in the prototype)
     v.contactPos = settings.bow > 0.99f ? v.contactLen : 0;           // pure bowing: no strike
     v.contactSum = 0.0f;
     for (int i = 0; i < v.contactLen; ++i) v.contactSum += std::sin (juce::MathConstants<float>::pi * (i + 0.5f) / (float) v.contactLen);
@@ -124,7 +124,11 @@ void Engine::updateVoice (Voice& v)
     if (v.model == nullptr) return;
     const auto& M = *v.model;
     const Blend mat = blendAt (settings.material);
-    const float p = juce::jlimit (0.5f, 1.0f, mat.stiff + (settings.stiffness - 0.5f) * 0.4f);
+    // STIFFNESS: the spring net between a skin (tones close together) and a plate (tones far apart), as in the prototype
+    const double st = juce::jlimit (0.0, 0.98, (double) mat.stiff + (settings.stiffness - 0.5) * 0.6);
+    const double D = juce::jmax (1.0e-6f, M.maxDiag);
+    auto stiffK = [st, D] (double lam) { return (1.0 - st) * lam + st * lam * lam / D; };
+    const double k1 = stiffK (juce::jmax (1.0e-9f, M.eigen[0]));
     const float decayMul = std::pow (4.0f, (settings.decay - 0.5f) * 2.0f);        // 0.25x .. 4x as long
     const float dampMul = std::pow (4.0f, (settings.damping - 0.5f) * 2.0f);       // highs die 0.25x .. 4x as fast
     const float split = mat.split * std::pow (4.0f, (settings.imperfection - 0.5f) * 2.0f);
@@ -132,13 +136,14 @@ void Engine::updateVoice (Voice& v)
     const float damperLoss = v.fading ? 700.0f : damped ? settings.damper * settings.damper * 60.0f : 0.0f;
     const double f0 = 440.0 * std::pow (2.0, (v.note - 69 + bend * settings.bendRange) / 12.0);
     const float width = settings.stereo;
+    const double fc = 600.0 + v.hard * 9000.0;                                     // the mallet: a soft one lets fewer highs through
 
     int count = 0;
     for (int m = 0; m < maxModes; ++m)
     {
         const size_t i = (size_t) m;
         const float e = M.eigen[i];
-        double ratio0 = e > 0.0f ? std::pow ((double) e, (double) p) : 0.0;
+        double ratio0 = e > 0.0f ? std::sqrt (stiffK (e) / k1) : 0.0;
         // TUNE: pull every tone towards the nearest whole multiple of the note (the harmonic series)
         if (ratio0 > 0.0) ratio0 += settings.tune * (std::max (1.0, std::round (ratio0)) - ratio0);
         double f = f0 * ratio0;
@@ -149,15 +154,14 @@ void Engine::updateVoice (Voice& v)
             continue;
         }
         count = m + 1;
-        const float k = (float) (f / 1000.0);
-        const float loss = (mat.a + (mat.b * k + mat.c * k * k) * dampMul) / decayMul + damperLoss;
+        const float T = mat.t60 * decayMul / (1.0f + mat.loss * dampMul * (float) (f / 1000.0));
+        const float loss = 6.9f / juce::jmax (0.01f, T) + damperLoss;
         const double radius = std::exp (-loss / sr);
         const double w = juce::MathConstants<double>::twoPi * f / sr;
         v.cr[i] = (float) (radius * std::cos (w));
         v.ci[i] = (float) (radius * std::sin (w));
         // pushed as much as the object moves where it is struck; heard as much as it moves at the microphones
-        const float ratio = (float) (f / f0);
-        v.push[i] = M.at (v.node, m) * std::pow (ratio, -0.25f);
+        v.push[i] = M.at (v.node, m) * (float) (1.0 / (1.0 + (f / fc) * (f / fc)));
         const float sl = M.at (M.micL, m), sr2 = M.at (M.micR, m);
         const float centre = 0.5f * (std::abs (sl) + std::abs (sr2));
         v.gl[i] = centre * (1.0f - width) + sl * width;
@@ -179,7 +183,7 @@ void Engine::renderVoice (Voice& v, float* l, float* r, int n)
         {
             const float s = std::sin (juce::MathConstants<float>::pi * (v.contactPos + 0.5f) / (float) v.contactLen) / v.contactSum;
             force += s * strikeGain * 40.0f;
-            tick = (s - v.tickPrev) * strikeGain * 6.0f;               // the mallet's own little "tick"
+            tick = (s - v.tickPrev) * strikeGain * 1.5f;               // the mallet's own little "tick"
             v.tickPrev = s;
             ++v.contactPos;
         }
@@ -189,7 +193,7 @@ void Engine::renderVoice (Voice& v, float* l, float* r, int n)
             v.seed = v.seed * 1664525u + 1013904223u;
             const float noise = (float) (int) v.seed * (1.0f / 2147483648.0f);
             v.lp += (noise - v.lp) * 0.25f;                            // friction noise, a bit darker than white
-            force += v.lp * v.bowAmt * bowGain * 0.25f;
+            force += v.lp * v.bowAmt * bowGain * 1.25f;
         }
         float outL = tick, outR = tick;
         for (int m = 0; m < v.modes; ++m)
@@ -203,8 +207,8 @@ void Engine::renderVoice (Voice& v, float* l, float* r, int n)
             outL += ny * v.gl[i];
             outR += ny * v.gr[i];
         }
-        l[j] += outL * 0.012f;
-        r[j] += outR * 0.012f;
+        l[j] += outL * 0.05f;
+        r[j] += outR * 0.05f;
     }
     for (int m = 0; m < v.modes; ++m)
     {
