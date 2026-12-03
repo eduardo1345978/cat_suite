@@ -1,0 +1,80 @@
+// PrismDemo: plays every factory preset of Prism-Cat (or the ones listed in PRISM_DEMO=1,6,...) through the real processor
+// with a short chord progression and writes one WAV, plus checks: no NaN, no peak over 1.0, no click between blocks.
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <iostream>
+using namespace juce;
+AudioProcessor* JUCE_CALLTYPE createPluginFilter();
+
+int main (int argc, char** argv)
+{
+    ScopedJuceInitialiser_GUI init;
+    const String out = argc > 1 ? argv[1] : "prism-demo.wav";
+    const double sr = 48000.0; const int block = 256;
+    std::unique_ptr<AudioProcessor> p (createPluginFilter());
+    p->setPlayConfigDetails (0, 2, sr, block);
+    p->prepareToPlay (sr, block);
+
+    Array<int> list;
+    for (auto& s : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("PRISM_DEMO", ""), ",", "")) if (s.isNotEmpty()) list.add (s.getIntValue());
+    if (list.isEmpty()) for (int i = 0; i < p->getNumPrograms(); ++i) list.add (i);
+    const double secsPer = SystemStats::getEnvironmentVariable ("PRISM_SECS", "7").getDoubleValue();
+
+    // Am - F - C - G (one bar each at 2 s), a melody note on top
+    const int chords[4][4] { { 57, 60, 64, 69 }, { 53, 57, 60, 65 }, { 48, 55, 60, 64 }, { 55, 59, 62, 67 } };
+    AudioBuffer<float> all (2, (int) (sr * secsPer * list.size()) + 10);
+    all.clear();
+    int writePos = 0, fails = 0;
+    float peakAll = 0;
+    for (int idx : list)
+    {
+        p->setCurrentProgram (idx);
+        const bool bass = String (p->getProgramName (idx)).containsIgnoreCase ("Bass") || String (p->getProgramName (idx)).containsIgnoreCase ("Sub");
+        const int total = (int) (sr * secsPer);
+        float peak = 0, prevL = 0; bool bad = false; float maxJump = 0;
+        AudioBuffer<float> buf (2, block);
+        for (int pos = 0; pos < total; pos += block)
+        {
+            MidiBuffer midi;
+            const double t0 = pos / sr, t1 = (pos + block) / sr;
+            const double playFor = secsPer - 2.0;                 // the last 2 s = the tail
+            for (int c = 0; c < 4; ++c)
+            {
+                const double on = c * playFor / 4.0, off = on + playFor / 4.0 * 0.92;
+                for (int n = 0; n < (bass ? 1 : 4); ++n)
+                {
+                    const int note = bass ? chords[c][0] - 12 : chords[c][n];
+                    if (on >= t0 && on < t1)  midi.addEvent (MidiMessage::noteOn (1, note, (uint8) (90 + n * 6)), (int) ((on - t0) * sr));
+                    if (off >= t0 && off < t1) midi.addEvent (MidiMessage::noteOff (1, note), (int) ((off - t0) * sr));
+                }
+            }
+            p->processBlock (buf, midi);
+            const int n = jmin (block, total - pos);
+            for (int i = 0; i < n; ++i)
+            {
+                const float l = buf.getSample (0, i), r = buf.getSample (1, i);
+                if (! std::isfinite (l) || ! std::isfinite (r)) bad = true;
+                peak = jmax (peak, std::abs (l), std::abs (r));
+                maxJump = jmax (maxJump, std::abs (l - prevL)); prevL = l;
+            }
+            for (int ch = 0; ch < 2; ++ch) all.copyFrom (ch, writePos + pos, buf, ch, 0, n);
+        }
+        // silence between presets
+        MidiBuffer off; off.addEvent (MidiMessage::allNotesOff (1), 0);
+        AudioBuffer<float> b2 (2, block);
+        for (int i = 0; i < 200; ++i) { p->processBlock (b2, off); off.clear(); }
+        writePos += total;
+        peakAll = jmax (peakAll, peak);
+        const bool ok = ! bad && peak <= 1.0f && maxJump < 0.9f;
+        if (! ok) ++fails;
+        std::cout << (ok ? "ok   " : "FAIL ") << String (p->getProgramName (idx)).paddedRight (' ', 18) << " peak " << String (peak, 3) << "  jump " << String (maxJump, 3) << (bad ? "  NaN!" : "") << "\n";
+    }
+    all.setSize (2, writePos, true);
+    WavAudioFormat wav;
+    File f (File::getCurrentWorkingDirectory().getChildFile (out));
+    f.deleteFile();
+    if (auto w = std::unique_ptr<AudioFormatWriter> (wav.createWriterFor (new FileOutputStream (f), sr, 2, 24, {}, 0)))
+        w->writeFromAudioSampleBuffer (all, 0, all.getNumSamples());
+    std::cout << (fails == 0 ? "PRISM DEMO OK" : "PRISM DEMO FAILED") << "  peak " << peakAll << "  -> " << f.getFullPathName() << "\n";
+    return fails == 0 ? 0 : 1;
+}
