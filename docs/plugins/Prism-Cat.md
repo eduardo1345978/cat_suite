@@ -14,13 +14,15 @@ Every note is built from up to **48 pure sine harmonics**, like white light is b
 - **REFRACT** pulls the harmonics apart, the way real glass and bells do. A little = glass, a lot = gongs.
 - **CLARITY** dark ... brilliant. **FACETS** how many harmonics (few = a glass flute, many = rich).
 - **SPIN** turns the crystal; **LIGHT** says how much the turning changes the sound. **SPARKLE** makes harmonics flicker on their own, **GLOW** spreads them left / right.
+- **CUTOFF / RESO / F.ENV / F.DECAY**: a 24 dB filter over the harmonics with a resonant peak and its own envelope (plucks, acid basses, swells).
+- **UNISON** 3 detuned copies spread left / right = fat. **DRIVE** warm saturation.
 - **BODY** a soft octave underneath. **AIR** the breath of glass when it is struck.
 - **BLOOM** high harmonics grow in later (the sound crystallises). **DAMP** high harmonics fade sooner (glass > felt).
 - **SPACE** a big soft reverb, **ECHO** a ping-pong echo.
 - **Drag the crystal**: left / right turns it, up / down bends the light (REFRACT). Double-click resets.
 - **DICE** makes a new crystal (pad, bell or keys); Undo brings the old one back.
 
-24 presets: pads (*Glass Cathedral*, *Aurora*, *Nebula Glass*), bells (*Diamond Bell*, *Temple Gong*, *Ice Kalimba*), keys, leads, plucks, basses and FX (*Shattered*, *Galaxy Drone*).
+27 presets: *Supercrystal*, *Acid Prism*, *Hyper Pad*, pads (*Glass Cathedral*, *Aurora*, *Nebula Glass*), bells (*Diamond Bell*, *Temple Gong*, *Ice Kalimba*), keys, leads, plucks, basses and FX (*Shattered*, *Galaxy Drone*).
 
 **Tip:** play *Temple Gong* low and slowly drag the crystal up and down – the gong changes metal under your hand.
 

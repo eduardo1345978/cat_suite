@@ -44,9 +44,17 @@ void Voice::start (int n, float vel, int ch, juce::uint32 o)
     held = true; sustained = false; time = 0.0;
     for (int k = 0; k < maxPartials; ++k)
     {
-        if (! stolen) { re[(size_t) k] = 1.0; im[(size_t) k] = 0.0; amp[(size_t) k] = 0.0f; }   // all partials start in phase = a clean, focused attack
+        // every note starts with its own random phases (only the fundamental starts at 0, for a firm attack)
+        for (int u = 0; u < 3; ++u)
+        {
+            noiseSeed = noiseSeed * 1664525u + 1013904223u + (juce::uint32) (n * 31 + k * 7 + u);
+            const double ph = (k == 0 && u == 0) ? 0.0 : (double) (noiseSeed >> 8) / 16777216.0 * juce::MathConstants<double>::twoPi;
+            if (! stolen || u > 0) { re[(size_t) u][(size_t) k] = std::cos (ph); im[(size_t) u][(size_t) k] = std::sin (ph); }
+        }
+        if (! stolen) amp[(size_t) k] = 0.0f;
         spark[(size_t) k] = sparkTo[(size_t) k] = 0.0f;
     }
+    drift = driftTo = 0.0f;
     subRe = 1.0; subIm = 0.0; bpLow = bpBand = 0.0f; noiseSeed = (juce::uint32) (n * 7919 + o);
     fresh = true;
     env.reset();
@@ -78,6 +86,33 @@ void Voice::prepareChunk (const Settings& s, float theta, float bendSemis, float
     }
     const float norm = 0.2f / std::sqrt (juce::jmax (1.0e-6f, power));
 
+    // FILTER over the partials: a 24 dB low-pass with a resonant peak, opened by its own envelope (and a bit by velocity)
+    const float envF = std::exp (-(float) time / juce::jmax (0.01f, s.fdecay));
+    double fc = s.cutoff * std::pow (2.0, (double) (s.fenv * 7.0f * envF * (0.5f + 0.5f * velocity)) + (note - 60) / 24.0);
+    fc = juce::jlimit (20.0, 22000.0, fc);
+    const float resoGain = s.reso * 6.0f;
+    auto filter = [&] (double f)
+    {
+        const double x = f / fc;
+        const double x2 = x * x;
+        const double lp = 1.0 / std::sqrt (1.0 + x2 * x2 * x2 * x2);
+        const double d = (x - 1.0) / 0.13;
+        return (float) (lp * (1.0 + resoGain * std::exp (-d * d)));
+    };
+
+    // DRIFT: a few cents of slow wander, like an analog oscillator
+    if (rnd.nextFloat() < dt * 0.8f) driftTo = (rnd.nextFloat() * 2.0f - 1.0f) * 4.0f;
+    drift += (driftTo - drift) * juce::jmin (1.0f, dt * 1.5f);
+    const double driftMul = std::pow (2.0, drift / 1200.0);
+
+    // UNISON: 3 copies (centre, left, right), detuned against each other
+    copies = s.unison > 0.01f ? 3 : 1;
+    const double det = s.unison * 16.0;                      // cents
+    const double uMul[3] { 1.0, std::pow (2.0, -det / 1200.0), std::pow (2.0, det * 1.07 / 1200.0) };
+    const float uSide[3] { 0.0f, -s.unison * 0.9f, s.unison * 0.9f };
+    const float copyGain = copies == 3 ? 1.0f / std::sqrt (1.0f + 2.0f * juce::jmin (1.0f, s.unison * 3.0f)) : 1.0f;
+    const float sideGain = copies == 3 ? juce::jmin (1.0f, s.unison * 3.0f) : 0.0f;
+
     const float sparkRate = 0.5f + s.sparkle * 10.0f;
     for (int k = 1; k <= maxPartials; ++k)
     {
@@ -105,23 +140,31 @@ void Voice::prepareChunk (const Settings& s, float theta, float bendSemis, float
             const float fallFloor = 1.0f - s.damp * 0.9f * rel;
             const float fall = fallFloor + (1.0f - fallFloor) * std::exp (-(float) time * (0.5f + s.damp * 6.0f) * rel);
             a *= rise * fall;
+            a *= filter (f);
 
             // GLOW: odd partials lean left, even right, and drift a few cents apart
             const float side = (k % 2 == 0 ? 1.0f : -1.0f) * s.glow * 0.85f * juce::jmin (1.0f, rel * 3.0f);
-            panL[i] = std::sqrt (0.5f * (1.0f - side));
-            panR[i] = std::sqrt (0.5f * (1.0f + side));
-            f *= std::pow (2.0, (k % 3 - 1) * s.glow * 7.0 * rel / 1200.0);
+            for (int u = 0; u < 3; ++u)
+            {
+                const float sd = juce::jlimit (-1.0f, 1.0f, side + uSide[u]);
+                const float g = (u == 0 ? 1.0f : sideGain) * copyGain;
+                panL[(size_t) u][i] = g * std::sqrt (0.5f * (1.0f - sd));
+                panR[(size_t) u][i] = g * std::sqrt (0.5f * (1.0f + sd));
+            }
+            f *= std::pow (2.0, (k % 3 - 1) * s.glow * 7.0 * rel / 1200.0) * driftMul;
         }
-        else { panL[i] = panR[i] = 0.7071f; }
+        else for (int u = 0; u < 3; ++u) panL[(size_t) u][i] = panR[(size_t) u][i] = 0.0f;
 
         target[i] = a;
-        const double w = twoPi * f / sr;
-        cs[i] = std::cos (w);
-        sn[i] = std::sin (w);
-        // keep the phasor on the unit circle
-        const double m = re[i] * re[i] + im[i] * im[i];
-        const double g = 1.5 - 0.5 * m;
-        re[i] *= g; im[i] *= g;
+        for (int u = 0; u < copies; ++u)
+        {
+            const double w = twoPi * f * uMul[u] / sr;
+            cs[(size_t) u][i] = std::cos (w);
+            sn[(size_t) u][i] = std::sin (w);
+            auto& x = re[(size_t) u][i]; auto& y = im[(size_t) u][i];
+            const double g = 1.5 - 0.5 * (x * x + y * y);     // keep the phasor on the unit circle
+            x *= g; y *= g;
+        }
     }
     // BODY: a sine an octave down, a little stronger for low notes
     {
@@ -163,21 +206,25 @@ void Voice::render (float* l, float* r, int n, const Settings& s, float theta, f
             const size_t i = (size_t) k;
             if (amp[i] < 1.0e-6f && target[i] < 1.0e-6f) { amp[i] = target[i]; continue; }
             const float da = (target[i] - amp[i]) * inv;
-            float a = amp[i];
-            double x = re[i], y = im[i];
-            const double c = cs[i], sN = sn[i];
-            const float pl = panL[i], pr = panR[i];
-            for (int j = 0; j < len; ++j)
+            for (int u = 0; u < copies; ++u)
             {
-                const double nx = x * c - y * sN;
-                y = x * sN + y * c;
-                x = nx;
-                a += da;
-                const float v = (float) y * a;
-                outL[j] += v * pl;
-                outR[j] += v * pr;
+                float a = amp[i];
+                double x = re[(size_t) u][i], y = im[(size_t) u][i];
+                const double c = cs[(size_t) u][i], sN = sn[(size_t) u][i];
+                const float pl = panL[(size_t) u][i], pr = panR[(size_t) u][i];
+                for (int j = 0; j < len; ++j)
+                {
+                    const double nx = x * c - y * sN;
+                    y = x * sN + y * c;
+                    x = nx;
+                    a += da;
+                    const float v = (float) y * a;
+                    outL[j] += v * pl;
+                    outR[j] += v * pr;
+                }
+                re[(size_t) u][i] = x; im[(size_t) u][i] = y;
             }
-            re[i] = x; im[i] = y; amp[i] = target[i];
+            amp[i] = target[i];
             levels[i] = juce::jmax (levels[i], target[i] * envBuf[len - 1] * 5.0f);
         }
         {
@@ -303,6 +350,13 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& 
 
     // the crystal turns (the same angle the screen shows)
     theta = std::fmod (theta + twoPi * settings.spin * (float) n / (float) sr, twoPi);
+
+    // DRIVE: warm saturation (tanh) that glues the partials together
+    if (settings.drive > 0.001f)
+    {
+        const float g = 1.0f + settings.drive * 6.0f, make = (1.0f + settings.drive * 1.2f) / g;
+        for (int i = 0; i < n; ++i) { l[i] = std::tanh (l[i] * g) * make; r[i] = std::tanh (r[i] * g) * make; }
+    }
 
     // ECHO: ping-pong, darker with every repeat
     if (! echoL.empty())

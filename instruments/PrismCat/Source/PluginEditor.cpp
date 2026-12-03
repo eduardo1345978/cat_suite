@@ -309,16 +309,16 @@ PrismCatEditor::PrismCatEditor (PrismCatProcessor& p) : processor (p)
     diceButton.setTooltip ("DICE: a new crystal (pad, bell or keys). Undo brings the old one back.");
     diceButton.onClick = [this] { processor.randomise(); };
 
-    // the 8 that shape the sound most
+    // the 10 that shape the sound most
     for (auto [id, cap] : std::initializer_list<std::pair<const char*, const char*>> {
-            { "shape", "CRYSTAL" }, { "refract", "REFRACT" }, { "clarity", "CLARITY" }, { "spin", "SPIN" },
-            { "sparkle", "SPARKLE" }, { "glow", "GLOW" }, { "body", "BODY" }, { "space", "SPACE" } })
+            { "shape", "CRYSTAL" }, { "refract", "REFRACT" }, { "cutoff", "CUTOFF" }, { "reso", "RESO" }, { "fenv", "F.ENV" },
+            { "unison", "UNISON" }, { "drive", "DRIVE" }, { "sparkle", "SPARKLE" }, { "glow", "GLOW" }, { "space", "SPACE" } })
         add (id, cap, accent);
     // the details
     for (auto [id, cap] : std::initializer_list<std::pair<const char*, const char*>> {
-            { "facets", "FACETS" }, { "depth", "LIGHT" }, { "air", "AIR" }, { "bloom", "BLOOM" }, { "damp", "DAMP" },
-            { "attack", "ATTACK" }, { "decay", "DECAY" }, { "sustain", "SUSTAIN" }, { "release", "RELEASE" },
-            { "echo", "ECHO" }, { "echotime", "TIME" }, { "level", "VOLUME" } })
+            { "facets", "FACETS" }, { "clarity", "CLARITY" }, { "spin", "SPIN" }, { "depth", "LIGHT" }, { "body", "BODY" }, { "air", "AIR" },
+            { "bloom", "BLOOM" }, { "damp", "DAMP" }, { "fdecay", "F.DECAY" }, { "attack", "ATTACK" }, { "decay", "DECAY" },
+            { "sustain", "SUSTAIN" }, { "release", "RELEASE" }, { "echo", "ECHO" }, { "echotime", "TIME" }, { "level", "VOLUME" } })
         add (id, cap, accent);
 
     keys.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xffd4d6dc));
@@ -356,10 +356,10 @@ void PrismCatEditor::resized()
     diceButton.setBounds (W - 28 - 80, 16, 80, 30);
 
     auto main = Rectangle<int> (40, 442, W - 80, 104);
-    const int mw = main.getWidth() / 8;
-    for (int i = 0; i < 8; ++i) knobs[i]->setBounds (main.removeFromLeft (mw).reduced (8, 0));
-    auto small = Rectangle<int> (40, 552, W - 80, 94);
-    const int sw = small.getWidth() / 12;
-    for (int i = 8; i < 20; ++i) knobs[i]->setBounds (small.removeFromLeft (sw).reduced (2, 0));
+    const int mw = main.getWidth() / 10;
+    for (int i = 0; i < 10; ++i) knobs[i]->setBounds (main.removeFromLeft (mw).reduced (6, 0));
+    auto small = Rectangle<int> (24, 552, W - 48, 94);
+    const int sw = small.getWidth() / 16;
+    for (int i = 10; i < 26; ++i) knobs[i]->setBounds (small.removeFromLeft (sw).reduced (2, 0));
     keys.setBounds (0, 650, W, 50);
 }

@@ -36,6 +36,8 @@ struct Settings
     float velBright = 0.5f, bendRange = 2.0f, level = 0.0f;
     float space = 0.35f, echo = 0.15f, echoTime = 0.375f;
     float body = 0.3f, air = 0.3f;
+    float cutoff = 18000.0f, reso = 0.0f, fenv = 0.0f, fdecay = 0.6f;   // FILTER over the partials, with its own envelope
+    float unison = 0.3f, drive = 0.15f;
 };
 
 /** Base amplitude of partial k (1-based) for a (fractional) crystal shape 0..4. */
@@ -62,8 +64,11 @@ private:
     void prepareChunk (const Settings&, float theta, float bendSemis, float modWheel, int chunk, juce::Random&);
     double sr = 48000.0;
     juce::ADSR env;
-    std::array<double, maxPartials> re {}, im {}, cs {}, sn {};
-    std::array<float, maxPartials> amp {}, target {}, panL {}, panR {}, spark {}, sparkTo {};
+    std::array<std::array<double, maxPartials>, 3> re {}, im {}, cs {}, sn {};   // 3 unison copies
+    std::array<float, maxPartials> amp {}, target {}, spark {}, sparkTo {};
+    std::array<std::array<float, maxPartials>, 3> panL {}, panR {};
+    int copies = 1;
+    float drift = 0.0f, driftTo = 0.0f;   // a few cents of slow analog wander
     double time = 0.0;          // seconds since the note started
     // BODY: a sine an octave below; AIR: band-passed noise, a breath / strike at the start of the note
     double subRe = 1.0, subIm = 0.0, subC = 1.0, subS = 0.0;
