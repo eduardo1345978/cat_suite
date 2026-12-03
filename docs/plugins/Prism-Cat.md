@@ -1,30 +1,25 @@
 # Prism-Cat
 
-**Instrument** · A crystal you play: an additive glass synth.
+**Instrument** · Strike or bow a real 3D object: physical modelling.
 
 ![Prism-Cat](../screenshots/prism.jpg)
 
 ## What it does
 
-> Instrument (VST3 > Synth). Load it, pick a preset and play.
+> Instrument (VST3 > Synth). Load it, pick a preset and play – or click the object to strike it.
 
-Every note is built from up to **48 pure sine harmonics**, like white light is built from colours. A 3D crystal decides how loud each one is, and it turns while you play: every face of the crystal is one harmonic and lights up when you hear it.
+Nobody picks the tones. The object is covered in a net of points joined by springs, and its natural vibrations (modes) are calculated from the physics: change the shape and the sound changes, exactly like a real bell, glass or metal bar.
 
-- **CRYSTAL** morphs between five crystals: tetrahedron (soft, like a triangle wave), cube (hollow, like a square), octahedron (bright, like a saw), dodecahedron (a vocal glow) and icosahedron (bells).
-- **REFRACT** pulls the harmonics apart, the way real glass and bells do. A little = glass, a lot = gongs.
-- **CLARITY** dark ... brilliant. **FACETS** how many harmonics (few = a glass flute, many = rich).
-- **SPIN** turns the crystal; **LIGHT** says how much the turning changes the sound. **SPARKLE** makes harmonics flicker on their own, **GLOW** spreads them left / right.
-- **CUTOFF / RESO / F.ENV / F.DECAY**: a 24 dB filter over the harmonics with a resonant peak and its own envelope (plucks, acid basses, swells).
-- **UNISON** 3 detuned copies spread left / right = fat. **DRIVE** warm saturation.
-- **BODY** a soft octave underneath. **AIR** the breath of glass when it is struck.
-- **BLOOM** high harmonics grow in later (the sound crystallises). **DAMP** high harmonics fade sooner (glass > felt).
-- **SPACE** a big soft reverb, **ECHO** a ping-pong echo.
-- **Drag the crystal**: left / right turns it, up / down bends the light (REFRACT). Double-click resets.
-- **DICE** makes a new crystal (pad, bell or keys); Undo brings the old one back.
+- **Click the object** to strike it right there; drag to turn it. The points glow as much as they vibrate – you *see* the sound.
+- **The object:** SHAPE (tetrahedron, cube, octahedron, dodecahedron, icosahedron), WIDTH, HEIGHT, TWIST, DENTS. Every change recalculates the physics.
+- **The material:** 10 materials to morph between – Glass, Crystal, Steel, Bronze, Aluminium, Ice, Ceramic, Wood, Bamboo, Stone – and 4 knobs to make your own: DECAY, DAMPING (how fast the highs die), STIFFNESS (a skin ... a rigid plate), IMPERFECT (the shimmer of a real, uneven object).
+- **The mallet:** HARDNESS (felt ... steel), POSITION (where you strike), SPREAD (every note a slightly different spot), VEL>HARD (play harder = brighter).
+- **BOW:** instead of striking, rub the object while the key is held – a wet finger on a glass, a stick on a singing bowl. PRESSURE (and the mod wheel / aftertouch) feeds it.
+- **DAMPER** mutes the object when you let go of a key (like a vibraphone). STEREO moves the two microphones apart. SPACE is a smooth room, ECHO a ping-pong echo.
 
-27 presets: *Supercrystal*, *Acid Prism*, *Hyper Pad*, pads (*Glass Cathedral*, *Aurora*, *Nebula Glass*), bells (*Diamond Bell*, *Temple Gong*, *Ice Kalimba*), keys, leads, plucks, basses and FX (*Shattered*, *Galaxy Drone*).
+24 presets: *Singing Bowl*, *Glass Harmonica*, *Gamelan*, *Temple Bell*, *Marimba Cube*, *Steel Tongue*, *Ice Cave*, *Broken Glass*, *Alien Object*, *Rubbed Stone* ...
 
-**Tip:** play *Temple Gong* low and slowly drag the crystal up and down – the gong changes metal under your hand.
+**Tip:** load *Glass Icosahedron*, hold one key and click different points of the object – the same note, a different colour every time.
 
 ---
 [All plug-ins](../README.md) · [Install](../Install.md) · [Every Cat can ...](../Every-Cat.md)

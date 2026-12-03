@@ -1,0 +1,389 @@
+#include "ModalEngine.h"
+
+namespace modal
+{
+namespace
+{
+    //                       name         base loss  loss/kHz  loss/kHz^2  stiffness  split (imperfection)
+    const Material materials[numMaterials] {
+        { "Glass",     2.0f, 0.35f, 0.05f,  0.85f, 0.0018f },
+        { "Crystal",   1.2f, 0.20f, 0.03f,  0.90f, 0.0010f },
+        { "Steel",     1.0f, 0.08f, 0.010f, 0.95f, 0.0012f },
+        { "Bronze",    0.7f, 0.15f, 0.020f, 0.92f, 0.0030f },
+        { "Aluminium", 1.6f, 0.12f, 0.015f, 0.93f, 0.0020f },
+        { "Ice",       3.5f, 1.20f, 0.25f,  0.80f, 0.0025f },
+        { "Ceramic",   4.0f, 0.80f, 0.15f,  0.82f, 0.0040f },
+        { "Wood",      5.0f, 4.00f, 1.20f,  0.70f, 0.0040f },
+        { "Bamboo",    3.5f, 2.50f, 0.80f,  0.72f, 0.0030f },
+        { "Stone",     9.0f, 2.00f, 0.40f,  0.90f, 0.0060f },
+    };
+
+    /** A repeatable "random" number -1..1 per mode (the object's own imperfection: the same every time you play). */
+    float modeJitter (int m)
+    {
+        juce::uint32 x = (juce::uint32) m * 2654435761u + 12345u;
+        x ^= x >> 13; x *= 0x5bd1e995u; x ^= x >> 15;
+        return (float) (x & 0xffff) / 32767.5f - 1.0f;
+    }
+
+    struct Blend { float a, b, c, stiff, split; };
+    Blend blendAt (float x)
+    {
+        x = juce::jlimit (0.0f, (float) (numMaterials - 1), x);
+        const int i = juce::jmin (numMaterials - 2, (int) x);
+        const float t = x - (float) i;
+        const auto& A = materials[i];
+        const auto& B = materials[i + 1];
+        auto lg = [t] (float p, float q) { return std::exp (std::log (p) * (1.0f - t) + std::log (q) * t); };
+        return { lg (A.a, B.a), lg (A.b, B.b), lg (A.c, B.c), A.stiff * (1.0f - t) + B.stiff * t, lg (A.split, B.split) };
+    }
+}
+
+const Material& material (int i) { return materials[juce::jlimit (0, numMaterials - 1, i)]; }
+juce::StringArray materialNames() { juce::StringArray n; for (auto& m : materials) n.add (m.name); return n; }
+
+//==============================================================================
+Engine::Engine() { current = builder.latest(); }
+
+void Engine::prepare (double sampleRate, int)
+{
+    sr = sampleRate > 0 ? sampleRate : 48000.0;
+    for (auto& v : voices) v.on = false;
+    fdn.prepare (sr);
+    const auto len = (size_t) (sr * 2.1);
+    echoL.assign (len, 0.0f);
+    echoR.assign (len, 0.0f);
+    echoPos = 0;
+}
+
+void Engine::strikeAt (int node, float velocity)
+{
+    pendingVel.store (velocity);
+    pendingNode.store (node);
+}
+
+Engine::Voice* Engine::voiceFor (int note, int channel)
+{
+    // the same key on a ringing voice: strike that same object again (the energy adds up, like a real one)
+    for (auto& v : voices) if (v.on && v.note == note && v.channel == channel) return &v;
+    for (auto& v : voices) if (! v.on) return &v;
+    Voice* best = nullptr;
+    for (auto& v : voices) if (! v.held && (best == nullptr || v.order < best->order)) best = &v;
+    if (best == nullptr) for (auto& v : voices) if (best == nullptr || v.order < best->order) best = &v;
+    return best;
+}
+
+void Engine::start (Voice& v, int note, float velocity, int channel, int node)
+{
+    if (! v.on || v.note != note)
+    {
+        v.re.fill (0.0f); v.im.fill (0.0f);
+        v.lp = 0.0f;
+    }
+    v.on = true; v.held = true; v.sustained = false;
+    v.note = note; v.channel = channel; v.velocity = velocity; v.order = ++orderCounter;
+    v.seed = (juce::uint32) (note * 7919 + (int) v.order * 31 + 1);
+
+    // where the mallet lands: POSITION, plus a little SPREAD so every note is a slightly different spot
+    if (node < 0 && current != nullptr)
+    {
+        const float pos = juce::jlimit (0.0f, 1.0f, settings.position + (rnd.nextFloat() * 2.0f - 1.0f) * settings.spread * 0.35f);
+        node = current->nodeFor (pos);
+    }
+    v.node = juce::jmax (0, node);
+    lastNode.store (v.node);
+    strikes.fetch_add (1);
+    lastHit.store (velocity);
+
+    // the mallet: a harder strike = a shorter contact = a brighter sound (0.15 .. 3.2 ms)
+    const float h = juce::jlimit (0.0f, 1.0f, settings.hardness + settings.velHard * (velocity - 0.6f) * 0.8f);
+    const float tau = 0.003f * (1.0f - h) * (1.0f - h) + 0.00015f;
+    v.contactLen = juce::jmax (2, (int) (tau * sr));
+    v.contactPos = settings.bow > 0.99f ? v.contactLen : 0;           // pure bowing: no strike
+    v.contactSum = 0.0f;
+    for (int i = 0; i < v.contactLen; ++i) v.contactSum += std::sin (juce::MathConstants<float>::pi * (i + 0.5f) / (float) v.contactLen);
+    v.bowTarget = settings.bow;
+    v.bowAmt = 0.0f;
+    updateVoice (v);
+}
+
+void Engine::updateVoice (Voice& v)
+{
+    if (current == nullptr) return;
+    const auto& M = *current;
+    const Blend mat = blendAt (settings.material);
+    const float p = juce::jlimit (0.5f, 1.0f, mat.stiff + (settings.stiffness - 0.5f) * 0.4f);
+    const float decayMul = std::pow (4.0f, (settings.decay - 0.5f) * 2.0f);        // 0.25x .. 4x as long
+    const float dampMul = std::pow (4.0f, (settings.damping - 0.5f) * 2.0f);       // highs die 0.25x .. 4x as fast
+    const float split = mat.split * std::pow (4.0f, (settings.imperfection - 0.5f) * 2.0f);
+    const bool damped = ! v.held && ! v.sustained;
+    const float damperLoss = damped ? settings.damper * settings.damper * 60.0f : 0.0f;
+    const double f0 = 440.0 * std::pow (2.0, (v.note - 69 + bend * settings.bendRange) / 12.0);
+    const float width = settings.stereo;
+
+    int count = 0;
+    for (int m = 0; m < maxModes; ++m)
+    {
+        const size_t i = (size_t) m;
+        const float e = M.eigen[i];
+        double f = e > 0.0f ? f0 * std::pow ((double) e, (double) p) : 0.0;
+        f *= 1.0 + (double) (split * modeJitter (m));
+        if (e <= 0.0f || f >= sr * 0.45)
+        {
+            v.cr[i] = v.ci[i] = v.gl[i] = v.gr[i] = v.push[i] = 0.0f;
+            continue;
+        }
+        count = m + 1;
+        const float k = (float) (f / 1000.0);
+        const float loss = (mat.a + (mat.b * k + mat.c * k * k) * dampMul) / decayMul + damperLoss;
+        const double radius = std::exp (-loss / sr);
+        const double w = juce::MathConstants<double>::twoPi * f / sr;
+        v.cr[i] = (float) (radius * std::cos (w));
+        v.ci[i] = (float) (radius * std::sin (w));
+        // pushed as much as the object moves where it is struck; heard as much as it moves at the microphones
+        const float ratio = (float) (f / f0);
+        v.push[i] = M.at (v.node, m) * std::pow (ratio, -0.25f);
+        const float sl = M.at (M.micL, m), sr2 = M.at (M.micR, m);
+        const float centre = 0.5f * (std::abs (sl) + std::abs (sr2));
+        v.gl[i] = centre * (1.0f - width) + sl * width;
+        v.gr[i] = centre * (1.0f - width) + sr2 * width;
+    }
+    v.modes = count;
+}
+
+void Engine::renderVoice (Voice& v, float* l, float* r, int n)
+{
+    const float strikeGain = v.velocity * 0.9f;
+    const float bowGain = settings.bowPressure * (0.5f + 0.5f * v.velocity) * (0.6f + 0.8f * juce::jmax (wheel, pressure));
+    float energy = 0.0f;
+    for (int j = 0; j < n; ++j)
+    {
+        // the force on the object this sample: the mallet's half-sine pulse, and / or the bow's friction noise
+        float force = 0.0f, tick = 0.0f;
+        if (v.contactPos < v.contactLen)
+        {
+            const float s = std::sin (juce::MathConstants<float>::pi * (v.contactPos + 0.5f) / (float) v.contactLen) / v.contactSum;
+            force += s * strikeGain * 40.0f;
+            tick = (s - v.tickPrev) * strikeGain * 6.0f;               // the mallet's own little "tick"
+            v.tickPrev = s;
+            ++v.contactPos;
+        }
+        v.bowAmt += ((v.held || v.sustained ? v.bowTarget : 0.0f) - v.bowAmt) * 0.0004f;   // the bow swells in / out slowly
+        if (v.bowAmt > 1.0e-4f)
+        {
+            v.seed = v.seed * 1664525u + 1013904223u;
+            const float noise = (float) (int) v.seed * (1.0f / 2147483648.0f);
+            v.lp += (noise - v.lp) * 0.25f;                            // friction noise, a bit darker than white
+            force += v.lp * v.bowAmt * bowGain * 0.25f;
+        }
+        float outL = tick, outR = tick;
+        for (int m = 0; m < v.modes; ++m)
+        {
+            const size_t i = (size_t) m;
+            const float x = v.re[i] + force * v.push[i];
+            const float y = v.im[i];
+            const float nx = x * v.cr[i] - y * v.ci[i];
+            const float ny = x * v.ci[i] + y * v.cr[i];
+            v.re[i] = nx; v.im[i] = ny;
+            outL += ny * v.gl[i];
+            outR += ny * v.gr[i];
+        }
+        l[j] += outL * 0.012f;
+        r[j] += outR * 0.012f;
+    }
+    for (int m = 0; m < v.modes; ++m)
+    {
+        const size_t i = (size_t) m;
+        const float a = v.re[i] * v.re[i] + v.im[i] * v.im[i];
+        energy += a;
+        const float shown = std::sqrt (a) * 0.6f;
+        if (shown > modeLevel[i].load (std::memory_order_relaxed)) modeLevel[i].store (shown, std::memory_order_relaxed);
+    }
+    if (energy < 1.0e-9f && v.contactPos >= v.contactLen && v.bowAmt < 1.0e-4f && ! v.held && ! v.sustained) { v.on = false; v.note = -1; }
+}
+
+void Engine::handle (const juce::MidiMessage& m)
+{
+    if (m.isNoteOn())
+    {
+        if (auto* v = voiceFor (m.getNoteNumber(), m.getChannel())) start (*v, m.getNoteNumber(), m.getFloatVelocity(), m.getChannel(), -1);
+    }
+    else if (m.isNoteOff())
+    {
+        for (auto& v : voices)
+            if (v.on && v.held && v.note == m.getNoteNumber() && v.channel == m.getChannel())
+            {
+                v.held = false;
+                v.sustained = pedal;
+                updateVoice (v);          // the damper falls on it
+            }
+    }
+    else if (m.isSustainPedalOn())  pedal = true;
+    else if (m.isSustainPedalOff())
+    {
+        pedal = false;
+        for (auto& v : voices) if (v.sustained) { v.sustained = false; updateVoice (v); }
+    }
+    else if (m.isAllNotesOff() || m.isAllSoundOff())
+    {
+        pedal = false;
+        for (auto& v : voices) if (v.on) { v.held = v.sustained = false; updateVoice (v); }
+    }
+    else if (m.isPitchWheel()) bend = ((float) m.getPitchWheelValue() - 8192.0f) / 8192.0f;
+    else if (m.isController() && m.getControllerNumber() == 1) wheel = (float) m.getControllerValue() / 127.0f;
+    else if (m.isChannelPressure()) pressure = (float) m.getChannelPressureValue() / 127.0f;
+}
+
+void Engine::renderRange (float* l, float* r, int n)
+{
+    if (n <= 0) return;
+    int on = 0;
+    for (auto& v : voices) if (v.on) ++on;
+    const float want = 1.0f / std::sqrt (1.0f + 0.25f * (float) juce::jmax (0, on - 1));
+    for (auto& v : voices) if (v.on) renderVoice (v, l, r, n);
+    const float coef = want < polyGain ? 0.3f : 0.01f;
+    for (int i = 0; i < n; ++i)
+    {
+        if ((i & 15) == 0) polyGain += (want - polyGain) * coef;
+        l[i] *= polyGain; r[i] *= polyGain;
+    }
+}
+
+void Engine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& midi)
+{
+    const int n = buffer.getNumSamples();
+    buffer.clear();
+    float* l = buffer.getWritePointer (0);
+    std::vector<float> dummy;
+    float* r = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
+    if (r == nullptr) { dummy.assign ((size_t) n, 0.0f); r = dummy.data(); }
+
+    // a new shape finished in the background: re-tune every ringing voice to it
+    if (auto latest = builder.latest(); latest != current)
+    {
+        current = latest;
+        for (auto& v : voices) if (v.on) { v.node = juce::jmin (v.node, (int) current->nodes.size() - 1); updateVoice (v); }
+    }
+    else for (auto& v : voices) if (v.on) updateVoice (v);      // knobs / bend may have moved
+
+    for (auto& lv : modeLevel) lv.store (lv.load (std::memory_order_relaxed) * 0.85f, std::memory_order_relaxed);
+
+    // a strike from the screen
+    if (const int node = pendingNode.exchange (-1); node >= 0 && current != nullptr)
+    {
+        static int notePick = 0;
+        const int note = 60;
+        juce::ignoreUnused (notePick);
+        if (auto* v = voiceFor (note, 17)) { start (*v, note, pendingVel.load(), 17, juce::jmin (node, (int) current->nodes.size() - 1)); v->held = false; updateVoice (*v); }
+    }
+
+    int pos = 0;
+    for (const auto meta : midi)
+    {
+        const int at = juce::jlimit (0, n, meta.samplePosition);
+        renderRange (l + pos, r + pos, at - pos);
+        pos = at;
+        handle (meta.getMessage());
+    }
+    renderRange (l + pos, r + pos, n - pos);
+
+    // ECHO: ping-pong, darker with every repeat
+    if (settings.echo > 0.001f && ! echoL.empty())
+    {
+        echoTimeNow += (settings.echoTime - echoTimeNow) * 0.05f;
+        const int len = (int) echoL.size();
+        const int d = juce::jlimit (1, len - 1, (int) (echoTimeNow * sr));
+        const float fb = 0.4f, mix = settings.echo * 0.45f;
+        for (int i = 0; i < n; ++i)
+        {
+            int rp = echoPos - d; if (rp < 0) rp += len;
+            const float el = echoL[(size_t) rp], er = echoR[(size_t) rp];
+            echoLp += (er - echoLp) * 0.35f;  echoLpR += (el - echoLpR) * 0.35f;
+            echoL[(size_t) echoPos] = (l[i] + r[i]) * 0.5f + echoLp * fb;
+            echoR[(size_t) echoPos] = echoLpR * fb;
+            l[i] += el * mix; r[i] += er * mix;
+            if (++echoPos >= len) echoPos = 0;
+        }
+    }
+    fdn.process (l, r, n, settings.space);
+
+    // level and a soft ceiling: hard strikes round off instead of clipping
+    const float g = juce::Decibels::decibelsToGain (settings.level);
+    float peak = 0.0f;
+    for (int i = 0; i < n; ++i)
+        for (float* s : { l + i, r + i })
+        {
+            float x = *s * g;
+            const float ax = std::abs (x);
+            if (ax > 0.8f) x = std::copysign (0.8f + 0.2f * std::tanh ((ax - 0.8f) / 0.2f), x);
+            if (! std::isfinite (x)) x = 0.0f;
+            *s = x;
+            peak = juce::jmax (peak, std::abs (x));
+        }
+    outLevel.store (peak);
+}
+
+//==============================================================================
+void Engine::Fdn::prepare (double sampleRate)
+{
+    rate = sampleRate;
+    static const int base[8] { 1123, 1381, 1597, 1831, 2053, 2339, 2617, 2963 };
+    for (int i = 0; i < 8; ++i)
+    {
+        len[(size_t) i] = (int) (base[i] * sampleRate / 48000.0);
+        line[(size_t) i].assign ((size_t) len[(size_t) i] + 1, 0.0f);
+        pos[(size_t) i] = 0;
+        damp[(size_t) i] = 0.0f;
+    }
+    ap1.assign ((size_t) (int) (241 * sampleRate / 48000.0), 0.0f);
+    ap2.assign ((size_t) (int) (373 * sampleRate / 48000.0), 0.0f);
+    ap1p = ap2p = 0;
+}
+
+void Engine::Fdn::process (float* l, float* r, int n, float amount)
+{
+    if (amount < 0.001f) return;
+    const float t = 1.2f + amount * 4.5f;               // T60 1.2 .. 5.7 s
+    const float wet = amount * 0.5f;
+    std::array<float, 8> g;
+    for (int i = 0; i < 8; ++i) g[(size_t) i] = std::pow (10.0f, -3.0f * (float) len[(size_t) i] / (float) (t * rate));
+    for (int s = 0; s < n; ++s)
+    {
+        // input: mono, through two all-pass diffusers (smears the attack into a cloud)
+        float in = (l[s] + r[s]) * 0.5f;
+        auto allpass = [] (std::vector<float>& buf, int& p, float x, float k)
+        {
+            const float y = buf[(size_t) p];
+            const float o = -k * x + y;
+            buf[(size_t) p] = x + k * o;
+            if (++p >= (int) buf.size()) p = 0;
+            return o;
+        };
+        in = allpass (ap1, ap1p, in, 0.6f);
+        in = allpass (ap2, ap2p, in, 0.6f);
+
+        std::array<float, 8> o;
+        float sum = 0.0f;
+        for (int i = 0; i < 8; ++i)
+        {
+            const size_t k = (size_t) i;
+            int rp = pos[k] - len[k]; if (rp < 0) rp += (int) line[k].size();
+            float y = line[k][(size_t) rp];
+            damp[k] += (y - damp[k]) * 0.45f;            // each trip around darkens the tail a little
+            o[k] = damp[k] * g[k];
+            sum += o[k];
+        }
+        const float h = sum * (2.0f / 8.0f);              // Householder mixing: every line feeds every other
+        for (int i = 0; i < 8; ++i)
+        {
+            const size_t k = (size_t) i;
+            line[k][(size_t) pos[k]] = o[k] - h + in * (i % 2 == 0 ? 0.5f : -0.5f);
+            if (++pos[k] >= (int) line[k].size()) pos[k] = 0;
+        }
+        const float outL = o[0] - o[2] + o[4] - o[6] + o[1] * 0.5f;
+        const float outR = o[1] - o[3] + o[5] - o[7] + o[2] * 0.5f;
+        l[s] += outL * wet;
+        r[s] += outR * wet;
+    }
+}
+} // namespace modal

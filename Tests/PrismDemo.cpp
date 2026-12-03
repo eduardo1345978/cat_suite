@@ -31,7 +31,7 @@ int main (int argc, char** argv)
         p->setCurrentProgram (idx);
         const bool bass = String (p->getProgramName (idx)).containsIgnoreCase ("Bass") || String (p->getProgramName (idx)).containsIgnoreCase ("Sub");
         const int total = (int) (sr * secsPer);
-        float peak = 0, prevL = 0; bool bad = false; float maxJump = 0;
+        float peak = 0, prevL = 0; bool bad = false; float maxJump = 0; double sumSq = 0; long cnt = 0;
         AudioBuffer<float> buf (2, block);
         for (int pos = 0; pos < total; pos += block)
         {
@@ -56,6 +56,7 @@ int main (int argc, char** argv)
                 if (! std::isfinite (l) || ! std::isfinite (r)) bad = true;
                 peak = jmax (peak, std::abs (l), std::abs (r));
                 maxJump = jmax (maxJump, std::abs (l - prevL)); prevL = l;
+                if (pos < (int) (sr * (secsPer - 2.0))) { sumSq += 0.5 * (l * l + r * r); ++cnt; }
             }
             for (int ch = 0; ch < 2; ++ch) all.copyFrom (ch, writePos + pos, buf, ch, 0, n);
         }
@@ -67,7 +68,7 @@ int main (int argc, char** argv)
         peakAll = jmax (peakAll, peak);
         const bool ok = ! bad && peak <= 1.0f && maxJump < 0.9f;
         if (! ok) ++fails;
-        std::cout << (ok ? "ok   " : "FAIL ") << String (p->getProgramName (idx)).paddedRight (' ', 18) << " peak " << String (peak, 3) << "  jump " << String (maxJump, 3) << (bad ? "  NaN!" : "") << "\n";
+        std::cout << (ok ? "ok   " : "FAIL ") << String (p->getProgramName (idx)).paddedRight (' ', 18) << " peak " << String (peak, 3) << "  jump " << String (maxJump, 3) << "  rmsdb " << String (Decibels::gainToDecibels ((float) std::sqrt (sumSq / jmax (1L, cnt))), 1) << (bad ? "  NaN!" : "") << "\n";
     }
     all.setSize (2, writePos, true);
     WavAudioFormat wav;

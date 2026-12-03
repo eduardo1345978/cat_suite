@@ -42,7 +42,7 @@ const std::vector<Item>& catalog()
         { "Master-Cat", "Master-Cat", "Mastering with an assistant that listens and explains", Kind::Plugin, 0xff36c5f0 },
         { "Pinball-Cat", "Pinball-Cat", "Music from a pinball table: every bumper is a note", Kind::Plugin, 0xffff3d9a },
         { "Fat-Cat", "Fat-Cat", "A big fat hybrid synth: 11 oscillators, matrix, arp, sequencer", Kind::Plugin, 0xffff7a1a },
-        { "Prism-Cat", "Prism-Cat", "A crystal you play: additive glass synth with 48 harmonics", Kind::Plugin, 0xff8fd3ff },
+        { "Prism-Cat", "Prism-Cat", "Strike or bow a real 3D object: physical modelling", Kind::Plugin, 0xff8fd3ff },
         { "Chord-Cat Pro", "Chord-Cat Pro", "Every parameter, exact numbers, meters, A / B", Kind::Plugin, 0xffff8a2a, false, true },
         { "Patt-Cat Pro", "Patt-Cat Pro", "Every parameter, exact numbers, meters, A / B", Kind::Plugin, 0xffffd23f, false, true },
         { "Bend-Cat Pro", "Bend-Cat Pro", "Every parameter, exact numbers, meters, A / B", Kind::Plugin, 0xff9db4ff, false, true },

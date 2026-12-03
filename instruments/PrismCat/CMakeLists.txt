@@ -15,8 +15,9 @@ endif()
 cat_add_synth_plugin(PrismCat
     PRODUCT_NAME "Prism-Cat"
     PLUGIN_CODE  Prz1
-    DESCRIPTION  "A crystal you play: additive glass synth"
+    DESCRIPTION  "Strike or bow a real 3D object: physical modelling"
     SOURCES
-        Source/PrismEngine.cpp
+        Source/ModalModel.cpp
+        Source/ModalEngine.cpp
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp)

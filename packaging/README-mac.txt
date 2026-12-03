@@ -51,7 +51,7 @@ What is inside (folder VST3):
     Master-Cat - mastering with an assistant: it listens, sets EQ, dynamics, width and loudness, and explains why
     Pinball-Cat - music from a pinball table: balls hit bumpers, every bumper is a note, the flippers kick on the beat
     Fat-Cat - a big fat hybrid synth like a hardware box: 11 oscillator kinds, unison, a ladder filter, a mod matrix, arp and sequencer
-    Prism-Cat - a crystal you play: an additive glass synth, 48 harmonics shaped by a turning 3D crystal
+    Prism-Cat - strike or bow a real 3D object: physical modelling of glass, metal, wood and stone
                  glide up forever (a Shepard spiral), or filters sweep through it; in time with the song, its own endless tone
     Negative   - a photo you can hear: a photo becomes sound (its spectrogram shows the photo),
                  exact / musical / texture, paint and write text on it, hide it in a song; an instrument, and a program (Negative.exe)

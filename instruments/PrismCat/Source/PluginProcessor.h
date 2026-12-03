@@ -5,10 +5,10 @@
 #include "SafetyLimiter.h"
 #include "PresetBar.h"
 #include "MidiLearn.h"
-#include "PrismEngine.h"
+#include "ModalEngine.h"
 #include <map>
 
-/** Prism-Cat: a crystal you play. MIDI in -> 12 additive voices (48 partials each) -> echo -> reverb -> stereo out. */
+/** Prism-Cat: strike (or bow) a real 3D object. MIDI in -> 16 voices x 96 physical modes -> echo -> room -> stereo out. */
 class PrismCatProcessor : public juce::AudioProcessor, public cat::ComputerKeyboardTarget
 {
 public:
@@ -48,7 +48,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     cat::MidiLearnManager midiLearn { *this };
-    prism::Engine engine;
+    modal::Engine engine;
     juce::MidiKeyboardState& keyboard = keyboardState;
 
     cat::PresetManager presetManager { *this, "Prism-Cat",
