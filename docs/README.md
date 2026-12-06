@@ -21,6 +21,7 @@
 | [**Micro-Cat**](plugins/Micro-Cat.md) | Microtonal tunings: 37 tunings, its own sound, MPE and MTS-ESP. |
 | [**Hum-Cat**](plugins/Hum-Cat.md) | Sing or hum a tune and get lead, chords, bass and drums. |
 | [**Phase-Cat**](plugins/Phase-Cat.md) | Drifting, phasing rhythms (Steve Reich, Risset) for drums. |
+| [**Freak-Cat**](plugins/Freak-Cat.md) | A remote and a brain for the Arturia MicroFreak: every control on screen (both ways), RANDOM, SPICY, MORPH, three modulators. |
 
 ### Instruments (they make sound)
 
