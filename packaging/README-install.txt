@@ -42,6 +42,7 @@ What is inside (folder VST3):
     Pinball-Cat - music from a pinball table: balls hit bumpers, every bumper is a note, the flippers kick on the beat
     Fat-Cat - a big fat hybrid synth like a hardware box: 11 oscillator kinds, unison, a ladder filter, a mod matrix, arp and sequencer
     Prism-Cat - strike or bow a real 3D object: physical modelling of glass, metal, wood and stone
+    Drift-Cat - an ambient machine: loops of different lengths that never repeat, drones, smear, shimmer, tape and a long room
                  glide up forever (a Shepard spiral), or filters sweep through it; in time with the song, its own endless tone
     Negative   - a photo you can hear: a photo becomes sound (its spectrogram shows the photo),
                  exact / musical / texture, paint and write text on it, hide it in a song; an instrument, and a program (Negative.exe)
