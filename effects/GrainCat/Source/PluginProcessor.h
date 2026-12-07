@@ -1,0 +1,58 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "PresetBar.h"
+#include "MidiLearn.h"
+#include "GrainEngine.h"
+#include <map>
+
+/** Grain-Cat: a granulator for any track (see GrainEngine.h). */
+class GrainCatProcessor : public juce::AudioProcessor
+{
+public:
+    GrainCatProcessor();
+    ~GrainCatProcessor() override = default;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout&) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlock;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "Grain-Cat"; }
+    bool acceptsMidi() const override  { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 2.0; }
+
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return juce::jmax (0, currentPreset.load()); }
+    void setCurrentProgram (int i) override { applyPreset (i); }
+    const juce::String getProgramName (int i) override;
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    struct Preset { const char* name; const char* category; std::vector<std::pair<const char*, float>> values; };
+    static const std::vector<Preset>& presets();
+    void applyPreset (int index);
+    void randomise();
+    std::atomic<int> currentPreset { 0 };
+
+    juce::AudioProcessorValueTreeState apvts;
+    cat::MidiLearnManager midiLearn { *this };
+    grain::Engine engine;
+    cat::PresetManager presetManager { *this, "Grain-Cat",
+        { [] { juce::StringArray n; for (auto& p : presets()) n.add (p.name); return n; },
+          [this] (int i) { applyPreset (i); }, [this] { return currentPreset.load(); } } };
+    float p (const char* id) const;
+
+private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    std::map<std::string, std::atomic<float>*> refs;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GrainCatProcessor)
+};

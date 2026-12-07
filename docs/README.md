@@ -48,6 +48,7 @@
 | | |
 |---|---|
 | [**Echo-Cat**](plugins/Echo-Cat.md) | Tape echo and space: ping-pong, duck, freeze, reverse. |
+| [**Grain-Cat**](plugins/Grain-Cat.md) | A pure granulator for any track: 8 s memory, up to 160 grains, pitch (free / octaves / fifths), reverse, FREEZE, feedback. |
 | [**Molten**](plugins/Molten.md) | Melts any sound into something warm and fat (HEAT, DRIP, WOBBLE). |
 | [**Swarm**](plugins/Swarm.md) ⭐ | A granular organism: the sound becomes a living cloud of grains. |
 | [**Vortex**](plugins/Vortex.md) | The sound rises (or falls) forever: an endless Shepard spiral. |
