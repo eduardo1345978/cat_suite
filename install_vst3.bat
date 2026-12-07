@@ -12,7 +12,7 @@ if not exist "%DEST%" mkdir "%DEST%"
 if not exist "%APPS%\Hub Cats" mkdir "%APPS%\Hub Cats"
 set "LOG=%~dp0install_log.txt"
 echo Installing to %DEST% > "%LOG%"
-for %%C in (Chord Patt Bend Drum Orbit Sing Bass Glide Talk Life Muse Echo Micro Phase Hum Glitch Gate Halo Hero Chop Master Pinball Fat Prism Drift Freak Grain) do call :plugin %%C
+for %%C in (Chord Patt Bend Drum Orbit Sing Bass Glide Talk Life Muse Echo Micro Phase Glitch Gate Halo Hero Chop Master Pinball Fat Prism Drift Freak Grain) do call :plugin %%C
 call :fx Molten
 call :fx Swarm
 call :fx Vortex
@@ -32,8 +32,8 @@ if exist "%SRC%" (xcopy /E /I /Y "%SRC%" "%DEST%\Poly-Board.vst3" >> "%LOG%" 2>&
 call :app CatLoop Cat-Loop.exe
 copy /Y "packaging\Cat-Ocean-YouTube-Description.txt" "%APPS%\" >> "%LOG%" 2>&1
 echo INSTALL FINISHED >> "%LOG%"
-rem the Pro versions, if they were built ("X Pro.vst3")
-for /d %%D in (build\*) do for /d %%A in ("%%D\*Pro_artefacts") do for /d %%P in ("%%A\Release\VST3\*.vst3") do xcopy /E /I /Y "%%P" "%DEST%\%%~nxP" >> "%LOG%" 2>&1
+rem the Pro versions: only when build_and_install.bat was told to build them (PRO=yes); old Pro builds lying in build\ are ignored
+if /i "%PRO%"=="yes" for /d %%D in (build\*) do for /d %%A in ("%%D\*Pro_artefacts") do for /d %%P in ("%%A\Release\VST3\*.vst3") do xcopy /E /I /Y "%%P" "%DEST%\%%~nxP" >> "%LOG%" 2>&1
 exit /b 0
 
 
