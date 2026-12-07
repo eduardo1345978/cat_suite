@@ -5,19 +5,37 @@
 #include "CatWidgets.h"
 #include "PresetBar.h"
 
-/** The memory (the last 8 s, newest on the right) and every grain as a glowing dot where it reads. */
+/** The memory (the last 8 s, newest on the right) and every grain: left/right = where it reads, up/down = its pitch,
+    a tail = its direction (pink = backwards), brightness = how loud it is right now. */
 class MemoryView : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
     explicit MemoryView (GrainCatProcessor& p) : processor (p)
     {
-        setTooltip ("THE MEMORY: the last 8 seconds of the input, newest on the right. Every dot is a grain reading there. FREEZE stops the recording.");
-        startTimerHz (30);
+        setTooltip ("THE MEMORY: the last 8 seconds of the input, newest on the right. Every dot is a grain: "
+                    "where it reads (left / right), its pitch (up / down), pink = backwards. FREEZE stops the recording.");
+        startTimerHz (40);
     }
     void paint (juce::Graphics&) override;
 private:
-    void timerCallback() override { repaint(); }
+    void timerCallback() override;
     GrainCatProcessor& processor;
+    struct Spark { juce::Point<float> p; float life, size; bool rev; };
+    std::vector<Spark> sparks;
+    float shownPos = -1.0f;
+};
+
+/** A tiny picture of one LFO: its shape scrolling past. */
+class LfoScope : public juce::Component, private juce::Timer
+{
+public:
+    LfoScope (GrainCatProcessor& p, int index) : processor (p), k (index) { startTimerHz (30); }
+    void paint (juce::Graphics&) override;
+private:
+    void timerCallback() override { history[(size_t) head] = processor.lfoValue[(size_t) k].load(); head = (head + 1) % (int) history.size(); repaint(); }
+    GrainCatProcessor& processor;
+    int k, head = 0;
+    std::array<float, 90> history {};
 };
 
 class GrainLaf : public cat::CatLookAndFeel
@@ -26,7 +44,7 @@ public:
     void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&) override;
 };
 
-class GrainCatEditor : public juce::Component
+class GrainCatEditor : public juce::Component, private juce::Timer
 {
 public:
     explicit GrainCatEditor (GrainCatProcessor&);
@@ -34,16 +52,18 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 private:
+    void timerCallback() override;
     struct Section { juce::String title; juce::Rectangle<int> r; };
     std::vector<Section> sections;
     GrainCatProcessor& processor;
     GrainLaf laf;
     cat::PresetBar presetBar { processor.presetManager, "" };
     MemoryView memory { processor };
+    LfoScope scope1 { processor, 0 }, scope2 { processor, 1 };
     juce::TextButton diceButton { "DICE" };
-    std::unique_ptr<cat::ParamToggle> freezeToggle;
+    juce::OwnedArray<cat::ParamToggle> toggles;
     juce::OwnedArray<cat::Knob> knobs;
-    std::unique_ptr<cat::ParamCombo> modeCombo;
+    juce::OwnedArray<cat::ParamCombo> combos;
     std::map<juce::String, juce::Component*> byId;
     void place (const juce::String& id, juce::Rectangle<int> r) { if (auto* c = byId[id]) c->setBounds (r); }
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GrainCatEditor)

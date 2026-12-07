@@ -33,7 +33,18 @@ int main (int argc, char** argv)
             const int n = jmin (block, total - pos);
             buf.setSize (2, n, false, false, true); buf.clear();
             for (int c = 0; c < 2; ++c) if (pos < src.getNumSamples()) buf.copyFrom (c, 0, src, c, pos, jmin (n, src.getNumSamples() - pos));
-            MidiBuffer m; p->processBlock (buf, m);
+            // a slow chord progression on the keys (only heard by presets with KEYS on): Am, F, C, G, 2 s each, 0.4 s gap
+            MidiBuffer m;
+            static const int chords[4][3] { { 57, 60, 64 }, { 53, 57, 60 }, { 60, 64, 67 }, { 55, 59, 62 } };
+            const int step = (int) (2.0 * sr);
+            for (int i = 0; i < n; ++i)
+            {
+                const int t = pos + i, c = (t / step) % 4, prev = (c + 3) % 4;
+                if (t % step == 0) { for (int k = 0; k < 3; ++k) m.addEvent (MidiMessage::noteOff (1, chords[prev][k]), i);
+                                     for (int k = 0; k < 3; ++k) m.addEvent (MidiMessage::noteOn (1, chords[c][k], (uint8) 100), i); }
+                if (t % step == (int) (1.6 * sr)) for (int k = 0; k < 3; ++k) m.addEvent (MidiMessage::noteOff (1, chords[c][k]), i);
+            }
+            p->processBlock (buf, m);
             for (int c = 0; c < 2; ++c) for (int i = 0; i < n; ++i)
             { const float v = buf.getSample (c, i); if (! std::isfinite (v)) bad = true; peak = jmax (peak, std::abs (v)); ss += v * v; out.setSample (c, pos + i, v); }
         }

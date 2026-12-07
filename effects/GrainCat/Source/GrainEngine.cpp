@@ -1,4 +1,5 @@
 #include "GrainEngine.h"
+#include <algorithm>
 
 namespace grain
 {
@@ -10,6 +11,10 @@ void Engine::prepare (double sampleRate, int blockSize)
     memR.assign ((size_t) memLen, 0.0f);
     toneFilter.prepare ({ sr, (juce::uint32) juce::jmax (16, blockSize), 2 });
     toneFilter.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
+    wetL.assign ((size_t) juce::jmax (16, blockSize) * 2, 0.0f);
+    wetR.assign (wetL.size(), 0.0f);
+    reverb.prepare ({ sr, (juce::uint32) juce::jmax (16, blockSize) * 2, 2 });
+    held.reserve (32);
     reset();
 }
 
@@ -22,6 +27,8 @@ void Engine::reset()
     untilNext = 0.0;
     fbL = fbR = 0.0f;
     toneFilter.reset();
+    reverb.reset();
+    held.clear(); gate = 0.0f; lastSlot = -1;
     for (auto& o : overview) o.store (0.0f);
     for (auto& p : grainPos) p.store (-1.0f);
 }
@@ -49,6 +56,29 @@ float Engine::windowAt (float x) const
     return 1.0f;
 }
 
+void Engine::noteOn (int note, float velocity)
+{
+    noteOff (note);
+    if (held.size() < 32) held.push_back ({ note, juce::jlimit (0.05f, 1.0f, velocity) });
+}
+
+void Engine::noteOff (int note)
+{
+    held.erase (std::remove_if (held.begin(), held.end(), [note] (const Held& h) { return h.note == note; }), held.end());
+}
+
+/** Snap a pitch to the chosen scale (semitones from the root). */
+float Engine::quantise (float semis) const
+{
+    static const std::vector<int> scales[] { { 0,2,4,5,7,9,11 }, { 0,2,3,5,7,8,10 }, { 0,2,4,7,9 }, { 0,2,3,5,7,9,10 }, { 0,1,5,7,8 }, { 0,2,4,6,8,10 } };
+    const auto& sc = scales[juce::jlimit (0, 5, settings.scale)];
+    const float oct = std::floor (semis / 12.0f);
+    const float in = semis - oct * 12.0f;
+    float best = 0.0f, bestD = 99.0f;
+    for (int d : sc) for (int o = 0; o <= 1; ++o) { const float v = (float) d + 12.0f * (float) o; if (std::abs (v - in) < bestD) { bestD = std::abs (v - in); best = v; } }
+    return oct * 12.0f + best;
+}
+
 void Engine::spawn()
 {
     Grain* g = nullptr;
@@ -62,7 +92,7 @@ void Engine::spawn()
     if (s.pitchSpread > 0.0f)
     {
         const float r = (rnd.nextFloat() * 2.0f - 1.0f) * s.pitchSpread;
-        if (s.pitchMode == 0) semis += r;
+        if (s.pitchMode == 0 || s.pitchMode == 3) semis += r;
         else
         {
             static const float octs[] { -24, -12, 0, 12, 24 }, fifths[] { -24, -17, -12, -5, 0, 7, 12, 19, 24 };
@@ -73,10 +103,20 @@ void Engine::spawn()
             semis += best;
         }
     }
+    if (s.pitchMode == 3) semis = quantise (semis);
+    // KEYS: every grain takes one of the held notes (C4 = the original pitch)
+    float vel = 1.0f;
+    if (s.keys && ! held.empty())
+    {
+        const auto& h = held[(size_t) rnd.nextInt ((int) held.size())];
+        semis += (float) (h.note - 60);
+        vel = 0.35f + 0.65f * h.vel;
+    }
     semis = juce::jlimit (-36.0f, 24.0f, semis);
     double rate = std::pow (2.0, semis / 12.0);
     if (rnd.nextFloat() < s.reverse) rate = -rate;
     g->rate = rate;
+    g->semis = semis;
 
     // where it reads: POSITION seconds back, scattered by SPRAY; far enough back that a fast grain never overtakes the writing head
     const double need = (double) g->length * juce::jmax (0.0, rate) + 64.0;
@@ -88,8 +128,8 @@ void Engine::spawn()
     g->age = 0;
 
     const float pan = 0.5f + (rnd.nextFloat() - 0.5f) * s.width;
-    g->gl = std::cos (pan * juce::MathConstants<float>::halfPi);
-    g->gr = std::sin (pan * juce::MathConstants<float>::halfPi);
+    g->gl = vel * std::cos (pan * juce::MathConstants<float>::halfPi);
+    g->gr = vel * std::sin (pan * juce::MathConstants<float>::halfPi);
     g->on = true;
 }
 
@@ -107,18 +147,40 @@ void Engine::process (juce::AudioBuffer<float>& buffer)
     const float mix = s.mix, g = juce::Decibels::decibelsToGain (s.level);
     const float fb = s.feedback * 0.85f;
 
+    if ((int) wetL.size() < n) { wetL.resize ((size_t) n); wetR.resize ((size_t) n); }   // (only if the host breaks its promise)
+    // KEYS: a gate that opens while a key is held and fades over RELEASE
+    const bool gateOpen = ! s.keys || ! held.empty();
+    const float gAtt = 1.0f - std::exp (-1.0f / (0.01f * (float) sr));
+    const float gRel = 1.0f - std::exp (-1.0f / (juce::jmax (0.02f, s.release) * 0.25f * (float) sr));
+    // SYNC: follow the host's beat when it plays, otherwise run on our own clock
+    if (s.sync && s.ppq >= 0.0) syncPpq = s.ppq;
+    const double ppqStep = s.bpm / (60.0 * sr);
+    const double div = juce::jmax (0.0625, (double) s.division);
+    const int perTick = juce::jlimit (1, 8, (int) std::round (s.density * div * 60.0 / juce::jmax (20.0, s.bpm)));
+
     int active = 0;
     for (int i = 0; i < n; ++i)
     {
         const float inL = l[i], inR = r[i];
+        gate += ((gateOpen ? 1.0f : 0.0f) - gate) * (gateOpen ? gAtt : gRel);
 
-        // the next grain? (random gaps around 1 / DENSITY, so it never sounds like a machine gun)
-        untilNext -= 1.0;
-        if (untilNext <= 0.0)
+        if (s.sync)
         {
-            spawn();
-            const double mean = sr / juce::jmax (0.5f, s.density);
-            untilNext += mean * (0.35 + 1.3 * rnd.nextDouble());
+            // a grain (or a little chord of them) exactly on every step of the grid
+            const long long slot = (long long) std::floor (syncPpq / div);
+            if (slot != lastSlot) { lastSlot = slot; if (gateOpen) for (int k = 0; k < perTick; ++k) spawn(); }
+            syncPpq += ppqStep;
+        }
+        else
+        {
+            // the next grain? (random gaps around 1 / DENSITY, so it never sounds like a machine gun)
+            untilNext -= 1.0;
+            if (untilNext <= 0.0)
+            {
+                if (gateOpen) spawn();
+                const double mean = sr / juce::jmax (0.5f, s.density);
+                untilNext += mean * (0.35 + 1.3 * rnd.nextDouble());
+            }
         }
 
         float wl = 0.0f, wr = 0.0f;
@@ -133,7 +195,7 @@ void Engine::process (juce::AudioBuffer<float>& buffer)
             if (gr.pos < 0) gr.pos += memLen;
             if (++gr.age >= gr.length) gr.on = false;
         }
-        wl *= grainGain * 1.4f; wr *= grainGain * 1.4f;
+        wl *= grainGain * 1.4f * gate; wr *= grainGain * 1.4f * gate;
         wl = toneFilter.processSample (0, wl);
         wr = toneFilter.processSample (1, wr);
 
@@ -156,10 +218,31 @@ void Engine::process (juce::AudioBuffer<float>& buffer)
             }
         }
 
-        float ol = (inL * (1.0f - mix) + wl * mix) * g;
-        float orr = (inR * (1.0f - mix) + wr * mix) * g;
+        wetL[(size_t) i] = wl; wetR[(size_t) i] = wr;
+    }
+
+    // SPACE: a reverb only on the grains, so the dry track stays clear
+    if (s.space > 0.001f)
+    {
+        juce::dsp::Reverb::Parameters rp;
+        rp.roomSize = 0.5f + 0.49f * s.spaceSize; rp.damping = 0.45f; rp.width = 1.0f;
+        rp.wetLevel = 0.4f * s.space; rp.dryLevel = 1.0f - 0.45f * s.space; rp.freezeMode = 0.0f;
+        reverb.setParameters (rp);
+        float* ch[] { wetL.data(), wetR.data() };
+        juce::dsp::AudioBlock<float> blk (ch, 2, (size_t) n);
+        reverb.process (juce::dsp::ProcessContextReplacing<float> (blk));
+    }
+    gateLevel.store (gate);
+
+    for (int i = 0; i < n; ++i)
+    {
+        float ol = (l[i] * (1.0f - mix) + wetL[(size_t) i] * mix) * g;
+        float orr = (r[i] * (1.0f - mix) + wetR[(size_t) i] * mix) * g;
         if (! std::isfinite (ol)) ol = 0.0f;
         if (! std::isfinite (orr)) orr = 0.0f;
+        // a soft ceiling: anything above 0.7 bends smoothly towards 1.0, so piles of grains never clip
+        auto soft = [] (float x) { const float a = std::abs (x); return a <= 0.7f ? x : std::copysign (0.7f + 0.3f * std::tanh ((a - 0.7f) / 0.3f), x); };
+        ol = soft (ol); orr = soft (orr);
         l[i] = ol;
         if (r != l) r[i] = orr;
     }
@@ -174,7 +257,9 @@ void Engine::process (juce::AudioBuffer<float>& buffer)
         {
             double back = writePos - gr.pos; if (back < 0) back += memLen;
             grainPos[(size_t) k].store (1.0f - (float) (back / memLen));
-            grainAmp[(size_t) k].store (windowAt ((float) gr.age / (float) gr.length));
+            grainAmp[(size_t) k].store (windowAt ((float) gr.age / (float) gr.length) * gate);
+            grainPitch[(size_t) k].store (gr.semis);
+            grainRate[(size_t) k].store ((float) gr.rate);
             ++k;
         }
     }

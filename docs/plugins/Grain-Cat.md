@@ -24,11 +24,29 @@ reads a short piece of that memory, fades in and out, and plays. Many grains tog
 | TONE | darkens the grains |
 | DRY/WET, VOLUME | the mix and the output level |
 
-DICE makes a random cloud; Ctrl+Z brings the old one back.
+| SPACE, ROOM | a reverb only on the grains (the dry track stays clear) |
+
+### Pitch by scale
+PITCH MODE **Scale** + a SCALE (Major, Minor, Pentatonic, Dorian, Japanese, Whole Tone): SPREAD picks
+random pitches, but only notes of that scale.
+
+### MOVE 1 and MOVE 2
+Two LFOs. Pick a TARGET (Position, Size, Density, Spray, Pitch, Spread, Reverse, Width, Tone, Feedback,
+Dry/Wet, Space), a SHAPE (Sine, Triangle, Drift = glides between random points, Steps = jumps), RATE and
+DEPTH. The knob being moved shows a pink dot where the LFO has pushed it right now.
+
+### RHYTHM & KEYS
+- **SYNC**: grains fire exactly on the song's grid (1/4 ... 1/32, triplets), locked to Cubase's tempo.
+- **KEYS**: grains play only while you hold MIDI notes, at the notes' pitch (C4 = original pitch).
+  Chords work: every grain picks one of the held notes. RELEASE = how long the cloud fades after you let go.
+  In Cubase: on a MIDI track set the output to Grain-Cat.
+
+DICE makes a random cloud (with movement); Ctrl+Z brings the old one back.
 
 ## Presets
 
 Cloud, Soft Fog, Octave Shimmer, Fifths Choir, Octave Down Fog, Reverse Rain, Half Backwards,
-Stutter, Glitch Spray, Frozen Moment, Infinite Bloom, Tape Smear.
+Stutter, Glitch Spray, Frozen Moment, Infinite Bloom, Tape Smear, Wandering Cloud, Breathing Pad,
+Scale Sparkles, Dorian Mist, 16th Chop, Triplet Stars, Granular Keys, Frozen Keys, Cathedral.
 
 Tip: on a send/FX track at 100 % wet, Grain-Cat turns any part into an ambient pad behind it.

@@ -21,7 +21,22 @@ AudioProcessorValueTreeState::ParameterLayout GrainCatProcessor::createLayout()
     f ("spray",    "Spray",        0.0f, 2.0f,   0.2f,  0.5f, sec);
     f ("pitch",    "Pitch",        -24.0f, 24.0f, 0.0f, 1.0f, [] (float v) { return (v > 0 ? "+" : "") + String (v, 1) + " st"; });
     f ("pspread",  "Pitch Spread", 0.0f, 24.0f,  0.0f,  0.6f, [] (float v) { return String (v, 1) + " st"; });
-    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "pmode", 1 }, "Pitch Mode", StringArray { "Free", "Octaves", "Octaves + Fifths" }, 0));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "pmode", 1 }, "Pitch Mode", StringArray { "Free", "Octaves", "Octaves + Fifths", "Scale" }, 0));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "scale", 1 }, "Scale", StringArray { "Major", "Minor", "Pentatonic", "Dorian", "Japanese", "Whole Tone" }, 1));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "sync", 1 }, "Sync", false));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "division", 1 }, "Grid", StringArray { "1/4", "1/8", "1/8 T", "1/16", "1/16 T", "1/32" }, 3));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "keys", 1 }, "Keys", false));
+    f ("release",  "Release",      0.02f, 6.0f,  0.8f,  0.4f, sec);
+    f ("space",    "Space",        0.0f, 1.0f,   0.0f,  1.0f, pct);
+    f ("spacesize","Space Size",   0.0f, 1.0f,   0.75f, 1.0f, pct);
+    for (int k = 1; k <= 2; ++k)
+    {
+        const String n (k);
+        f (("lfo" + n + "rate").toRawUTF8(), ("Move " + n + " Rate").toRawUTF8(), 0.01f, 12.0f, k == 1 ? 0.07f : 0.5f, 0.3f, [] (float v) { return v < 1.0f ? String (v, 2) + " Hz" : String (v, 1) + " Hz"; });
+        f (("lfo" + n + "depth").toRawUTF8(), ("Move " + n + " Depth").toRawUTF8(), 0.0f, 1.0f, 0.0f, 1.0f, [] (float v) { return String (roundToInt (v * 100.0f)) + " %"; });
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "lfo" + n + "target", 1 }, "Move " + n + " Target", lfoTargets(), k == 1 ? 1 : 2));
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "lfo" + n + "shape", 1 }, "Move " + n + " Shape", StringArray { "Sine", "Triangle", "Drift", "Steps" }, k == 1 ? 2 : 0));
+    }
     f ("reverse",  "Reverse",      0.0f, 1.0f,   0.0f,  1.0f, pct);
     f ("width",    "Width",        0.0f, 1.0f,   0.7f,  1.0f, pct);
     f ("window",   "Shape",        0.0f, 1.0f,   0.3f,  1.0f, [] (float v) { return v < 0.33f ? String ("Soft") : v < 0.66f ? String ("Medium") : String ("Punchy"); });
@@ -31,6 +46,12 @@ AudioProcessorValueTreeState::ParameterLayout GrainCatProcessor::createLayout()
     f ("mix",      "Dry / Wet",    0.0f, 1.0f,   0.6f,  1.0f, pct);
     f ("level",    "Volume",       -24.0f, 12.0f, 0.0f, 1.0f, [] (float v) { return String (v, 1) + " dB"; });
     return layout;
+}
+
+const StringArray& GrainCatProcessor::lfoTargets()
+{
+    static const StringArray t { "Position", "Size", "Density", "Spray", "Pitch", "Spread", "Reverse", "Width", "Tone", "Feedback", "Dry / Wet", "Space" };
+    return t;
 }
 
 const std::vector<GrainCatProcessor::Preset>& GrainCatProcessor::presets()
@@ -48,6 +69,15 @@ const std::vector<GrainCatProcessor::Preset>& GrainCatProcessor::presets()
         { "Frozen Moment",      "FREEZE",  { {"density",30},{"size",0.4f},{"position",0.5f},{"spray",0.4f},{"window",0.0f},{"width",1.0f},{"freeze",1},{"mix",1.0f} } },
         { "Infinite Bloom",     "FREEZE",  { {"density",35},{"size",0.5f},{"position",1.0f},{"spray",0.9f},{"pspread",12},{"pmode",1},{"feedback",0.6f},{"window",0.0f},{"width",1.0f},{"tone",0.7f},{"mix",0.85f} } },
         { "Tape Smear",         "CLOUD",   { {"density",14},{"size",0.6f},{"position",0.3f},{"spray",0.2f},{"pspread",0.3f},{"width",0.5f},{"window",0.2f},{"tone",0.55f},{"mix",0.5f} } },
+        { "Wandering Cloud",    "MOVE",    { {"density",28},{"size",0.3f},{"position",1.5f},{"spray",0.5f},{"width",1.0f},{"window",0.1f},{"space",0.4f},{"mix",0.75f},{"lfo1depth",0.7f},{"lfo1target",0},{"lfo1rate",0.05f},{"lfo1shape",2},{"lfo2depth",0.4f},{"lfo2target",1},{"lfo2rate",0.13f} } },
+        { "Breathing Pad",      "MOVE",    { {"density",40},{"size",0.45f},{"position",0.6f},{"spray",0.6f},{"pspread",12},{"pmode",1},{"width",1.0f},{"window",0.0f},{"space",0.6f},{"mix",0.85f},{"lfo1depth",0.5f},{"lfo1target",2},{"lfo1rate",0.1f},{"lfo1shape",0},{"lfo2depth",0.35f},{"lfo2target",8},{"lfo2rate",0.06f},{"lfo2shape",2} } },
+        { "Scale Sparkles",     "PITCH",   { {"density",24},{"size",0.09f},{"position",0.7f},{"spray",1.0f},{"pspread",19},{"pmode",3},{"scale",2},{"width",1.0f},{"window",0.5f},{"space",0.55f},{"mix",0.7f},{"lfo1depth",0.4f},{"lfo1target",3},{"lfo1rate",0.2f},{"lfo1shape",3} } },
+        { "Dorian Mist",        "PITCH",   { {"density",32},{"size",0.35f},{"position",1.2f},{"spray",0.9f},{"pspread",14},{"pmode",3},{"scale",3},{"width",1.0f},{"window",0.05f},{"tone",0.7f},{"space",0.7f},{"spacesize",0.95f},{"mix",0.85f} } },
+        { "16th Chop",          "RHYTHM",  { {"density",16},{"size",0.09f},{"position",0.5f},{"spray",0.0f},{"sync",1},{"division",3},{"window",0.9f},{"width",0.6f},{"mix",0.8f},{"lfo1depth",0.6f},{"lfo1target",0},{"lfo1rate",0.5f},{"lfo1shape",3} } },
+        { "Triplet Stars",      "RHYTHM",  { {"density",24},{"size",0.12f},{"position",1.0f},{"spray",0.8f},{"pspread",12},{"pmode",1},{"sync",1},{"division",2},{"reverse",0.3f},{"window",0.6f},{"width",1.0f},{"space",0.5f},{"mix",0.7f} } },
+        { "Granular Keys",      "KEYS",    { {"density",45},{"size",0.25f},{"position",0.8f},{"spray",0.7f},{"keys",1},{"release",1.5f},{"width",1.0f},{"window",0.1f},{"space",0.5f},{"mix",1.0f},{"lfo1depth",0.3f},{"lfo1target",0},{"lfo1rate",0.08f},{"lfo1shape",2} } },
+        { "Frozen Keys",        "KEYS",    { {"density",50},{"size",0.4f},{"position",0.6f},{"spray",0.5f},{"keys",1},{"freeze",1},{"release",3.0f},{"pspread",12},{"pmode",1},{"width",1.0f},{"window",0.0f},{"space",0.7f},{"spacesize",0.9f},{"mix",1.0f} } },
+        { "Cathedral",          "SPACE",   { {"density",30},{"size",0.5f},{"position",1.0f},{"spray",1.0f},{"pspread",12},{"pmode",2},{"width",1.0f},{"window",0.0f},{"feedback",0.3f},{"tone",0.6f},{"space",0.9f},{"spacesize",1.0f},{"mix",0.8f},{"lfo1depth",0.5f},{"lfo1target",0},{"lfo1rate",0.03f},{"lfo1shape",2} } },
     };
     return list;
 }
@@ -79,6 +109,9 @@ void GrainCatProcessor::randomise()
     set ("window", rnd.nextFloat());
     set ("feedback", rnd.nextFloat() * 0.5f);
     set ("tone", 0.5f + rnd.nextFloat() * 0.5f);
+    set ("space", rnd.nextFloat() < 0.6f ? rnd.nextFloat() * 0.8f : 0.0f);
+    set ("lfo1depth", rnd.nextFloat() * 0.7f); set ("lfo1target", (float) rnd.nextInt (12)); set ("lfo1rate", 0.02f + rnd.nextFloat() * rnd.nextFloat() * 2.0f); set ("lfo1shape", (float) rnd.nextInt (4));
+    set ("lfo2depth", rnd.nextFloat() < 0.5f ? rnd.nextFloat() * 0.5f : 0.0f); set ("lfo2target", (float) rnd.nextInt (12)); set ("lfo2rate", 0.02f + rnd.nextFloat() * 3.0f); set ("lfo2shape", (float) rnd.nextInt (4));
     currentPreset.store (-1);
 }
 
@@ -101,15 +134,81 @@ float GrainCatProcessor::p (const char* id) const { const auto it = refs.find (i
 
 void GrainCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock) { engine.prepare (sampleRate, samplesPerBlock); }
 
-void GrainCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
+/** The LFO's value now (-1..1). Drift glides between random points, Steps jumps between them. */
+float GrainCatProcessor::lfoShape (int k, int shape, bool wrapped)
+{
+    if (wrapped) { lfoFrom[k] = lfoTo[k]; lfoTo[k] = lfoRnd.nextFloat() * 2.0f - 1.0f; lfoHeld[k] = lfoTo[k]; }
+    const float ph = (float) lfoPhase[k];
+    switch (shape)
+    {
+        case 0:  return std::sin (ph * MathConstants<float>::twoPi);
+        case 1:  return 1.0f - 4.0f * std::abs (ph - 0.5f);
+        case 2:  { const float t = ph * ph * (3.0f - 2.0f * ph); return lfoFrom[k] + (lfoTo[k] - lfoFrom[k]) * t; }
+        default: return lfoHeld[k];
+    }
+}
+
+/** A parameter's value with the LFOs added on its 0..1 scale (so "50 %" moves the same amount on any knob). */
+float GrainCatProcessor::modulated (const char* id, float moveNorm)
+{
+    auto* r = apvts.getParameter (id);
+    if (r == nullptr || moveNorm == 0.0f) return p (id);
+    const auto& range = r->getNormalisableRange();
+    const float n = jlimit (0.0f, 1.0f, range.convertTo0to1 (p (id)) + moveNorm);
+    return range.convertFrom0to1 (n);
+}
+
+void GrainCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     ScopedNoDenormals noDenormals;
+    for (const auto m : midi)
+    {
+        const auto msg = m.getMessage();
+        if (msg.isNoteOn()) engine.noteOn (msg.getNoteNumber(), msg.getFloatVelocity());
+        else if (msg.isNoteOff()) engine.noteOff (msg.getNoteNumber());
+        else if (msg.isAllNotesOff() || msg.isAllSoundOff()) engine.allNotesOff();
+    }
+    midi.clear();
+    // MOVE: advance both LFOs by one block and collect how far each target is pushed
+    static const char* ids[] { "position", "size", "density", "spray", "pitch", "pspread", "reverse", "width", "tone", "feedback", "mix", "space" };
+    float push[12] {};
+    const double blockSecs = buffer.getNumSamples() / jmax (1.0, getSampleRate());
+    for (int k = 0; k < 2; ++k)
+    {
+        const String n (k + 1);
+        lfoPhase[k] += p (("lfo" + n + "rate").toRawUTF8()) * blockSecs;
+        const bool wrapped = lfoPhase[k] >= 1.0;
+        lfoPhase[k] -= std::floor (lfoPhase[k]);
+        const float v = lfoShape (k, roundToInt (p (("lfo" + n + "shape").toRawUTF8())), wrapped);
+        lfoValue[(size_t) k].store (v);
+        const float depth = p (("lfo" + n + "depth").toRawUTF8());
+        push[jlimit (0, 11, roundToInt (p (("lfo" + n + "target").toRawUTF8())))] += 0.5f * depth * v;
+    }
+    for (int t = 0; t < 12; ++t)
+    {
+        float shown = -1.0f;
+        if (push[t] != 0.0f)
+            if (auto* r = apvts.getParameter (ids[t])) shown = r->getNormalisableRange().convertTo0to1 (modulated (ids[t], push[t]));
+        movedTo[(size_t) t].store (shown);
+    }
+    auto m = [&] (int t) { return modulated (ids[t], push[t]); };
     if (getTotalNumInputChannels() == 1 && buffer.getNumChannels() > 1) buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
     grain::Settings s;
-    s.density = p ("density"); s.size = p ("size"); s.position = p ("position"); s.spray = p ("spray");
-    s.pitch = p ("pitch"); s.pitchSpread = p ("pspread"); s.pitchMode = roundToInt (p ("pmode"));
-    s.reverse = p ("reverse"); s.width = p ("width"); s.window = p ("window"); s.freeze = p ("freeze") > 0.5f;
-    s.feedback = p ("feedback"); s.tone = p ("tone"); s.mix = p ("mix"); s.level = p ("level");
+    s.position = m (0); s.size = m (1); s.density = m (2); s.spray = m (3);
+    s.pitch = m (4); s.pitchSpread = m (5); s.pitchMode = roundToInt (p ("pmode")); s.scale = roundToInt (p ("scale"));
+    s.reverse = m (6); s.width = m (7); s.window = p ("window"); s.freeze = p ("freeze") > 0.5f;
+    s.tone = m (8); s.feedback = m (9); s.mix = m (10); s.level = p ("level");
+    s.space = m (11); s.spaceSize = p ("spacesize");
+    s.keys = p ("keys") > 0.5f; s.release = p ("release");
+    static const float divs[] { 1.0f, 0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f };
+    s.sync = p ("sync") > 0.5f; s.division = divs[jlimit (0, 5, roundToInt (p ("division")))];
+    s.bpm = 120.0; s.ppq = -1.0;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+        {
+            if (auto b = pos->getBpm()) s.bpm = *b;
+            if (pos->getIsPlaying()) if (auto q = pos->getPpqPosition()) s.ppq = *q;
+        }
     engine.setSettings (s);
     engine.process (buffer);
 }

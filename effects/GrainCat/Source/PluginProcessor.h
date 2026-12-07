@@ -23,7 +23,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "Grain-Cat"; }
-    bool acceptsMidi() const override  { return false; }
+    bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 2.0; }
@@ -51,8 +51,17 @@ public:
           [this] (int i) { applyPreset (i); }, [this] { return currentPreset.load(); } } };
     float p (const char* id) const;
 
+    // MOVE: two LFOs. Their present values (-1..1) and each target's modulated position (0..1, -1 = not moved) for the screen
+    static const juce::StringArray& lfoTargets();
+    std::array<std::atomic<float>, 2> lfoValue {};
+    std::array<std::atomic<float>, 16> movedTo {};
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     std::map<std::string, std::atomic<float>*> refs;
+    double lfoPhase[2] {}; float lfoHeld[2] {}, lfoFrom[2] {}, lfoTo[2] {};
+    juce::Random lfoRnd;
+    float modulated (const char* id, float moveNorm);
+    float lfoShape (int k, int shape, bool wrapped);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GrainCatProcessor)
 };

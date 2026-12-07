@@ -9,6 +9,7 @@ cat_add_fx_plugin(GrainCat
     PRODUCT_NAME "Grain-Cat"
     PLUGIN_CODE  Grn1
     DESCRIPTION  "A granulator for any track: clouds, freeze, reverse, pitch, feedback"
+    MIDI_IN
     CATEGORIES   Fx Delay
     SOURCES
         Source/GrainEngine.cpp
