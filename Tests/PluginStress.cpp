@@ -5,6 +5,7 @@
 //     button presses, combo / slider changes, presets, state save + load
 // Any out-of-bounds write or use-after-free stops the run with a report.
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <thread>
 #include <atomic>
@@ -189,6 +190,77 @@ int main (int argc, char** argv)
         ed->setVisible (true);
     }
     ignoreXErrors();
+
+    // CAT_FILM=<folder> [CAT_PRESET, CAT_FILM_SECONDS, CAT_FILM_WAV=<input>, CAT_FILM_NOTES=0/1, CAT_SNAPSHOT_SCALE]:
+    // plays the Cat for a while and films its editor: one PNG per frame (30 fps) + film.wav with exactly that audio
+    if (auto film = SystemStats::getEnvironmentVariable ("CAT_FILM", {}); film.isNotEmpty() && ed != nullptr)
+    {
+        stop = true; audio.join();
+        const auto preset = SystemStats::getEnvironmentVariable ("CAT_PRESET", "-1").getIntValue();
+        if (preset >= 0) p->setCurrentProgram (preset);
+        const double secs = SystemStats::getEnvironmentVariable ("CAT_FILM_SECONDS", "14").getDoubleValue();
+        const bool notes = SystemStats::getEnvironmentVariable ("CAT_FILM_NOTES", "1").getIntValue() != 0;
+        const float scale = jlimit (0.5f, 4.0f, (float) SystemStats::getEnvironmentVariable ("CAT_SNAPSHOT_SCALE", "1.5").getDoubleValue());
+        AudioBuffer<float> input;
+        if (auto wav = SystemStats::getEnvironmentVariable ("CAT_FILM_WAV", {}); wav.isNotEmpty())
+        {
+            AudioFormatManager fm; fm.registerBasicFormats();
+            if (std::unique_ptr<AudioFormatReader> rd { fm.createReaderFor (File (wav)) })
+            { input.setSize (2, (int) rd->lengthInSamples); rd->read (&input, 0, input.getNumSamples(), 0, true, true); }
+        }
+        const File dir (film); dir.deleteRecursively(); dir.createDirectory();
+        p->releaseResources(); p->prepareToPlay (sr, bs);
+        ph.playing = true; ph.ppq = 0.0;
+        const int fps = 30, total = (int) (secs * sr);
+        AudioBuffer<float> out (2, total);
+        // a small piece for instruments: Am - F - C - G, 2 s each, with a pentatonic melody on top every half second
+        static const int chords[4][3] { { 57, 60, 64 }, { 53, 57, 60 }, { 48, 55, 64 }, { 55, 59, 62 } };
+        static const int mel[] { 76, 72, 74, 69, 72, 76, 79, 74, 81, 79, 76, 74, 72, 74, 76, 69 };
+        int heldMel = -1, frame = 0, pos = 0;
+        while (pos < total)
+        {
+            const int frameEnd = jmin (total, (int) ((frame + 1) * sr / fps));
+            while (pos < frameEnd)
+            {
+                const int n = jmin (bs, frameEnd - pos);
+                AudioBuffer<float> buf (jmax (2, jmax (p->getTotalNumInputChannels(), p->getTotalNumOutputChannels())), n);
+                buf.clear();
+                if (input.getNumSamples() > 0) for (int c = 0; c < 2; ++c) buf.copyFrom (c, 0, input, c, pos % input.getNumSamples(), jmin (n, input.getNumSamples() - pos % input.getNumSamples()));
+                MidiBuffer m;
+                if (notes)
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const int t = pos + i, chordLen = (int) (2.0 * sr), half = (int) (0.5 * sr);
+                        if (t % chordLen == 0)
+                        {
+                            const int c = (t / chordLen) % 4, prev = (c + 3) % 4;
+                            if (t > 0) for (int k : chords[prev]) m.addEvent (MidiMessage::noteOff (1, k), i);
+                            if (t < total - chordLen / 2) for (int k : chords[c]) m.addEvent (MidiMessage::noteOn (1, k, (uint8) 80), i);
+                        }
+                        if (t % half == 0 && t < total - (int) sr)
+                        {
+                            if (heldMel >= 0) m.addEvent (MidiMessage::noteOff (1, heldMel), i);
+                            heldMel = mel[(t / half) % 16];
+                            m.addEvent (MidiMessage::noteOn (1, heldMel, (uint8) (90 + (t / half) % 3 * 10)), i);
+                        }
+                    }
+                p->processBlock (buf, m);
+                for (int c = 0; c < 2; ++c) out.copyFrom (c, pos, buf, jmin (c, buf.getNumChannels() - 1), 0, n);
+                ph.ppq = ph.ppq.load() + n / (sr * 0.5);
+                pos += n;
+            }
+            pump (1000 / fps);
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, scale);
+            if (auto os = dir.getChildFile (String::formatted ("f%05d.png", frame)).createOutputStream()) PNGImageFormat().writeImageToStream (img, *os);
+            ++frame;
+        }
+        WavAudioFormat wavFmt;
+        if (auto os = dir.getChildFile ("film.wav").createOutputStream())
+            if (std::unique_ptr<AudioFormatWriter> w { wavFmt.createWriterFor (os.release(), sr, 2, 24, {}, 0) }) w->writeFromAudioSampleBuffer (out, 0, total);
+        std::cout << "film " << frame << " frames" << std::endl;
+        ed.reset();
+        return 0;
+    }
 
     // CAT_SNAPSHOT=<file.png> [CAT_PRESET=<n>]: load that preset, let it run a few seconds, save a picture of the editor and stop
     if (auto shot = SystemStats::getEnvironmentVariable ("CAT_SNAPSHOT", {}); shot.isNotEmpty() && ed != nullptr)

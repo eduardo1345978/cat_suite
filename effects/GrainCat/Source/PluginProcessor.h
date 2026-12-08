@@ -51,6 +51,11 @@ public:
           [this] (int i) { applyPreset (i); }, [this] { return currentPreset.load(); } } };
     float p (const char* id) const;
 
+    // SAMPLE: a sound file in the memory instead of the track's input (saved with the project as its path)
+    bool loadSampleFile (const juce::File&);
+    void clearSampleFile();
+    juce::String sampleName() const { const juce::ScopedLock sl (sampleLock); return samplePath.isEmpty() ? juce::String() : juce::File (samplePath).getFileName(); }
+
     // MOVE: two LFOs. Their present values (-1..1) and each target's modulated position (0..1, -1 = not moved) for the screen
     static const juce::StringArray& lfoTargets();
     std::array<std::atomic<float>, 2> lfoValue {};
@@ -59,6 +64,8 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     std::map<std::string, std::atomic<float>*> refs;
+    juce::String samplePath;
+    juce::CriticalSection sampleLock;
     double lfoPhase[2] {}; float lfoHeld[2] {}, lfoFrom[2] {}, lfoTo[2] {};
     juce::Random lfoRnd;
     float modulated (const char* id, float moveNorm);

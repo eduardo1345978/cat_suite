@@ -133,8 +133,63 @@ void Engine::spawn()
     g->on = true;
 }
 
+void Engine::loadSample (const juce::AudioBuffer<float>& audio, double audioRate)
+{
+    if (audio.getNumSamples() < 16 || audioRate <= 0.0 || memLen < 16) return;
+    auto p = std::make_unique<Pending>();
+    p->l.resize ((size_t) memLen); p->r.resize ((size_t) memLen);
+    // resample to our rate (linear is fine for grains) and repeat the sample until the 8 s are full
+    const double step = audioRate / sr;
+    const int srcLen = audio.getNumSamples();
+    const int outLen = juce::jmin (memLen, (int) ((double) srcLen / step));
+    const float* sl = audio.getReadPointer (0);
+    const float* sr2 = audio.getReadPointer (audio.getNumChannels() > 1 ? 1 : 0);
+    float peak = 0.0f;
+    for (int i = 0; i < memLen; ++i)
+    {
+        const double x = (double) (i % juce::jmax (1, outLen)) * step;
+        const int a = juce::jmin (srcLen - 1, (int) x), b = juce::jmin (srcLen - 1, a + 1);
+        const float f = (float) (x - a);
+        p->l[(size_t) i] = sl[a] + (sl[b] - sl[a]) * f;
+        p->r[(size_t) i] = sr2[a] + (sr2[b] - sr2[a]) * f;
+        peak = juce::jmax (peak, std::abs (p->l[(size_t) i]), std::abs (p->r[(size_t) i]));
+    }
+    // a quiet sample is brought up to a normal level, a loud one is left alone
+    if (peak > 1.0e-4f && peak < 0.5f)
+        for (int i = 0; i < memLen; ++i) { p->l[(size_t) i] *= 0.5f / peak; p->r[(size_t) i] *= 0.5f / peak; }
+    const juce::SpinLock::ScopedLockType sl3 (pendingLock);
+    pending = std::move (p);
+}
+
+/** On the audio thread: a newly loaded sample goes into the memory (its end at "now"), or a cleared one goes away. */
+void Engine::takePending()
+{
+    if (clearPending.exchange (false)) sampleHeld.store (false);
+    std::unique_ptr<Pending> p;
+    {
+        const juce::SpinLock::ScopedTryLockType tl (pendingLock);
+        if (! tl.isLocked() || pending == nullptr) return;
+        p = std::move (pending);
+    }
+    if ((int) p->l.size() != memLen) return;
+    std::copy (p->l.begin(), p->l.end(), memL.begin());
+    std::copy (p->r.begin(), p->r.end(), memR.begin());
+    writePos = 0; filled = memLen;
+    for (int k = 0; k < overviewSize; ++k)
+    {
+        float pk = 0.0f;
+        for (int i = k * memLen / overviewSize; i < (k + 1) * memLen / overviewSize; ++i) pk = juce::jmax (pk, std::abs (memL[(size_t) i]) + std::abs (memR[(size_t) i]));
+        overview[(size_t) k].store (pk * 0.5f);
+    }
+    overviewHead = 0; overviewNewest.store (0); overviewCounter = 0; overviewPeak = 0.0f;
+    sampleHeld.store (true);
+    // (the old grains would jump - they end quickly anyway)
+}
+
 void Engine::process (juce::AudioBuffer<float>& buffer)
 {
+    takePending();
+    const bool holding = sampleHeld.load();
     const int n = buffer.getNumSamples();
     float* l = buffer.getWritePointer (0);
     float* r = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : l;
@@ -200,7 +255,7 @@ void Engine::process (juce::AudioBuffer<float>& buffer)
         wr = toneFilter.processSample (1, wr);
 
         // record the input (plus FEEDBACK of the grains) unless FROZEN
-        if (! s.freeze || filled < (int) (2.0 * sr))
+        if (! holding && (! s.freeze || filled < (int) (2.0 * sr)))
         {
             fbL = std::tanh (wl * fb); fbR = std::tanh (wr * fb);
             memL[(size_t) writePos] = inL + fbL;

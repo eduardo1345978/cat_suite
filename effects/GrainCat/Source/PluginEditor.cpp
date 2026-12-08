@@ -99,16 +99,40 @@ void MemoryView::paint (Graphics& g)
     g.setColour (dim);
     g.setFont (FontOptions (11.0f));
     auto top = b.reduced (14, 5).removeFromTop (15), bottom = b.reduced (14, 5).removeFromBottom (15);
-    g.drawText ("MEMORY", top, Justification::left);
+    const auto sample = processor.sampleName();
+    g.setColour (sample.isNotEmpty() ? Colour (0xffffd27a) : dim);
+    g.drawText (sample.isNotEmpty() ? "SAMPLE: " + sample : String ("MEMORY  -  drop a sound file here"), top, Justification::left);
+    g.setColour (dim);
+    if (dragging)
+    {
+        g.setColour (accent.withAlpha (0.15f)); g.fillRoundedRectangle (b, 10.0f);
+        g.setColour (accent); g.drawRoundedRectangle (b.reduced (1.0f), 10.0f, 2.0f);
+        g.setFont (FontOptions (20.0f, Font::bold)); g.drawText ("drop to load the sample", b, Justification::centred);
+        g.setFont (FontOptions (11.0f)); g.setColour (dim);
+    }
     String status = String (processor.engine.activeGrains.load()) + " grains";
     if (processor.p ("keys") > 0.5f) status = (processor.engine.gateLevel.load() > 0.02f ? "KEYS ON  -  " : "KEYS: play a note  -  ") + status;
     if (processor.p ("sync") > 0.5f) status = "SYNC  -  " + status;
     g.drawText (status, top, Justification::right);
     g.drawText ("8 s ago", bottom, Justification::left);
     g.setColour (frozen ? Colour (0xff8fd3ff) : dim);
-    g.drawText (frozen ? "FROZEN" : "now", bottom, Justification::right);
+    g.drawText (sample.isNotEmpty() ? "SAMPLE (held)" : frozen ? "FROZEN" : "now", bottom, Justification::right);
     g.setColour (dim.withAlpha (0.7f));
     g.drawText ("up = higher pitch    pink = backwards", bottom, Justification::centred);
+}
+
+bool MemoryView::isInterestedInFileDrag (const StringArray& files)
+{
+    for (auto& f : files) if (f.endsWithIgnoreCase (".wav") || f.endsWithIgnoreCase (".aif") || f.endsWithIgnoreCase (".aiff")
+                              || f.endsWithIgnoreCase (".flac") || f.endsWithIgnoreCase (".mp3") || f.endsWithIgnoreCase (".ogg")) return true;
+    return false;
+}
+
+void MemoryView::filesDropped (const StringArray& files, int, int)
+{
+    dragging = false;
+    for (auto& f : files) if (processor.loadSampleFile (File (f))) break;
+    repaint();
 }
 
 //==============================================================================
@@ -178,6 +202,19 @@ GrainCatEditor::GrainCatEditor (GrainCatProcessor& p) : processor (p)
     addAndMakeVisible (scope2);
     diceButton.setTooltip ("DICE: a new grain cloud (with movement). Undo brings the old one back.");
     diceButton.onClick = [this] { processor.randomise(); };
+    addAndMakeVisible (sampleButton);
+    addAndMakeVisible (clearButton);
+    sampleButton.setTooltip ("LOAD SAMPLE: put a sound file (wav, aiff, flac, mp3) into the memory. You can also drag it onto the memory.");
+    clearButton.setTooltip ("LIVE INPUT: forget the sample, grain the track's sound again.");
+    sampleButton.onClick = [this]
+    {
+        chooser = std::make_unique<FileChooser> ("Load a sample into Grain-Cat", File(), "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+        chooser->launchAsync (FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles, [this] (const FileChooser& fc)
+        {
+            if (fc.getResult().existsAsFile()) processor.loadSampleFile (fc.getResult());
+        });
+    };
+    clearButton.onClick = [this] { processor.clearSampleFile(); };
     for (auto [id, cap] : std::initializer_list<std::pair<const char*, const char*>> { { "freeze", "FREEZE" }, { "sync", "SYNC" }, { "keys", "KEYS" } })
     {
         auto* t = toggles.add (new cat::ParamToggle (processor.apvts, id, cap, &processor.midiLearn));
@@ -223,6 +260,7 @@ void GrainCatEditor::timerCallback()
     if (auto* c = byId["scale"]) c->setAlpha (processor.p ("pmode") > 2.5f ? 1.0f : 0.35f);
     if (auto* c = byId["division"]) c->setAlpha (processor.p ("sync") > 0.5f ? 1.0f : 0.35f);
     if (auto* c = byId["release"]) c->setAlpha (processor.p ("keys") > 0.5f ? 1.0f : 0.35f);
+    clearButton.setEnabled (processor.sampleName().isNotEmpty());
     if (auto* c = byId["density"]) c->setAlpha (processor.p ("sync") > 0.5f ? 0.6f : 1.0f);
 }
 
@@ -247,6 +285,8 @@ void GrainCatEditor::paint (Graphics& g)
 void GrainCatEditor::resized()
 {
     presetBar.setBounds (W - 28 - 90 - 440, 16, 440, 30);
+    sampleButton.setBounds (180, 16, 120, 30);
+    clearButton.setBounds (306, 16, 100, 30);
     diceButton.setBounds (W - 28 - 80, 16, 80, 30);
     memory.setBounds (16, 60, W - 32, 200);
     sections.clear();

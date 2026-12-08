@@ -44,6 +44,11 @@ public:
     void reset();
     void setSettings (const Settings& s) noexcept { settings = s; }
     void process (juce::AudioBuffer<float>&);
+    /** SAMPLE: put a sound into the memory (any thread but the audio one); it is held there like FREEZE until clearSample().
+        A short sample is repeated to fill the 8 s. */
+    void loadSample (const juce::AudioBuffer<float>& audio, double audioRate);
+    void clearSample() { clearPending.store (true); }
+    std::atomic<bool> sampleHeld { false };
     void noteOn (int note, float velocity);
     void noteOff (int note);
     void allNotesOff() { held.clear(); }
@@ -76,6 +81,11 @@ private:
     double sr = 48000.0;
     std::vector<float> memL, memR;
     int writePos = 0, memLen = 1;
+    struct Pending { std::vector<float> l, r; };
+    std::unique_ptr<Pending> pending;
+    juce::SpinLock pendingLock;
+    std::atomic<bool> clearPending { false };
+    void takePending();
     int filled = 0;   // samples recorded since prepare; FREEZE holds only once there is 2 s to hold
     std::array<Grain, maxGrains> grains;
     double untilNext = 0.0;

@@ -1,4 +1,5 @@
 #include "ProEditor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "ScaledEditor.h"
@@ -132,7 +133,31 @@ bool GrainCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 
 float GrainCatProcessor::p (const char* id) const { const auto it = refs.find (id); return it != refs.end() ? it->second->load() : 0.0f; }
 
-void GrainCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock) { engine.prepare (sampleRate, samplesPerBlock); }
+void GrainCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    engine.prepare (sampleRate, samplesPerBlock);
+    String path; { const ScopedLock sl (sampleLock); path = samplePath; }
+    if (path.isNotEmpty()) loadSampleFile (File (path));    // the memory is new: put the sample back in
+}
+
+bool GrainCatProcessor::loadSampleFile (const File& f)
+{
+    AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<AudioFormatReader> rd (fm.createReaderFor (f));
+    if (rd == nullptr || rd->sampleRate <= 0) return false;
+    const int len = (int) jmin ((int64) (rd->sampleRate * grain::memorySeconds), rd->lengthInSamples);
+    AudioBuffer<float> buf (2, jmax (1, len));
+    rd->read (&buf, 0, len, 0, true, true);
+    engine.loadSample (buf, rd->sampleRate);
+    { const ScopedLock sl (sampleLock); samplePath = f.getFullPathName(); }
+    return true;
+}
+
+void GrainCatProcessor::clearSampleFile()
+{
+    { const ScopedLock sl (sampleLock); samplePath.clear(); }
+    engine.clearSample();
+}
 
 /** The LFO's value now (-1..1). Drift glides between random points, Steps jumps between them. */
 float GrainCatProcessor::lfoShape (int k, int shape, bool wrapped)
@@ -217,6 +242,7 @@ void GrainCatProcessor::getStateInformation (MemoryBlock& destData)
 {
     ValueTree root ("GRAINCAT");
     root.setProperty ("preset", currentPreset.load(), nullptr);
+    { const ScopedLock sl (sampleLock); if (samplePath.isNotEmpty()) root.setProperty ("sample", samplePath, nullptr); }
     root.appendChild (apvts.copyState(), nullptr);
     root.appendChild (midiLearn.toValueTree(), nullptr);
     if (auto xml = root.createXml()) copyXmlToBinary (*xml, destData);
@@ -229,6 +255,8 @@ void GrainCatProcessor::setStateInformation (const void* data, int sizeInBytes)
         const auto root = ValueTree::fromXml (*xml);
         if (! root.hasType ("GRAINCAT")) return;
         currentPreset.store ((int) root.getProperty ("preset", -1));
+        if (const String path = root.getProperty ("sample", String()); path.isNotEmpty() && File (path).existsAsFile()) loadSampleFile (File (path));
+        else clearSampleFile();
         const auto params = root.getChildWithName (apvts.state.getType());
         if (params.isValid()) apvts.replaceState (params);
         if (root.getNumChildren() > 1) midiLearn.fromValueTree (root.getChild (1));

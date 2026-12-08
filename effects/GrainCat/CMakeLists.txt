@@ -17,5 +17,5 @@ cat_add_fx_plugin(GrainCat
         Source/PluginEditor.cpp)
 cat_plugin_targets(_targets GrainCat)
 foreach(_t IN LISTS _targets)
-    target_link_libraries(${_t} PRIVATE juce::juce_dsp)
+    target_link_libraries(${_t} PRIVATE juce::juce_dsp juce::juce_audio_formats)
 endforeach()
