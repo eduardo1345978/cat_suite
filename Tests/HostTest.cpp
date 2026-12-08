@@ -6,6 +6,16 @@
 #include <map>
 #include <set>
 
+// The retired Cats are only tested when they are built (CAT_BUILD_RETIRED)
+#ifndef HUMCAT_VST3
+ #define CAT_NO_RETIRED 1
+ #define HUMCAT_VST3 ""
+ #define POLYBOARD_VST3 ""
+ #define HALOCAT_VST3 ""
+ #define HEROCAT_VST3 ""
+ #define PINBALLCAT_VST3 ""
+#endif
+
 /** Cat Link's shared folder (as in Shared/Source/CatLink.cpp: on a Mac JUCE's temp folder is per program). */
 juce::File catLinkFolder()
 {
@@ -2429,20 +2439,30 @@ int main()
     testCatLink2();
     testEchoCat();
     testMicroCat();
+   #ifndef CAT_NO_RETIRED
     testHumCat();
+   #endif
     testGlitchCat();
     testMolten();
     testSwarm();
     testNegative();
     testVortex();
     testCrypt();
+   #ifndef CAT_NO_RETIRED
     testPolyBoard();
+   #endif
     testGateCat();
+   #ifndef CAT_NO_RETIRED
     testHaloCat();
+   #endif
+   #ifndef CAT_NO_RETIRED
     testHeroCat();
+   #endif
     testChopCat();
     testMasterCat();
+   #ifndef CAT_NO_RETIRED
     testPinballCat();
+   #endif
     testFatCat();
 
     std::cout << "\n" << (failures == 0 ? "ALL TESTS PASSED" : juce::String (failures) + " TEST(S) FAILED") << std::endl;

@@ -2,7 +2,7 @@
 rem Installs everything that was built:
 rem  - the VST3 plug-ins into the per-user VST3 folder that Cubase scans:
 rem    %LOCALAPPDATA%\Programs\Common\VST3  (no administrator rights needed)
-rem  - the apps (Cat Hub, Cat Ocean, Muse-Cat) into the "Cat Hub" folder next to this script,
+rem  - the apps (Cat Hub, Cat Ocean) into the "Cat Hub" folder next to this script,
 rem    with a copy of the Cats in "Cat Hub\Hub Cats" for Cat Hub to load
 setlocal
 cd /d "%~dp0"
@@ -12,7 +12,7 @@ if not exist "%DEST%" mkdir "%DEST%"
 if not exist "%APPS%\Hub Cats" mkdir "%APPS%\Hub Cats"
 set "LOG=%~dp0install_log.txt"
 echo Installing to %DEST% > "%LOG%"
-for %%C in (Chord Patt Bend Drum Orbit Sing Bass Glide Talk Life Muse Echo Micro Phase Glitch Gate Halo Hero Chop Master Pinball Fat Prism Drift Freak Grain) do call :plugin %%C
+for %%C in (Chord Patt Bend Drum Orbit Sing Bass Glide Talk Life Echo Micro Phase Glitch Gate Chop Master Fat Prism Drift Freak Grain) do call :plugin %%C
 call :fx Molten
 call :fx Swarm
 call :fx Vortex
@@ -24,11 +24,7 @@ echo. >> "%LOG%"
 echo Apps to %APPS% >> "%LOG%"
 call :app CatHub Cat-Hub.exe
 call :app CatOcean Cat-Ocean.exe
-call :app MuseCat Standalone\Muse-Cat.exe
 call :app Negative Standalone\Negative.exe
-call :app PolyBoard Standalone\Poly-Board.exe
-set "SRC=build\PolyBoard\PolyBoard_artefacts\Release\VST3\Poly-Board.vst3"
-if exist "%SRC%" (xcopy /E /I /Y "%SRC%" "%DEST%\Poly-Board.vst3" >> "%LOG%" 2>&1 || echo COPY FAILED: Poly-Board >> "%LOG%") else (echo NOT BUILT: Poly-Board >> "%LOG%")
 call :app CatLoop Cat-Loop.exe
 copy /Y "packaging\Cat-Ocean-YouTube-Description.txt" "%APPS%\" >> "%LOG%" 2>&1
 echo INSTALL FINISHED >> "%LOG%"

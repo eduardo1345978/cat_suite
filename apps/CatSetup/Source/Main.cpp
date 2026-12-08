@@ -1380,7 +1380,7 @@ static int selfTest (const File& dir)
     const auto src = dir.getChildFile ("release");
     {
         const auto stage = dir.getChildFile ("stage-suite");
-        for (auto n : { "Glitch-Cat", "Hum-Cat", "Micro-Cat" })
+        for (auto n : { "Glitch-Cat", "Gate-Cat", "Micro-Cat" })
         {
             stage.getChildFile ("VST3").getChildFile (String (n) + ".vst3").getChildFile ("Contents/x86_64-win").createDirectory();
             stage.getChildFile ("VST3").getChildFile (String (n) + ".vst3").getChildFile ("Contents/x86_64-win/" + String (n) + ".vst3").replaceWithText ("plug-in " + String (n));
@@ -1434,7 +1434,7 @@ static int selfTest (const File& dir)
     };
 
     // install
-    const auto [ok1, st1] = runJob (Job::Install, { "Glitch-Cat", "Hum-Cat", "app:Cat-Hub", "Glitch-Cat Pro" }, rel);
+    const auto [ok1, st1] = runJob (Job::Install, { "Glitch-Cat", "Gate-Cat", "app:Cat-Hub", "Glitch-Cat Pro" }, rel);
     check (ok1, "installs: " + st1);
     check (paths.vst3.getChildFile ("Glitch-Cat.vst3/Contents/x86_64-win/Glitch-Cat.vst3").loadFileAsString() == "plug-in Glitch-Cat", "the VST3 is in the VST3 folder");
     check (paths.apps.getChildFile ("Cat-Hub.exe").existsAsFile() && paths.apps.getChildFile ("Hub Cats/Chord-Cat.vst3/x.txt").existsAsFile(), "the Hub and its own Cats are in the apps folder");
@@ -1458,7 +1458,7 @@ static int selfTest (const File& dir)
     paths.vst3.getChildFile ("Glitch-Cat.vst3/Contents/stale.txt").replaceWithText ("old file");
     const auto [ok2, st2] = runJob (Job::Install, { "Glitch-Cat" }, rel2);
     state = Installed::load (paths.stateFile);
-    check (ok2 && state.items["Glitch-Cat"] == rel2.commit && state.items["Hum-Cat"] == rel.commit, "updates one Cat (the others keep their build)");
+    check (ok2 && state.items["Glitch-Cat"] == rel2.commit && state.items["Gate-Cat"] == rel.commit, "updates one Cat (the others keep their build)");
     check (! paths.vst3.getChildFile ("Glitch-Cat.vst3/Contents/stale.txt").exists(), "an update leaves no old files behind");
 
     // installed by the old .bat (no record): seen, and offered as an update
@@ -1469,22 +1469,22 @@ static int selfTest (const File& dir)
     {
         auto moved = paths;
         moved.vst3 = dir.getChildFile ("root/MyPlugins");
-        Job job (Job::Install, { "Hum-Cat" }, rel2, moved);
+        Job job (Job::Install, { "Gate-Cat" }, rel2, moved);
         job.localSource = src;
         job.startThread();
         while (! job.finished.load()) Thread::sleep (20);
         job.stopThread (1000);
         const auto st = Installed::load (paths.stateFile);
-        check (moved.vst3.getChildFile ("Hum-Cat.vst3").isDirectory() && ! paths.vst3.getChildFile ("Hum-Cat.vst3").exists()
-                   && stateOf (*findItem ("Hum-Cat"), st, rel2, paths) == State::Installed,
+        check (moved.vst3.getChildFile ("Gate-Cat.vst3").isDirectory() && ! paths.vst3.getChildFile ("Gate-Cat.vst3").exists()
+                   && stateOf (*findItem ("Gate-Cat"), st, rel2, paths) == State::Installed,
                "installs into a folder of your own (and moves it there), and finds it there");
     }
 
     // remove
-    const auto [ok3, st3] = runJob (Job::Uninstall, { "Hum-Cat", "app:Cat-Hub" }, rel2);
+    const auto [ok3, st3] = runJob (Job::Uninstall, { "Gate-Cat", "app:Cat-Hub" }, rel2);
     state = Installed::load (paths.stateFile);
-    check (ok3 && ! dir.getChildFile ("root/MyPlugins/Hum-Cat.vst3").exists() && ! paths.apps.getChildFile ("Cat-Hub.exe").exists()
-               && ! paths.apps.getChildFile ("Hub Cats").exists() && state.items.count ("Hum-Cat") == 0 && state.items.count ("Glitch-Cat") == 1,
+    check (ok3 && ! dir.getChildFile ("root/MyPlugins/Gate-Cat.vst3").exists() && ! paths.apps.getChildFile ("Cat-Hub.exe").exists()
+               && ! paths.apps.getChildFile ("Hub Cats").exists() && state.items.count ("Gate-Cat") == 0 && state.items.count ("Glitch-Cat") == 1,
            "removes what was picked, keeps the rest");
 
     // a download that doesn't match GitHub's checksum is thrown away, nothing changes
