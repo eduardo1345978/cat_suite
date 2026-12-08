@@ -108,7 +108,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LifeCatProcessor::createLayo
     ch ("delayTime", "Delay Time", delayNames(), 1);
     fl ("delayFb", "Delay Feedback", 0.0f, 0.9f, 0.4f, "%");
     pct ("width", "Width", 0.8f);
-    fl ("volume", "Volume", -36.0f, 6.0f, 0.0f, "dB");
+    fl ("volume", "Volume", -36.0f, 6.0f, -6.0f, "dB");
 
     // World (sandbox physics)
     pct ("gravity", "Gravity", 0.0f);

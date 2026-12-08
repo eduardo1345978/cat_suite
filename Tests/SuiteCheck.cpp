@@ -89,6 +89,8 @@ int main (int argc, char** argv)
             if (! o.finite) note (res, true, "preset '" + pn + "': NaN/inf");
             else if (o.peak > 1.0f) note (res, o.peak > 1.5f, "preset '" + pn + "': peak " + String (o.peak, 2) + " (above 0 dB)");
             if (o.tail > 0.003f) note (res, false, "preset '" + pn + "': still sounds 6 s after the notes/input stopped (rms " + String (o.tail, 4) + ")");
+            if (SystemStats::getEnvironmentVariable ("SUITE_LEVELS", {}).isNotEmpty())
+                std::cout << "LEVEL\t" << res.name << "\t" << pn << "\t" << String (Decibels::gainToDecibels (o.rms, -120.0f), 1) << "\t" << String (Decibels::gainToDecibels (o.peak, -120.0f), 1) << "\n";
             if (o.cpu > worstCpu) { worstCpu = o.cpu; worstCpuName = pn; }
         }
         if (worstCpu > 25.0) note (res, worstCpu > 60.0, "CPU " + String (worstCpu, 1) + " % of one core on '" + worstCpuName + "'");

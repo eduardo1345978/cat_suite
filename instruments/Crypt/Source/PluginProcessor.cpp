@@ -70,7 +70,7 @@ AudioProcessorValueTreeState::ParameterLayout CryptProcessor::createLayout()
         { return v < 0.005f ? String ("off") : String (roundToInt (v * 100.0f)) + "%"; }));
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "droneNote", 1 }, "Drone Note", tomb::droneNoteNames(), 9));
     f ("droneMove", "Drone Move", 0.0f, 1.0f, 0.3f, percent());
-    f ("output", "Output", -12.0f, 12.0f, 0.0f, AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
+    f ("output", "Output", -12.0f, 12.0f, -6.0f, AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
         { return (v > 0.05f ? "+" : "") + String (v, 1) + " dB"; }));
     return l;
 }
