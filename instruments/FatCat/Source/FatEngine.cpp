@@ -1,3 +1,4 @@
+#include <array>
 #include "FatEngine.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -339,11 +340,19 @@ float Engine::oscSample (Osc& o, const OscSettings& s, int u, double dt, float w
             // 12 partials: BRIGHTNESS = how slowly they fade, ODD / EVEN = which ones, STRETCH = out of tune (like a piano or a bell)
             const float roll = 0.4f + (1.0f - timbre) * 2.0f, stretch = wave * 0.03f;
             float sum = 0.0f, norm = 0.0f;
+            // 1 / k^roll for the 12 partials: worked out only when BRIGHTNESS moves (it was 12 pow() per sample per copy)
+            static thread_local float cachedRoll = -1.0f;
+            static thread_local std::array<float, 13> fall {};
+            if (std::abs (roll - cachedRoll) > 1.0e-4f)
+            {
+                cachedRoll = roll;
+                for (int k = 1; k <= 12; ++k) fall[(size_t) k] = std::pow ((float) k, -roll);
+            }
             for (int k = 1; k <= 12; ++k)
             {
                 if (k * hz * (1.0 + stretch * k) > sr * 0.45) break;
                 const float oe = (k % 2 == 0) ? (1.0f - shape) : (0.3f + 0.7f * shape);
-                const float a = oe / std::pow ((float) k, roll);
+                const float a = oe * fall[(size_t) k];
                 sum += a * fastSin (ph * k * (1.0 + stretch * (k - 1)));
                 norm += a;
             }
