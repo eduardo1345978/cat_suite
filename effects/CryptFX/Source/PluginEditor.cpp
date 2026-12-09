@@ -46,7 +46,6 @@ void CryptFxEditor::paint (Graphics& g)
     lk::torch (g, { 44.0f, 64.0f }, time);
     lk::torch (g, { b.getWidth() - 44.0f, 64.0f }, time + 1.3f);
     lk::pixelText (g, "Crypt FX", 84.0f, 22.0f, 5.0f, lk::bone);
-    lk::pixelText (g, "any sound into dark 8-bit", 88.0f, 66.0f, 2.0f, lk::boneDim);
 
     // the screen: the sound in pixels, a skull
     lk::panel (g, screenArea, 3.0f);

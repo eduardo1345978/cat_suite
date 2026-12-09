@@ -116,7 +116,7 @@ void FreakCatEditor::paint (Graphics& g)
     g.drawText ("FREAK-CAT", 28, 20, 200, 22, Justification::left);
     g.setColour (dim);
     g.setFont (FontOptions (11.0f));
-    g.drawText ("for the Arturia MicroFreak", 140, 22, 200, 20, Justification::left);
+    // (subtitle removed)
     g.setColour (dim.brighter (0.3f));
     g.drawText (status, 28, 52, W - 56, 18, Justification::left);
     for (auto& s : sections)
@@ -177,7 +177,7 @@ void FreakCatEditor::resized()
         for (auto* id : { "lfo", "arp", "glide", "spice" }) place (id, r.removeFromLeft (kw));
     }
     auto mor = Rectangle<int> (16, 414, 300, 300);
-    sections.push_back ({ "MORPH  -  between two sounds", mor });
+    sections.push_back ({ "MORPH", mor });
     {
         auto r = mor.reduced (12).withTrimmedTop (18);
         auto left = r.removeFromLeft (130);
@@ -187,7 +187,7 @@ void FreakCatEditor::resized()
         place ("morph", r.reduced (6));
     }
     auto mods = Rectangle<int> (328, 414, 640, 300);
-    sections.push_back ({ "MODULATORS  -  slow motion on any control", mods });
+    sections.push_back ({ "MODULATORS", mods });
     {
         auto r = mods.reduced (12).withTrimmedTop (18);
         const int rh = r.getHeight() / 3;

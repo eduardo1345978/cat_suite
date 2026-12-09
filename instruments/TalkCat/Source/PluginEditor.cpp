@@ -1800,7 +1800,7 @@ void TalkCatEditor::paint (juce::Graphics& g)
     g.drawText (juce::String ("TALK") + juce::String::charToString ((juce::juce_wchar) 0x00b7) + "CAT", a.removeFromTop (30), juce::Justification::centredLeft);
     g.setColour (juce::Colour (0xff4a473d));
     g.setFont (cat::catFont (11.5f).withExtraKerningFactor (0.15f));
-    g.drawText ("SPEECH SYNTHESIZER", a.removeFromTop (18), juce::Justification::centredLeft);
+    // (subtitle removed)
 
     // a speaker grille under the knobs
     auto grille = juce::Rectangle<float> ((float) asideBounds.getX(), (float) sizeKnob.getBottom() + 120.0f, (float) asideBounds.getWidth(), 90.0f);

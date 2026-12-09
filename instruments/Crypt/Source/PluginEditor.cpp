@@ -433,7 +433,6 @@ void CryptEditor::paint (Graphics& g)
     lk::torch (g, { b.getWidth() - 50.0f, 64.0f }, time + 1.7f);
 
     lk::pixelText (g, "Crypt", 92.0f, 22.0f, 6.0f, lk::bone);
-    lk::pixelText (g, "dark chip music + sound effects", 96.0f, 72.0f, 2.0f, lk::boneDim);
 
     if (processor.tab == 0)
     {

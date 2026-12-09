@@ -921,7 +921,7 @@ void FatCatEditor::paint (Graphics& g)
     g.setColour (orange); g.drawText ("FAT", 16, 6, 70, 36, Justification::centredLeft);
     g.setColour (cream); g.drawText ("CAT", 76, 6, 70, 36, Justification::centredLeft);
     g.setFont (cat::catFont (10.0f, true)); g.setColour (dim);
-    g.drawText ("HYBRID SYNTHESIZER", 140, 18, 140, 14, Justification::centredLeft);
+    // (subtitle removed)
 
     for (auto& pnl : panels)
     {

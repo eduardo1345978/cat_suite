@@ -192,7 +192,7 @@ void DriftCatEditor::resized()
         for (auto* id : { "octave", "loops", "length", "density", "octjump" }) place (id, r.removeFromLeft (kw));
     }
     auto dr = Rectangle<int> (452, 198, W - 468, 150);
-    sections.push_back ({ "DRONE  -  never stops", dr });
+    sections.push_back ({ "DRONE", dr });
     {
         auto r = dr.reduced (12).withTrimmedTop (16);
         const int sw = r.getWidth() / drift::numDrones;
@@ -206,7 +206,7 @@ void DriftCatEditor::resized()
         }
     }
     auto vo = Rectangle<int> (452, 358, W - 468, 150);
-    sections.push_back ({ "VOICES  -  the loops and your keys play them", vo });
+    sections.push_back ({ "VOICES", vo });
     {
         auto r = vo.reduced (12).withTrimmedTop (16);
         auto types = r.removeFromLeft (r.getWidth() * 55 / 100);
@@ -222,7 +222,7 @@ void DriftCatEditor::resized()
         for (auto* id : { "vgain", "attack", "hold", "release", "drift" }) place (id, r.removeFromLeft (kw));
     }
     auto fx = Rectangle<int> (16, 520, W - 32, 136);
-    sections.push_back ({ "SPACE  -  tone, smear, shimmer, tape, room", fx });
+    sections.push_back ({ "SPACE", fx });
     {
         auto r = fx.reduced (12).withTrimmedTop (16);
         const int kw = r.getWidth() / 9;

@@ -254,7 +254,7 @@ void VortexEditor::paint (Graphics& g)
     g.drawText ("VORTEX", 40, 26, 300, 40, Justification::centredLeft);
     g.setColour (dim);
     g.setFont (cat::catFont (11.0f));
-    g.drawText ("endless rise and fall", 42, 62, 300, 16, Justification::centredLeft);
+    // (subtitle removed)
 
     g.setColour (dim.withAlpha (0.7f));
     const float ag = processor.engine.autoGainDb.load();

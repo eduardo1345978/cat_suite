@@ -369,7 +369,7 @@ void ChopCatEditor::paint (Graphics& g)
     g.drawText ("CHOP-CAT", 40, 642, 200, 30, Justification::centredLeft);
     g.setFont (cat::catFont (11.0f, false));
     g.setColour (Colour (0xff77748a));
-    g.drawText ("VHS  HQ  -  DRUM GLITCH TV", 140, 642, 260, 30, Justification::centredLeft);
+    // (subtitle removed)
     for (int i = 0; i < 18; ++i) { g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (520.0f + (float) i * 14.0f, 648.0f, 8.0f, 20.0f, 3.0f); }
     g.setColour (processor.engine.nowFx.load() != chop::None ? Colour (0xffff3b3b) : Colour (0xff6bff6b));
     g.fillEllipse (938.0f, 652.0f, 12.0f, 12.0f);

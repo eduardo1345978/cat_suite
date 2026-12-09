@@ -188,7 +188,7 @@ void NebulaView::paint (Graphics& g)
     g.drawText ("swarm", Rectangle<float> (40.0f, 26.0f, 300.0f, 46.0f), Justification::centredLeft);
     g.setFont (cat::catFont (11.5f));
     g.setColour (textCol.withAlpha (0.5f));
-    g.drawText ("drag the dust " + String::fromUTF8 ("\xc2\xb7") + " it lives on its own", Rectangle<float> (40.0f, 72.0f, 320.0f, 16.0f), Justification::centredLeft);
+    // (subtitle removed)
 
     // where LIFE has taken it (a fading trail) and your point
     auto toScreen = [&f] (Point<float> p) { return Point<float> (f.getX() + p.x * f.getWidth(), f.getY() + p.y * f.getHeight()); };

@@ -436,7 +436,7 @@ void NegativeEditor::paint (Graphics& g)
     g.drawText ("NEGATIVE", 32, 22, 160, 22, Justification::centredLeft);
     g.setFont (uiFont (12.0f));
     g.setColour (ink.withAlpha (0.45f));
-    g.drawText ("a photo you can hear", 32, 42, 200, 16, Justification::centredLeft);
+    // (subtitle removed)
     g.setColour (ink.withAlpha (0.3f));
 
     // under the photo: its name, and the sound it hides in

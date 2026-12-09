@@ -73,6 +73,27 @@ int main (int argc, char** argv)
 
         const bool stateOnly = SystemStats::getEnvironmentVariable ("SUITE_STATE_ONLY", {}).isNotEmpty()
                             || SystemStats::getEnvironmentVariable ("SUITE_MODWHEEL", {}).isNotEmpty();
+        // PITCH BEND: a held note with the wheel up must sound higher (zero crossings per second up by about 12 %)
+        if (SystemStats::getEnvironmentVariable ("SUITE_BEND", {}).isNotEmpty() && types[0]->isInstrument)
+        {
+            auto crossings = [&] (int bendValue)
+            {
+                p->setPlayConfigDetails (ins, outs, 48000.0, 512); p->prepareToPlay (48000.0, 512);
+                AudioBuffer<float> buf (jmax (2, outs), 512); int zc = 0; float last = 0.0f;
+                for (int b = 0; b < 300; ++b)
+                {
+                    buf.clear(); MidiBuffer m;
+                    if (b == 0) { m.addEvent (MidiMessage::pitchWheel (1, bendValue), 0); m.addEvent (MidiMessage::noteOn (1, 57, (uint8) 100), 0); }
+                    p->processBlock (buf, m);
+                    if (b > 100) for (int i = 0; i < 512; ++i) { const float v = buf.getSample (0, i); if ((v > 0.0f) != (last > 0.0f)) ++zc; last = v; }
+                }
+                MidiBuffer off; off.addEvent (MidiMessage::allNotesOff (1), 0); p->processBlock (buf, off);
+                p->releaseResources();
+                return zc;
+            };
+            const int a = crossings (8192), b = crossings (16383);
+            std::cout << "BEND\t" << res.name << "\t" << a << " -> " << b << "  ratio " << String (a > 0 ? (double) b / a : 0.0, 3) << "\n";
+        }
         // MOD WHEEL: CC 1 must either move one of the Cat's knobs or (MIDI Cats) reach the synth after it
         if (SystemStats::getEnvironmentVariable ("SUITE_MODWHEEL", {}).isNotEmpty())
         {
@@ -82,7 +103,7 @@ int main (int argc, char** argv)
             for (int round = 0; round < 3; ++round)
             {
                 AudioBuffer<float> buf (jmax (2, jmax (ins, outs)), 512); buf.clear();
-                MidiBuffer m; m.addEvent (MidiMessage::controllerEvent (1, 1, round == 1 ? 0 : 127), 0);
+                MidiBuffer m; m.addEvent (MidiMessage::controllerEvent (1, 1, round == 0 ? 127 : round == 1 ? 0 : 50), 0);
                 p->processBlock (buf, m);
                 for (const auto e : m) if (e.getMessage().isControllerOfType (1)) passed = true;
                 MessageManager::getInstance()->runDispatchLoopUntil (120);

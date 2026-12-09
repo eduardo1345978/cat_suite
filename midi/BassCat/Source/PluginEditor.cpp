@@ -309,7 +309,7 @@ void BassCatEditor::paint (juce::Graphics& g)
     g.drawText ("BC-303", 160, 14, 120, 40, juce::Justification::centredLeft);
     g.setColour (ink);
     g.setFont (cat::catFont (13.0f, true).withExtraKerningFactor (0.3f));
-    g.drawText ("COMPUTER CONTROLLED", getWidth() - 266, 20, 240, 30, juce::Justification::centredRight);
+    // (subtitle removed)
     g.fillRect (26, 60, getWidth() - 52, 2);
 
     // LEDs above the mode keys

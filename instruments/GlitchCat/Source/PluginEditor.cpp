@@ -455,7 +455,7 @@ void GlitchCatEditor::paint (Graphics& g)
     }
     g.setFont (cat::lcdFont (19.0f));
     g.setColour (acid.withAlpha (0.6f));
-    g.drawText ("every note falls apart into bugs", logo.withTrimmedLeft (250.0f).withTrimmedTop (22.0f), Justification::centredLeft);
+    // (subtitle removed)
 
     // panels
     static const char* titles[] = { "BUGS", "SYNTH", "VOICE", "DRUMS", "OUT" };

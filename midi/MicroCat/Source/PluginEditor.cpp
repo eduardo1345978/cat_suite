@@ -778,7 +778,7 @@ void MicroCatEditor::paint (juce::Graphics& g)
     g.drawText (juce::String::fromUTF8 ("Micro\xc2\xb7" "Cat"), a.removeFromTop (44), juce::Justification::centredLeft);
     g.setColour (ivory);
     g.setFont (cat::catFont (16.0f).italicised());
-    g.drawText ("Observatory of tunings", a.removeFromTop (22), juce::Justification::centredLeft);
+    // (subtitle removed)
     a.removeFromTop (46);                                        // the preset bar
     const auto t = circle.getTuning();
     rule (a.getY(), a);
