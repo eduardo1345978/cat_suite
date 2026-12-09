@@ -23,6 +23,11 @@ if exist "%SRC%" (xcopy /E /I /Y "%SRC%" "%DEST%\Crypt-FX.vst3" >> "%LOG%" 2>&1 
 set "SRC=build\GrainCat\GrainKeys_artefacts\Release\VST3\Grain-Cat Keys.vst3"
 if exist "%SRC%" (xcopy /E /I /Y "%SRC%" "%DEST%\Grain-Cat Keys.vst3" >> "%LOG%" 2>&1 || echo COPY FAILED: Grain-Cat Keys >> "%LOG%") else (echo NOT BUILT: Grain-Cat Keys >> "%LOG%")
 echo. >> "%LOG%"
+rem Factory presets as .vstpreset files, so Cubase lists them in its own preset browser (Documents\VST3 Presets\Cat Suite)
+if exist "packaging\Cat-Suite-VST3-Presets.zip" (
+  powershell -NoProfile -Command "Expand-Archive -Force -Path 'packaging\Cat-Suite-VST3-Presets.zip' -DestinationPath ([Environment]::GetFolderPath('MyDocuments') + '\VST3 Presets')" >> "%LOG%" 2>&1 && echo Presets for Cubase: Documents\VST3 Presets\Cat Suite >> "%LOG%" || echo PRESETS FAILED >> "%LOG%"
+)
+echo. >> "%LOG%"
 echo Apps to %APPS% >> "%LOG%"
 call :app CatHub Cat-Hub.exe
 call :app CatOcean Cat-Ocean.exe
