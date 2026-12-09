@@ -70,6 +70,7 @@ public:
     void render (float* left, float* right, int numSamples);
     int activeVoices() const noexcept;
     std::atomic<float> uiLevel { 0.0f };
+    std::atomic<float> bend { 1.0f };   // PITCH BEND as a frequency factor (set from the processor)
 
 private:
     struct Voice

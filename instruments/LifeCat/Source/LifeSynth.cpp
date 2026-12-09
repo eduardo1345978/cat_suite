@@ -217,6 +217,7 @@ void Synth::noteOn (const NoteRequest& r)
 
 void Synth::render (float* left, float* right, int n)
 {
+    const float bendNow = bend.load();
     std::fill (left, left + n, 0.0f);
     std::fill (right, right + n, 0.0f);
     const int echoN = juce::jmin (n, (int) echoL.size());
@@ -276,7 +277,7 @@ void Synth::render (float* left, float* right, int n)
             if (v.wobPh > twoPi) v.wobPh -= twoPi;
             const float vibFade = juce::jmin (1.0f, (float) v.t / 0.4f);
             v.glideMul = 1.0f + (v.glideMul - 1.0f) * v.glideCoef;
-            const float f = v.freq * v.glideMul * (1.0f + vibDepth * vibFade * std::sin (v.vibPh) * 0.69f);
+            const float f = v.freq * bendNow * v.glideMul * (1.0f + vibDepth * vibFade * std::sin (v.vibPh) * 0.69f);
             const float inc = f / sr;
 
             float out = 0.0f;

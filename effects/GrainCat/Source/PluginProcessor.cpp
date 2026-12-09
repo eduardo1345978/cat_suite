@@ -249,6 +249,7 @@ void GrainCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         if (msg.isNoteOn()) engine.noteOn (msg.getNoteNumber(), msg.getFloatVelocity());
         else if (msg.isNoteOff()) engine.noteOff (msg.getNoteNumber());
         else if (msg.isAllNotesOff() || msg.isAllSoundOff()) engine.allNotesOff();
+        else if (msg.isPitchWheel()) engine.pitchBend (2.0f * (float) (msg.getPitchWheelValue() - 8192) / 8192.0f);   // +- 2 semitones
     }
     midi.clear();
     // MOVE: advance both LFOs by one block and collect how far each target is pushed

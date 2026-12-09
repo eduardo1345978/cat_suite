@@ -321,7 +321,7 @@ void Engine::renderSynth (float* l, float* r, int n)
             D.fade = 0.0f;
         }
         if (type <= 0 || level <= 0.0001f) continue;
-        const double f = 440.0 * std::pow (2.0, (settings.root + settings.droneInterval[(size_t) d] - 69.0) / 12.0)
+        const double f = 440.0 * std::pow (2.0, (settings.root + settings.droneInterval[(size_t) d] + bendSemis - 69.0) / 12.0)
                        * std::pow (2.0, D.drift.next (n) * 0.05 * settings.drift / 12.0);
         const float amp = level * (0.7f + 0.3f * D.breathe.next (n));
         const float p = 0.5f + 0.35f * D.pan.next (n);
@@ -343,7 +343,7 @@ void Engine::renderSynth (float* l, float* r, int n)
     for (auto& v : voices)
     {
         if (! v.on) continue;
-        const double f = 440.0 * std::pow (2.0, (v.note - 69.0 + v.drift.next (n) * settings.drift * 0.12) / 12.0);
+        const double f = 440.0 * std::pow (2.0, (v.note + bendSemis - 69.0 + v.drift.next (n) * settings.drift * 0.12) / 12.0);
         const float g = settings.voiceGain * v.level * polyGain;
         const float gl = std::sqrt (1.0f - v.pan) * g, gr = std::sqrt (v.pan) * g;
         const float step = 1.0f / (float) sr;
@@ -518,6 +518,7 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& 
             nextType = (nextType + 1) % numVoiceTypes;
             startVoice (m.getNoteNumber(), 0.6f + 0.4f * m.getFloatVelocity(), type > 0 ? type : 1, true);
         }
+        else if (m.isPitchWheel()) bendSemis = 2.0f * (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
         else if (m.isNoteOff() || m.isAllNotesOff() || m.isAllSoundOff())
         {
             for (auto& v : voices)

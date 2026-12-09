@@ -245,7 +245,7 @@ void Engine::process (juce::AudioBuffer<float>& buffer)
             const float w = windowAt ((float) gr.age / (float) gr.length);
             wl += read (memL, gr.pos) * w * gr.gl;
             wr += read (memR, gr.pos) * w * gr.gr;
-            gr.pos += gr.rate;
+            gr.pos += gr.rate * bend;
             if (gr.pos >= memLen) gr.pos -= memLen;
             if (gr.pos < 0) gr.pos += memLen;
             if (++gr.age >= gr.length) gr.on = false;

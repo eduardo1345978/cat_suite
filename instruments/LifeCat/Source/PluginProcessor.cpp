@@ -589,6 +589,7 @@ void LifeCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             std::sort (held.begin(), held.begin() + numHeld);
         }
         else if (m.isAllNotesOff() || m.isAllSoundOff()) { numHeld = 0; noteMonitor.clear(); }
+        else if (m.isPitchWheel()) synth.bend.store (std::pow (2.0f, 2.0f * (float) (m.getPitchWheelValue() - 8192) / 8192.0f / 12.0f));   // +- 2 semitones
     }
     midi.clear();
 

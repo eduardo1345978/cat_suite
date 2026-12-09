@@ -51,6 +51,7 @@ public:
     std::atomic<bool> sampleHeld { false };
     void noteOn (int note, float velocity);
     void noteOff (int note);
+    void pitchBend (float semis) { bend = std::pow (2.0, semis / 12.0); }   // every grain plays this much higher / lower
     void allNotesOff() { held.clear(); }
 
     // for the screen
@@ -93,6 +94,7 @@ private:
     juce::dsp::StateVariableTPTFilter<float> toneFilter;
     float fbL = 0.0f, fbR = 0.0f;
     float gate = 0.0f;
+    double bend = 1.0;
     double syncPpq = 0.0; long long lastSlot = -1;
     std::vector<float> wetL, wetR;
     juce::dsp::Reverb reverb;
