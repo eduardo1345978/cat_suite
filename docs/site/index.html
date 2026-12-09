@@ -4,82 +4,121 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cat Suite Catalogue</title>
-<meta name="claude:search" content="A scrolling catalogue of the Cat Suite plug-ins: every scroll flips to the next plug-in, shown large with its screenshot, what it does and its category. Instruments, effects and MIDI tools for Windows and Mac, free to download. Like flipping through a record crate.">
+<meta name="claude:search" content="A scrolling catalogue of the Cat Suite plug-ins: a fan of plug-in screens opens the page, then every scroll flips smoothly to the next plug-in, shown large with its screenshot, what it does and its category, the colours changing with each one. Instruments, effects and MIDI tools for Windows and Mac, free to download. Like flipping through a record crate.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style>
 /* VOICE occasion, a product catalogue to browse
-   IDEA flipping through a record crate: one plug-in per sleeve, scroll = next record
-   PICTURE the plug-in's own screen, large, on its own colour field
-   COLOUR near-black ground, each plug-in brings its accent; white ink
-   TYPE Figtree 800 + Figtree
-   LAYOUT laptop: name + text left third, screen right two thirds; phone: name, screen, text */
-:root{color-scheme:dark;--bg:#0c0d10;--ink:#f2f3f5;--dim:#9aa0ab;--line:#24262c}
+   IDEA flipping through a record crate: a fanned stack opens it, each scroll pulls the next sleeve forward
+   PICTURE the plug-in's own screen, large and tilting toward you, lit in its own colour
+   COLOUR near-black ground that takes on each plug-in's accent as you arrive; white ink
+   TYPE Figtree 900 + Figtree
+   LAYOUT laptop: name + text left third, screen right two thirds; phone: screen, name, text */
+:root{color-scheme:dark;--bg:#0a0b0e;--ink:#f3f4f6;--dim:#8d93a0;--line:#ffffff14;--c:#6fe3c1}
 *{box-sizing:border-box;min-width:0}
-html{scroll-snap-type:y mandatory;scroll-behavior:smooth}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
-section{scroll-snap-align:start;min-height:100svh;display:grid;align-items:center;position:relative;overflow:hidden;
-  padding-block:calc(env(safe-area-inset-top,0px) + 56px) 40px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
-.glow{position:absolute;inset:0;background:radial-gradient(60% 70% at 72% 50%,color-mix(in srgb,var(--c) 34%,transparent),transparent 70%);pointer-events:none}
-.rec{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(24px,4vw,56px);align-items:center;max-width:1400px;margin:0 auto;width:100%}
-.kind{display:inline-block;font-weight:600;font-size:14px;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);border-radius:99px;padding:2px 12px}
-h2{font-weight:800;font-size:clamp(40px,6vw,80px);line-height:1.02;letter-spacing:-.02em;margin:16px 0 12px}
-.what{font-size:clamp(17px,1.5vw,20px);color:#d6d8dd;max-width:30ch;margin:0 0 24px}
-.shot{border-radius:14px;overflow:hidden;box-shadow:0 30px 80px -30px #000,0 0 0 1px #ffffff14;background:#000;transform:perspective(1600px) rotateY(-6deg);transition:transform .6s ease}
-section.on .shot{transform:none}
-.shot img{display:block;width:100%;height:auto;max-height:76svh;object-fit:contain}
-.btn{display:inline-block;background:var(--c);color:#0c0d10;font-weight:800;text-decoration:none;border-radius:10px;padding:12px 20px;margin-right:10px}
-.btn.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px #ffffff33}
-.num{position:absolute;right:max(5vw,16px);bottom:24px;color:var(--dim);font-variant-numeric:tabular-nums;font-size:14px}
-header{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;gap:16px;align-items:center;justify-content:space-between;
-  padding:calc(env(safe-area-inset-top,0px) + 10px) max(5vw,16px) 10px;background:linear-gradient(#0c0d10ee,#0c0d1000)}
-header b{font-weight:800;letter-spacing:-.01em}
-nav{display:flex;gap:6px;flex-wrap:wrap}
-nav button{font:inherit;font-size:14px;background:#ffffff10;color:var(--ink);border:0;border-radius:99px;padding:6px 12px;cursor:pointer}
-nav button[aria-pressed=true]{background:var(--ink);color:#0c0d10}
-.rail{position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;gap:6px}
-.rail a{width:8px;height:8px;border-radius:50%;background:#ffffff30;display:block}
-.rail a.on{background:var(--ink);height:22px;border-radius:4px}
-.intro{text-align:left}
-.intro h1{font-weight:800;font-size:clamp(48px,9vw,128px);line-height:.95;letter-spacing:-.03em;margin:0 0 20px}
-.intro p{font-size:clamp(18px,2vw,22px);color:#cfd2d8;max-width:36ch;margin:0 0 28px}
-.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:36px;max-width:1100px}
-.strip a{color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:10px 12px;border-radius:10px;background:#ffffff0c;border-left:3px solid var(--c)}
-.hint{color:var(--dim);font-size:14px;margin-top:28px}
-footer{scroll-snap-align:end;padding:48px max(5vw,16px);color:var(--dim);font-size:14px;border-top:1px solid var(--line)}
+html{scroll-snap-type:y proximity}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+/* the light behind everything follows the plug-in you are on */
+#sky{position:fixed;inset:-10%;z-index:0;pointer-events:none;transition:background 1.1s ease;background:radial-gradient(45% 55% at 70% 45%,color-mix(in srgb,var(--c) 30%,transparent),transparent 70%),radial-gradient(40% 40% at 15% 90%,color-mix(in srgb,var(--c) 12%,transparent),transparent 70%)}
+#grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.07;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+main,footer,header{position:relative;z-index:2}
+header{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;gap:16px;align-items:center;justify-content:space-between;
+  padding:calc(env(safe-area-inset-top,0px) + 12px) max(5vw,16px) 12px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:#0a0b0e99;border-bottom:1px solid var(--line)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.01em;color:var(--ink);text-decoration:none}
+.logo svg{width:26px;height:26px}
+nav{display:flex;gap:4px;padding:4px;border-radius:99px;background:#ffffff0d}
+nav button{font:inherit;font-size:14px;font-weight:500;background:transparent;color:var(--dim);border:0;border-radius:99px;padding:6px 14px;cursor:pointer;transition:background .25s,color .25s}
+nav button[aria-pressed=true]{background:var(--ink);color:#0a0b0e}
+#bar{position:fixed;top:0;left:0;height:2px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:var(--c);z-index:11;transition:background 1s}
+section{scroll-snap-align:center;min-height:100svh;display:grid;align-items:center;position:relative;
+  padding-block:calc(env(safe-area-inset-top,0px) + 84px) 56px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.rec{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:clamp(24px,5vw,72px);align-items:center;max-width:1440px;margin:0 auto;width:100%}
+.txt{will-change:transform,opacity}
+.kind{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;color:var(--c)}
+.kind::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c);box-shadow:0 0 12px var(--c)}
+.n{color:var(--dim);font-weight:500;font-variant-numeric:tabular-nums;margin-left:6px}
+h2{font-weight:900;font-size:clamp(44px,6.4vw,96px);line-height:.98;letter-spacing:-.035em;margin:14px 0 16px}
+.what{font-size:clamp(17px,1.4vw,20px);color:#cdd0d6;max-width:32ch;margin:0 0 28px}
+.stage{perspective:1800px}
+.shot{position:relative;border-radius:16px;overflow:hidden;background:color-mix(in srgb,var(--c) 14%,#0d0e12);aspect-ratio:16/10;will-change:transform;
+  box-shadow:0 50px 100px -40px #000,0 0 0 1px #ffffff18,0 0 90px -30px var(--c);transform-style:preserve-3d}
+.shot img{display:block;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .5s}
+.shot img.ok{opacity:1}
+.shot::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,#ffffff1a,transparent 40%);pointer-events:none;mix-blend-mode:screen}
+.btn{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:#0a0b0e;font-weight:800;text-decoration:none;border-radius:12px;padding:13px 20px;margin:0 8px 8px 0;transition:transform .2s,box-shadow .2s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 10px 30px -10px var(--c)}
+.btn.alt{background:#ffffff0f;color:var(--ink);box-shadow:inset 0 0 0 1px #ffffff26}
+.btn svg{width:16px;height:16px}
+/* hero: the crate seen from above, sleeves fanned out */
+.hero{scroll-snap-align:start}
+.hero .rec{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+.hero .txt{order:0}
+.hero h1{font-weight:900;font-size:clamp(56px,9vw,148px);line-height:.9;letter-spacing:-.045em;margin:0 0 22px}
+.hero h1 span{display:block;color:transparent;-webkit-text-stroke:1.5px #ffffff55}
+.hero p{font-size:clamp(18px,1.7vw,22px);color:#cdd0d6;max-width:34ch;margin:0 0 30px}
+.facts{display:flex;gap:28px;margin-top:34px;flex-wrap:wrap}
+.facts b{display:block;font-size:30px;font-weight:900;letter-spacing:-.02em}
+.facts span{color:var(--dim);font-size:14px}
+.fan{position:relative;aspect-ratio:1.25;max-height:70svh}
+.fan .sl{position:absolute;left:50%;top:50%;width:62%;border-radius:12px;overflow:hidden;box-shadow:0 30px 60px -25px #000,0 0 0 1px #ffffff1c;transform-origin:50% 120%;transition:transform 1s cubic-bezier(.2,.8,.2,1)}
+.fan .sl img{display:block;width:100%}
+.marq{overflow:hidden;border-block:1px solid var(--line);padding:14px 0;margin-top:0;position:relative;z-index:2;mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.marq div{display:flex;gap:40px;width:max-content;animation:m 60s linear infinite}
+.marq a{color:var(--dim);text-decoration:none;font-weight:700;font-size:20px;white-space:nowrap;transition:color .2s}
+.marq a:hover{color:var(--ink)}
+.marq a i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:10px;vertical-align:middle}
+@keyframes m{to{transform:translateX(-50%)}}
+.rail{position:fixed;right:14px;top:50%;transform:translateY(-50%);z-index:10;display:flex;flex-direction:column;gap:5px}
+.rail a{width:6px;height:6px;border-radius:3px;background:#ffffff2a;display:block;transition:height .35s,background .35s}
+.rail a.on{background:var(--c);height:24px}
+.hint{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:14px;margin-top:30px}
+.hint i{width:18px;height:28px;border:1.5px solid #ffffff44;border-radius:10px;position:relative}
+.hint i::after{content:"";position:absolute;left:50%;top:5px;width:2px;height:6px;margin-left:-1px;background:var(--ink);border-radius:1px;animation:w 1.6s infinite}
+@keyframes w{60%{transform:translateY(8px);opacity:0}}
+footer{padding:64px max(5vw,16px) 48px;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:end}
+footer h3{font-weight:900;font-size:clamp(32px,4vw,56px);letter-spacing:-.03em;line-height:1;margin:0 0 18px}
+footer p{color:var(--dim);margin:0;font-size:15px}
 footer a{color:var(--ink)}
-@media(max-width:820px){.rec{grid-template-columns:minmax(0,1fr)}.shot{transform:none;order:-1}.what{max-width:none}.rail{display:none}h2{margin-top:10px}section{align-items:start}}
-@media(max-width:560px){nav{display:none}.btn{padding:11px 16px}}
+@media(max-width:860px){.rec,.hero .rec{grid-template-columns:minmax(0,1fr)}.stage{order:-1}.what{max-width:none}.rail{display:none}section{align-items:start}.fan{max-height:40svh;width:100%;order:-1}footer{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){nav{display:none}h2{margin-top:8px}.facts b{font-size:24px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header><b>Cat Suite</b><nav id="filters"></nav></header>
+<div id="sky"></div><div id="grain"></div><div id="bar"></div>
+<header>
+  <a class="logo" href="#top"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 27V9l6 5h10l6-5v18z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><circle cx="12" cy="19" r="1.8" fill="currentColor"/><circle cx="20" cy="19" r="1.8" fill="currentColor"/></svg>Cat Suite</a>
+  <nav id="filters"></nav>
+</header>
 <div class="rail" id="rail"></div>
 <main id="crate">
-  <section class="intro" id="top" style="--c:#6fe3c1">
-    <div class="glow"></div>
-    <div class="rec" style="grid-template-columns:minmax(0,1fr)">
-      <div>
-        <h1>Cat Suite</h1>
-        <p>Free plug-ins for making music: synths that strike glass or grow ecosystems, effects that melt and scatter sound, and MIDI tools that write the parts with you. VST3 for Windows and Mac.</p>
-        <a class="btn" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Setup.exe">Download for Windows</a>
+  <section class="hero" id="top">
+    <div class="rec">
+      <div class="txt">
+        <h1>Cat Suite<span>for music</span></h1>
+        <p>Free plug-ins that sound like nothing else: synths that strike glass or grow living ecosystems, effects that melt and scatter sound, and MIDI tools that write the parts with you.</p>
+        <a class="btn" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Setup.exe"><svg viewBox="0 0 16 16"><path d="M8 2v9m-4-4 4 4 4-4M3 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Download for Windows</a>
         <a class="btn alt" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Mac.zip">Mac</a>
-        <div class="strip" id="strip"></div>
-        <div class="hint">Scroll to flip through them, one at a time.</div>
+        <div class="facts"><div><b id="fN">29</b><span>plug-ins</span></div><div><b>1,100+</b><span>presets</span></div><div><b>VST3</b><span>Windows and Mac</span></div><div><b>0 €</b><span>free, open source</span></div></div>
+        <div class="hint"><i></i>Scroll to flip through the crate</div>
       </div>
+      <div class="fan" id="fan"></div>
     </div>
   </section>
+  <div class="marq"><div id="marq"></div></div>
 </main>
-<footer>Cat Suite is free and open source. Code, every plug-in's manual and older versions: <a href="https://github.com/eduardo1345978/cat_suite">github.com/eduardo1345978/cat_suite</a>. The Windows installer lets you pick which Cats to install.</footer>
+<footer>
+  <div><h3>Pick your Cats.</h3><p>The Windows installer lets you choose which plug-ins to install. Code, manuals for every Cat and older versions are on <a href="https://github.com/eduardo1345978/cat_suite">GitHub</a>.</p></div>
+  <div><a class="btn" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Setup.exe">Download for Windows</a><a class="btn alt" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Mac.zip">Mac</a></div>
+</footer>
 <script>
 {
 const cats=[
  ["Prism-Cat","Instrument","#7fb8ff","Strike or bow a real 3D object. A physical model of glass, metal, wood and stone: the shape decides the tones.","PrismCat"],
  ["Drift-Cat","Instrument","#b89cff","An ambient machine that plays by itself: loops that never repeat, a drone, smear, shimmer, tape and a long room.","DriftCat"],
  ["Grain-Cat","Effect","#6fe3c1","A granulator for any track. Up to 160 grains from an 8 second memory: clouds, freeze, reverse, octaves.","GrainCat"],
- ["Grain-Cat Keys","Instrument","#6fe3c1","The granulator as an instrument. Drop any sample on it and play it from the keys.","GrainKeys"],
+ ["Grain-Cat Keys","Instrument","#5fd0e3","The granulator as an instrument. Drop any sample on it and play it from the keys.","GrainKeys"],
  ["Fat-Cat","Instrument","#ff8a2a","A big hybrid synth like a hardware box: eleven oscillator kinds, ladder filter, mod matrix, arp and sequencer.","FatCat"],
  ["Sing-Cat","Instrument","#ff4f6d","A physically modelled choir of people and cats, with words they sing.","SingCat"],
  ["Glide-Cat","Instrument","#e6b26a","A poly synth whose voices glide from chord to chord.","GlideCat"],
@@ -87,7 +126,7 @@ const cats=[
  ["Life-Cat","Instrument","#5fd6a8","A living ecosystem of animals that makes music. Feed it, warm it, watch it sing.","LifeCat"],
  ["Glitch-Cat","Instrument","#46f0a0","Every note falls apart into a swarm of glitching bugs.","GlitchCat"],
  ["Crypt","Instrument","#e0a94a","Dark chip music and sound effects, from an old console in a crypt.","Crypt"],
- ["Negative","Instrument","#e8e8e8","A photo you can hear: draw or drop a picture and it plays as a spectrogram.","Negative"],
+ ["Negative","Instrument","#d8dbe2","A photo you can hear: draw or drop a picture and it plays as a spectrogram.","Negative"],
  ["Echo-Cat","Effect","#e98b5b","Tape echo and space: ping-pong, duck, freeze and resonant echoes that sing a chord.","EchoCat"],
  ["Molten","Effect","#ff7a2a","Melts any sound into something warm and fat. Heat, drip, wobble.","Molten"],
  ["Swarm","Effect","#9b7bff","A granular organism: your sound becomes a living cloud you can steer.","Swarm"],
@@ -106,41 +145,70 @@ const cats=[
  ["Micro-Cat","MIDI","#e3b54f","Microtonal tunings: dozens of scales beyond the twelve notes, MPE and MTS-ESP.","MicroCat"],
  ["Freak-Cat","MIDI","#ff8a3d","A remote and a brain for the Arturia MicroFreak: every control on screen, random, spicy and morph.","FreakCat"]
 ];
+const R="https://github.com/eduardo1345978/cat_suite";
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const id=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,"-");
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const crate=document.getElementById("crate");
 crate.insertAdjacentHTML("beforeend",cats.map(([n,k,c,t,img],i)=>`
-<section id="${id(n)}" data-kind="${k}" style="--c:${c}">
- <div class="glow"></div>
+<section id="${id(n)}" data-kind="${k}" data-c="${c}">
  <div class="rec">
-  <div>
-   <span class="kind">${esc(k)}</span>
+  <div class="txt">
+   <span class="kind" style="--c:${c}">${esc(k==="MIDI"?"MIDI tool":k)}<span class="n">${String(i+1).padStart(2,"0")}</span></span>
    <h2>${esc(n)}</h2>
    <p class="what">${esc(t)}</p>
-   <a class="btn" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Setup.exe">Download</a>
-   <a class="btn alt" href="https://github.com/eduardo1345978/cat_suite/blob/main/docs/${n.startsWith('Crypt')?'README':'plugins/'+esc(n.replace(' Keys',''))}.md">Manual</a>
+   <a class="btn" href="${R}/releases/download/latest/Cat-Suite-Setup.exe"><svg viewBox="0 0 16 16"><path d="M8 2v9m-4-4 4 4 4-4M3 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Download</a>
+   <a class="btn alt" href="${R}/blob/main/docs/${n.startsWith('Crypt')?'README':'plugins/'+esc(n.replace(' Keys',''))}.md">Manual</a>
   </div>
-  <div class="shot"><img src="img/${img}.jpg" alt="${esc(n)} screen" loading="${i<2?'eager':'lazy'}"></div>
+  <div class="stage"><div class="shot" style="--c:${c}"><img src="img/${img}.jpg" alt="${esc(n)} screen" loading="eager" decoding="async"${i<2?' fetchpriority="high"':''}></div></div>
  </div>
- <div class="num">${String(i+1).padStart(2,"0")} / ${cats.length}</div>
 </section>`).join(""));
-document.getElementById("strip").innerHTML=cats.map(([n,,c])=>`<a href="#${id(n)}" style="--c:${c}">${esc(n)}</a>`).join("");
+// fade each screen in once it has arrived (all load right away, smallest files first in line)
+document.querySelectorAll(".shot img").forEach(im=>{const ok=()=>im.classList.add("ok");if(im.complete&&im.naturalWidth)ok();else im.addEventListener("load",ok);});
+// the fan of sleeves in the hero
+const fanPick=[0,4,1,14,20,2,8];
+const fan=document.getElementById("fan");
+fan.innerHTML=fanPick.map((k,j)=>`<div class="sl" data-j="${j}"><img src="img/${cats[k][4]}.jpg" alt=""></div>`).join("");
+const sleeves=[...fan.children];
+const spread=(open)=>sleeves.forEach((s,j)=>{const m=j-(sleeves.length-1)/2;s.style.transform=`translate(-50%,-50%) rotate(${m*(open?9:3)}deg) translateY(${Math.abs(m)*(open?14:4)}px)`;s.style.zIndex=10-Math.abs(Math.round(m));});
+spread(false);setTimeout(()=>spread(true),250);
+document.getElementById("marq").innerHTML=[...cats,...cats].map(([n,,c])=>`<a href="#${id(n)}"><i style="background:${c}"></i>${esc(n)}</a>`).join("");
+document.getElementById("fN").textContent=cats.length;
 const secs=[...document.querySelectorAll("section")];
 const rail=document.getElementById("rail");
 rail.innerHTML=secs.map(s=>`<a href="#${s.id}" aria-label="${s.id}"></a>`).join("");
 const dots=[...rail.children];
-const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("on");const i=secs.indexOf(e.target);dots.forEach((d,j)=>d.classList.toggle("on",j===i));}}),{threshold:.55});
-secs.forEach(s=>io.observe(s));
+const root=document.documentElement,bar=document.getElementById("bar");
+let cur=-1;
+const setActive=i=>{if(i===cur)return;cur=i;dots.forEach((d,j)=>d.classList.toggle("on",j===i));root.style.setProperty("--c",secs[i].dataset.c||"#6fe3c1");};
+// one animation frame per scroll: every visible screen tilts, scales and rises with its distance from the centre
+let ticking=false;
+const frame=()=>{ticking=false;const vh=innerHeight;let best=0,bd=1e9;
+  bar.style.transform=`scaleX(${scrollY/Math.max(1,root.scrollHeight-vh)})`;
+  secs.forEach((s,i)=>{if(s.hidden)return;const r=s.getBoundingClientRect();const mid=r.top+r.height/2-vh/2;const d=Math.abs(mid);if(d<bd){bd=d;best=i;}
+    if(reduce||!s.dataset.kind||r.bottom<-vh||r.top>2*vh)return;
+    const p=Math.max(-1,Math.min(1,mid/vh));
+    const shot=s.querySelector(".shot"),txt=s.querySelector(".txt");
+    shot.style.transform=`translateY(${p*90}px) rotateX(${p*-14}deg) rotateY(${-6+Math.abs(p)*-8}deg) scale(${1-Math.abs(p)*.1})`;
+    txt.style.transform=`translateY(${p*40}px)`;txt.style.opacity=1-Math.min(1,Math.abs(p)*1.4);});
+  if(!reduce&&scrollY<vh)sleeves.forEach((s,j)=>{s.style.marginTop=`${-scrollY*(.08+j*.02)}px`;});
+  setActive(best);};
+addEventListener("scroll",()=>{if(!ticking){ticking=true;requestAnimationFrame(frame);}},{passive:true});
+addEventListener("resize",frame);frame();
+// the screen under the mouse leans toward it
+if(!reduce&&matchMedia("(hover:hover)").matches)document.querySelectorAll(".stage").forEach(st=>{const sh=st.querySelector(".shot");
+  st.addEventListener("pointermove",e=>{const r=st.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;sh.style.transform=`rotateY(${x*10}deg) rotateX(${-y*8}deg) scale(1.02)`;});
+  st.addEventListener("pointerleave",()=>frame());});
 const kinds=["All","Instrument","Effect","MIDI"];let kind="All";
 const nav=document.getElementById("filters");
 const drawNav=()=>{nav.innerHTML=kinds.map(k=>`<button aria-pressed="${k===kind}" data-k="${k}">${k==="MIDI"?"MIDI tools":k==="All"?"All":k+"s"}</button>`).join("");};
 nav.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;kind=b.dataset.k;drawNav();
-  secs.forEach(s=>{if(s.dataset.kind)s.hidden=kind!=="All"&&s.dataset.kind!==kind;});
-  const first=secs.find(s=>s.dataset.kind&&!s.hidden);if(first)first.scrollIntoView();});
+  secs.forEach((s,i)=>{if(s.dataset.kind){s.hidden=kind!=="All"&&s.dataset.kind!==kind;dots[i].hidden=s.hidden;}});
+  const first=secs.find(s=>s.dataset.kind&&!s.hidden);if(first)first.scrollIntoView({behavior:reduce?"auto":"smooth"});});
 drawNav();
-addEventListener("keydown",e=>{if(e.key!=="ArrowDown"&&e.key!=="ArrowUp"&&e.key!=="PageDown"&&e.key!=="PageUp")return;
-  const vis=secs.filter(s=>!s.hidden);const cur=vis.findIndex(s=>s.classList.contains("on")&&Math.abs(s.getBoundingClientRect().top)<innerHeight/2);
-  const next=vis[Math.max(0,Math.min(vis.length-1,cur+(e.key==="ArrowDown"||e.key==="PageDown"?1:-1)))];if(next){e.preventDefault();next.scrollIntoView();}});
+addEventListener("keydown",e=>{const down=e.key==="ArrowDown"||e.key==="PageDown"||e.key===" ",up=e.key==="ArrowUp"||e.key==="PageUp";if(!down&&!up)return;
+  const vis=secs.filter(s=>!s.hidden);const at=vis.indexOf(secs[cur]);const next=vis[Math.max(0,Math.min(vis.length-1,at+(down?1:-1)))];
+  if(next){e.preventDefault();next.scrollIntoView({behavior:reduce?"auto":"smooth",block:"center"});}});
 }
 </script>
 </body>
