@@ -187,6 +187,7 @@ chop::Settings ChopCatProcessor::settings() const
 
 void ChopCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     for (int c = getTotalNumInputChannels(); c < buffer.getNumChannels(); ++c) buffer.clear (c, 0, buffer.getNumSamples());
     auto s = settings();

@@ -4,6 +4,7 @@
 #include "PresetBar.h"
 #include "SafetyLimiter.h"
 #include "MoltenEngine.h"
+#include "ModWheel.h"
 
 /**
     Molten: an audio effect that melts the sound. One HEAT (the blob on the screen) - warm valve dirt,
@@ -12,6 +13,7 @@
 class MoltenProcessor : public juce::AudioProcessor
 {
 public:
+    cat::ModWheel modWheel { *this, "heat", 0.0f, 1.0f };   // MOD WHEEL (CC 1) -> heat
     MoltenProcessor();
     ~MoltenProcessor() override = default;
 
@@ -25,7 +27,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "Molten"; }
-    bool acceptsMidi() const override  { return false; }
+    bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 8.0; }

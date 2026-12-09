@@ -93,8 +93,9 @@ void CryptFxProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     mixS.setCurrentAndTargetValue (p ("mix"));
 }
 
-void CryptFxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
+void CryptFxProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     for (int ch = getTotalNumInputChannels(); ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, n);

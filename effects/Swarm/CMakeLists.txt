@@ -6,6 +6,7 @@ endif()
 
 # Swarm: a granular organism - the sound becomes a living cloud of grains (an audio effect)
 cat_add_fx_plugin(Swarm
+    MIDI_IN
     PRODUCT_NAME "Swarm"
     PLUGIN_CODE  Swm1
     DESCRIPTION  "A granular organism: the sound becomes a living cloud of grains"

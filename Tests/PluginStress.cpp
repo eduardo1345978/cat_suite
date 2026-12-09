@@ -191,6 +191,44 @@ int main (int argc, char** argv)
     }
     ignoreXErrors();
 
+    // CAT_RESIZE_TEST=1: shrink the window to the smallest, then try to make it big again (like dragging the corner)
+    if (SystemStats::getEnvironmentVariable ("CAT_RESIZE_TEST", {}).isNotEmpty() && ed != nullptr)
+    {
+        auto report = [&] (const char* what)
+        {
+            ResizableCornerComponent* corner = nullptr; int idx = -1;
+            for (int i = 0; i < ed->getNumChildComponents(); ++i)
+                if (auto* c = dynamic_cast<ResizableCornerComponent*> (ed->getChildComponent (i))) { corner = c; idx = i; }
+            std::cout << what << ": " << ed->getWidth() << " x " << ed->getHeight();
+            if (corner) std::cout << "  corner at " << corner->getBounds().toString() << " visible " << corner->isVisible()
+                                  << " on top " << (idx == ed->getNumChildComponents() - 1)
+                                  << " hit " << (ed->getComponentAt (ed->getWidth() - 4, ed->getHeight() - 4) == corner);
+            else std::cout << "  NO CORNER";
+            std::cout << std::endl;
+        };
+        auto drag = [&] (int dx, int dy)
+        {
+            ResizableCornerComponent* corner = nullptr;
+            for (int i = 0; i < ed->getNumChildComponents(); ++i) if (auto* c = dynamic_cast<ResizableCornerComponent*> (ed->getChildComponent (i))) corner = c;
+            if (corner == nullptr) return;
+            const auto start = corner->getLocalBounds().getCentre().toFloat();
+            auto src = Desktop::getInstance().getMainMouseSource();
+            Component* cc = corner;
+            auto ev = [&] (Point<float> pos, bool down) {
+                return MouseEvent (src, pos, down ? ModifierKeys::leftButtonModifier : ModifierKeys(), 1.0f, 0, 0, 0, 0, corner, corner, Time::getCurrentTime(), start, Time::getCurrentTime(), 1, false); };
+            cc->mouseDown (ev (start, true));
+            cc->mouseDrag (ev (start + Point<float> ((float) dx, (float) dy), true));
+            cc->mouseUp (ev (start + Point<float> ((float) dx, (float) dy), false));
+            pump (50);
+        };
+        report ("start");
+        drag (-3000, -3000); report ("after shrinking");
+        drag (400, 300);     report ("after growing 400 x 300");
+        drag (3000, 3000);   report ("after growing a lot");
+        ed.reset();
+        return 0;
+    }
+
     // CAT_FILM=<folder> [CAT_PRESET, CAT_FILM_SECONDS, CAT_FILM_WAV=<input>, CAT_FILM_NOTES=0/1, CAT_SNAPSHOT_SCALE]:
     // plays the Cat for a while and films its editor: one PNG per frame (30 fps) + film.wav with exactly that audio
     if (auto film = SystemStats::getEnvironmentVariable ("CAT_FILM", {}); film.isNotEmpty() && ed != nullptr)

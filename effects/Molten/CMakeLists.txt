@@ -6,6 +6,7 @@ endif()
 
 # Molten: the sound melts (warm valve dirt, falling echoes, tape wobble) - an audio effect
 cat_add_fx_plugin(Molten
+    MIDI_IN
     PRODUCT_NAME "Molten"
     PLUGIN_CODE  Mlt1
     DESCRIPTION  "The sound melts: warm valve dirt, dripping echoes that fall, tape wobble"

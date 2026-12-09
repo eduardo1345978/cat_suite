@@ -237,6 +237,7 @@ void EchoCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void EchoCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    modWheel.process (midi);
     juce::ScopedNoDenormals noDenormals;
     midi.clear();
     const int n = buffer.getNumSamples();

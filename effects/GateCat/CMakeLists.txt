@@ -6,6 +6,7 @@ endif()
 
 # Gate-Cat: a rhythmic gate - 16 steps chop any sound into a rhythm (trance pads, stutters)
 cat_add_fx_plugin(GateCat
+    MIDI_IN
     PRODUCT_NAME "Gate-Cat"
     PLUGIN_CODE  Gte1
     DESCRIPTION  "Chops any sound into a rhythm: 16 steps, each with its own level and filter"

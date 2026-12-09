@@ -71,7 +71,34 @@ int main (int argc, char** argv)
             return o;
         };
 
-        const bool stateOnly = SystemStats::getEnvironmentVariable ("SUITE_STATE_ONLY", {}).isNotEmpty();
+        const bool stateOnly = SystemStats::getEnvironmentVariable ("SUITE_STATE_ONLY", {}).isNotEmpty()
+                            || SystemStats::getEnvironmentVariable ("SUITE_MODWHEEL", {}).isNotEmpty();
+        // MOD WHEEL: CC 1 must either move one of the Cat's knobs or (MIDI Cats) reach the synth after it
+        if (SystemStats::getEnvironmentVariable ("SUITE_MODWHEEL", {}).isNotEmpty())
+        {
+            p->setPlayConfigDetails (ins, outs, 48000.0, 512); p->prepareToPlay (48000.0, 512);
+            StringArray before; for (auto* prm : p->getParameters()) before.add (prm->getCurrentValueAsText());
+            bool passed = false;
+            for (int round = 0; round < 3; ++round)
+            {
+                AudioBuffer<float> buf (jmax (2, jmax (ins, outs)), 512); buf.clear();
+                MidiBuffer m; m.addEvent (MidiMessage::controllerEvent (1, 1, round == 1 ? 0 : 127), 0);
+                p->processBlock (buf, m);
+                for (const auto e : m) if (e.getMessage().isControllerOfType (1)) passed = true;
+                MessageManager::getInstance()->runDispatchLoopUntil (120);
+            }
+            int moved = 0; String which;
+            for (int k = 0; k < before.size(); ++k)
+            {
+                auto* prm = p->getParameters()[k];
+                const auto nm = prm->getName (40);
+                if (nm.startsWith ("MIDI CC") || nm == "Bypass") continue;
+                if (prm->getCurrentValueAsText() != before[k]) { ++moved; which += nm + " "; }
+            }
+            p->releaseResources();
+            std::cout << "MODWHEEL\t" << res.name << "\t" << (moved ? "moves: " + which : String()) << (passed ? " passes CC1 on" : "") << "\n";
+            if (moved == 0 && ! passed && ! types[0]->isInstrument) note (res, true, "the mod wheel does nothing");
+        }
         // 1) sample rates and odd block sizes
         if (! stateOnly) for (double sr : { 44100.0, 48000.0, 96000.0 })
         {

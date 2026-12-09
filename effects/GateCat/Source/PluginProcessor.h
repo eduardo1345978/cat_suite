@@ -4,6 +4,7 @@
 #include "PresetBar.h"
 #include "SafetyLimiter.h"
 #include "GateEngine.h"
+#include "ModWheel.h"
 
 /**
     Gate-Cat: an audio effect that chops any sound into a rhythm (the trance gate).
@@ -12,6 +13,7 @@
 class GateCatProcessor : public juce::AudioProcessor
 {
 public:
+    cat::ModWheel modWheel { *this, "depth", 0.0f, 1.0f };   // MOD WHEEL (CC 1) -> depth
     GateCatProcessor();
     ~GateCatProcessor() override = default;
 
@@ -25,7 +27,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "Gate-Cat"; }
-    bool acceptsMidi() const override  { return false; }
+    bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 0.3; }

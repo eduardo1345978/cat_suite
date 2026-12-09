@@ -6,6 +6,7 @@
 #include "SafetyLimiter.h"
 #include "CryptSynth.h"
 #include "CryptSfx.h"
+#include "ModWheel.h"
 
 /**
     Crypt: dark chip music and sound effects for a dungeon game.
@@ -17,6 +18,7 @@
 class CryptProcessor : public juce::AudioProcessor
 {
 public:
+    cat::ModWheel modWheel { *this, "vibrato", 0.0f, 1.0f };   // MOD WHEEL (CC 1) -> vibrato
     CryptProcessor();
     ~CryptProcessor() override = default;
 

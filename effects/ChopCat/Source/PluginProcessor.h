@@ -4,6 +4,7 @@
 #include "PresetBar.h"
 #include "SafetyLimiter.h"
 #include "ChopEngine.h"
+#include "ModWheel.h"
 
 /**
     Chop-Cat: an audio effect that glitches drums in time.
@@ -13,6 +14,7 @@
 class ChopCatProcessor : public juce::AudioProcessor
 {
 public:
+    cat::ModWheel modWheel { *this, "chaos", 0.0f, 1.0f };   // MOD WHEEL (CC 1) -> chaos
     ChopCatProcessor();
     ~ChopCatProcessor() override = default;
 

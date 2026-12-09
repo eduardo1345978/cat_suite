@@ -537,6 +537,7 @@ void LifeCatProcessor::apply (const Command& c)
 //==============================================================================
 void LifeCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    modWheel.process (midi);
     juce::ScopedNoDenormals noDenormals;
     presetManager.linkClient->processInput (midi, buffer.getNumSamples());     // Cat Link: Chord-Cat's chord
     const int numSamples = buffer.getNumSamples();

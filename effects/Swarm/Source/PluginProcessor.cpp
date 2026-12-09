@@ -166,8 +166,9 @@ void SwarmProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     limiter.prepare (sampleRate);
 }
 
-void SwarmProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
+void SwarmProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     for (int ch = getTotalNumInputChannels(); ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, buffer.getNumSamples());
 

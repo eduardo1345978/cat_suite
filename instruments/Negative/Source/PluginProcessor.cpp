@@ -171,6 +171,7 @@ void NegativeProcessor::waitForRender (int timeoutMs)
 
 void NegativeProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     buffer.clear();                                  // an instrument: only the photo comes out

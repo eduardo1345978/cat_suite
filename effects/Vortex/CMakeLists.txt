@@ -6,6 +6,7 @@ endif()
 
 # Vortex: the sound spins up (or down) forever - a Shepard / Risset spiral (an audio effect)
 cat_add_fx_plugin(Vortex
+    MIDI_IN
     PRODUCT_NAME "Vortex"
     PLUGIN_CODE  Vtx1
     DESCRIPTION  "The sound spins up or down forever: an endless Shepard spiral"

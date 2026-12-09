@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "NegativeCore.h"
+#include "ModWheel.h"
 
 /**
     Negative: a photo you can hear. The picture is turned into sound in the background (whenever it or a setting
@@ -15,6 +16,7 @@
 class NegativeProcessor : public juce::AudioProcessor, private juce::AudioProcessorValueTreeState::Listener, private juce::Thread
 {
 public:
+    cat::ModWheel modWheel { *this, "contrast", 0.0f, 1.0f };   // MOD WHEEL (CC 1) -> contrast
     NegativeProcessor();
     ~NegativeProcessor() override;
 

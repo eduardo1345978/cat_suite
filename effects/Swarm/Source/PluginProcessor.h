@@ -4,6 +4,7 @@
 #include "PresetBar.h"
 #include "SafetyLimiter.h"
 #include "SwarmEngine.h"
+#include "ModWheel.h"
 
 /**
     Swarm: a granular organism. Drag the point on the nebula (DREAM / PULSE / DARK / WILD), the knobs shape the
@@ -13,6 +14,7 @@
 class SwarmProcessor : public juce::AudioProcessor
 {
 public:
+    cat::ModWheel modWheel { *this, "density", 0.0f, 1.0f };   // MOD WHEEL (CC 1) -> density
     SwarmProcessor();
     ~SwarmProcessor() override = default;
 
@@ -26,7 +28,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "Swarm"; }
-    bool acceptsMidi() const override  { return false; }
+    bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 12.0; }

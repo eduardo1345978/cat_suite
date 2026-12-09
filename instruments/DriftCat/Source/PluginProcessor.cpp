@@ -250,6 +250,7 @@ void DriftCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void DriftCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     mergeComputerKeyboard (midi, buffer.getNumSamples());
     midiLearn.processMidi (midi);

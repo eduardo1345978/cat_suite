@@ -240,6 +240,7 @@ float GrainCatProcessor::modulated (const char* id, float moveNorm)
 
 void GrainCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     if (isInstrument()) buffer.clear();   // nothing comes in: the grains are the whole sound
     for (const auto m : midi)

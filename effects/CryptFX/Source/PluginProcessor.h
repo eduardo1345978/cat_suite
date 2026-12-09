@@ -4,6 +4,7 @@
 #include "PresetBar.h"
 #include "SafetyLimiter.h"
 #include "CryptDsp.h"
+#include "ModWheel.h"
 
 /**
     Crypt FX: any sound into a dark 8-bit one - fewer BITS, a lower sample RATE, DRIVE, GLOOM (dark), a stone
@@ -12,6 +13,7 @@
 class CryptFxProcessor : public juce::AudioProcessor
 {
 public:
+    cat::ModWheel modWheel { *this, "crypt", 0.0f, 1.0f };   // MOD WHEEL (CC 1) -> crypt
     CryptFxProcessor();
     ~CryptFxProcessor() override = default;
 
@@ -25,7 +27,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "Crypt FX"; }
-    bool acceptsMidi() const override  { return false; }
+    bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 5.0; }

@@ -7,6 +7,7 @@ endif()
 # Master-Cat: a mastering chain (EQ, 3-band dynamics, saturation, stereo, a true-peak limiter) with a loudness meter,
 # and an assistant that LISTENs to the song, sets everything for a style and a loudness target, and explains why
 cat_add_fx_plugin(MasterCat
+    MIDI_IN
     PRODUCT_NAME "Master-Cat"
     PLUGIN_CODE  Mst1
     DESCRIPTION  "Mastering with an assistant: it listens, sets EQ, dynamics, width and loudness, and explains why"

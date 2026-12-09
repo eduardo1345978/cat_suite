@@ -13,6 +13,7 @@ if(NOT TARGET cat_shared)
 endif()
 
 cat_add_fx_plugin(EchoCat
+    MIDI_IN
     PRODUCT_NAME "Echo-Cat"
     PLUGIN_CODE  Ech1
     DESCRIPTION  "Tape echo, ping-pong and shimmer space"

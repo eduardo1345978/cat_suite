@@ -5,6 +5,7 @@
 #include "PresetBar.h"
 #include "SafetyLimiter.h"
 #include "EchoEngine.h"
+#include "ModWheel.h"
 
 /**
     Echo-Cat: an echo and space effect for vocals, synths and the other Cats.
@@ -14,6 +15,7 @@
 class EchoCatProcessor : public juce::AudioProcessor
 {
 public:
+    cat::ModWheel modWheel { *this, "feedback", 0.15f, 0.9f };   // MOD WHEEL (CC 1) -> feedback
     EchoCatProcessor();
     ~EchoCatProcessor() override = default;
 
@@ -27,7 +29,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "Echo-Cat"; }
-    bool acceptsMidi() const override  { return false; }
+    bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 12.0; }

@@ -137,8 +137,9 @@ gate::Settings GateCatProcessor::currentSettings() const
     return s;
 }
 
-void GateCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
+void GateCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     for (int ch = getTotalNumInputChannels(); ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, buffer.getNumSamples());
 

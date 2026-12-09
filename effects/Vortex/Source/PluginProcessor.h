@@ -4,6 +4,7 @@
 #include "PresetBar.h"
 #include "SafetyLimiter.h"
 #include "VortexEngine.h"
+#include "ModWheel.h"
 
 /**
     Vortex: an audio effect that makes any sound spin up (or down) forever - a Shepard / Risset spiral.
@@ -13,6 +14,7 @@
 class VortexProcessor : public juce::AudioProcessor
 {
 public:
+    cat::ModWheel modWheel { *this, "feedback", 0.0f, 0.9f };   // MOD WHEEL (CC 1) -> feedback
     VortexProcessor();
     ~VortexProcessor() override = default;
 
@@ -26,7 +28,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "Vortex"; }
-    bool acceptsMidi() const override  { return false; }
+    bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 6.0; }

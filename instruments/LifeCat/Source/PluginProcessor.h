@@ -9,6 +9,7 @@
 #include "LifeWorld.h"
 #include "LifeMusic.h"
 #include "LifeSynth.h"
+#include "ModWheel.h"
 
 /**
     Life-Cat: a tiny living ecosystem that makes music.
@@ -21,6 +22,7 @@
 class LifeCatProcessor : public juce::AudioProcessor, public cat::ComputerKeyboardTarget
 {
 public:
+    cat::ModWheel modWheel { *this, "brightness", 0.15f, 1.0f };   // MOD WHEEL (CC 1) -> brightness
     LifeCatProcessor();
     ~LifeCatProcessor() override;
 

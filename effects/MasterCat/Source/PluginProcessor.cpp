@@ -382,6 +382,7 @@ void MasterCatProcessor::processTrack (AudioBuffer<float>& buffer)
 
 void MasterCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     midi.clear();
     const int n = buffer.getNumSamples();

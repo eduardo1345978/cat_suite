@@ -175,6 +175,7 @@ void CryptProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void CryptProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     buffer.clear();

@@ -46,6 +46,13 @@ ScaledEditor::ScaledEditor (juce::AudioProcessor& p, std::unique_ptr<juce::Compo
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio ((double) designWidth / (double) fullHeight);
 
+    // the size button: some hosts let you shrink a plug-in window by its edge but not grow it back -
+    // this always can. It sits in the bottom-left corner, small and quiet.
+    sizeButton.setTooltip ("Window size");
+    sizeButton.setAlpha (0.55f);
+    sizeButton.onClick = [this] { showSizeMenu(); };
+    addAndMakeVisible (sizeButton);
+
     currentScale = initialScale;
     setSize (juce::roundToInt (designWidth * initialScale), juce::roundToInt (fullHeight * initialScale));
 
@@ -162,12 +169,50 @@ void ScaledEditor::resized()
 {
     currentScale = juce::jlimit (minScale, maxScale, (float) getWidth() / (float) designWidth);
     content->setBounds (0, 0, designWidth, designHeight);
+    sizeButton.setButtonText (juce::String (juce::roundToInt (currentScale * 100.0f)) + " %");
+    sizeButton.setBounds (2, getHeight() - 18, 44, 16);
+    sizeButton.toFront (false);
     content->setTransform (juce::AffineTransform::scale (currentScale));
     if (keyboardBar != nullptr)
     {
         keyboardBar->setBounds (0, designHeight, designWidth, barHeight);
         keyboardBar->setTransform (juce::AffineTransform::scale (currentScale));
     }
+}
+
+void ScaledEditor::setScale (float scale)
+{
+    scale = juce::jlimit (minScale, maxScale, scale);
+    setSize (juce::roundToInt ((float) designWidth * scale), juce::roundToInt ((float) (designHeight + barHeight) * scale));
+    saveScale (scale);
+}
+
+void ScaledEditor::showSizeMenu()
+{
+    juce::PopupMenu m;
+    m.addSectionHeader ("Window size");
+    int id = 1;
+    for (float s : { 0.5f, 0.66f, 0.75f, 0.85f, 1.0f, 1.15f, 1.25f, 1.5f, 1.75f, 2.0f })
+    {
+        m.addItem (id, juce::String (juce::roundToInt (s * 100.0f)) + " %", true, std::abs (s - currentScale) < 0.02f);
+        ++id;
+    }
+    m.addSeparator();
+    m.addItem (100, "Fit the screen");
+    juce::Component::SafePointer<ScaledEditor> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&sizeButton), [safe] (int r)
+    {
+        if (safe == nullptr || r == 0) return;
+        static const float sizes[] { 0.5f, 0.66f, 0.75f, 0.85f, 1.0f, 1.15f, 1.25f, 1.5f, 1.75f, 2.0f };
+        if (r >= 1 && r <= 10) { safe->setScale (sizes[r - 1]); return; }
+        // the biggest size that fits the screen the window is on (with room for the host's title bar)
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (safe->getScreenBounds()))
+        {
+            const auto area = d->userArea.reduced (20, 60);
+            safe->setScale (juce::jmin ((float) area.getWidth() / (float) safe->designWidth,
+                                        (float) area.getHeight() / (float) (safe->designHeight + safe->barHeight)));
+        }
+    });
 }
 
 void ScaledEditor::parentHierarchyChanged()

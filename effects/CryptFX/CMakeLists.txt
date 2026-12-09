@@ -1,5 +1,6 @@
 # Crypt FX: any sound into a dark 8-bit one (the crypt of the Crypt synth as an effect)
 cat_add_fx_plugin(CryptFX
+    MIDI_IN
     PRODUCT_NAME "Crypt-FX"
     PLUGIN_CODE  Crx1
     DESCRIPTION  "Any sound into a dark 8-bit one: bits, rate, drive, gloom, a stone room, an echo"

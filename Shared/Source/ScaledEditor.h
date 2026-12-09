@@ -60,6 +60,9 @@ private:
     juce::String name;
     int designWidth, designHeight;
     float currentScale = 1.0f;
+    juce::TextButton sizeButton;                           // "100 %": pick the window size from a list (works in every host)
+    void showSizeMenu();
+    void setScale (float scale);
 };
 
 /** ↶ ↷ for a plug-in's top bar: they work through the ScaledEditor the plug-in sits in. */
