@@ -6,6 +6,10 @@
 
 using namespace juce;
 
+#ifndef GRAINCAT_INSTRUMENT
+ #define GRAINCAT_INSTRUMENT 0
+#endif
+
 AudioProcessorValueTreeState::ParameterLayout GrainCatProcessor::createLayout()
 {
     AudioProcessorValueTreeState::ParameterLayout layout;
@@ -26,7 +30,7 @@ AudioProcessorValueTreeState::ParameterLayout GrainCatProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "scale", 1 }, "Scale", StringArray { "Major", "Minor", "Pentatonic", "Dorian", "Japanese", "Whole Tone" }, 1));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "sync", 1 }, "Sync", false));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "division", 1 }, "Grid", StringArray { "1/4", "1/8", "1/8 T", "1/16", "1/16 T", "1/32" }, 3));
-    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "keys", 1 }, "Keys", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "keys", 1 }, "Keys", GRAINCAT_INSTRUMENT != 0));
     f ("release",  "Release",      0.02f, 6.0f,  0.8f,  0.4f, sec);
     f ("space",    "Space",        0.0f, 1.0f,   0.0f,  1.0f, pct);
     f ("spacesize","Space Size",   0.0f, 1.0f,   0.75f, 1.0f, pct);
@@ -117,7 +121,11 @@ void GrainCatProcessor::randomise()
 }
 
 GrainCatProcessor::GrainCatProcessor()
+   #if GRAINCAT_INSTRUMENT
+    : AudioProcessor (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)),
+   #else
     : AudioProcessor (BusesProperties().withInput ("Input", AudioChannelSet::stereo(), true).withOutput ("Output", AudioChannelSet::stereo(), true)),
+   #endif
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
     for (auto* prm : getParameters())
@@ -128,6 +136,9 @@ GrainCatProcessor::GrainCatProcessor()
 bool GrainCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto in = layouts.getMainInputChannelSet(), out = layouts.getMainOutputChannelSet();
+   #if GRAINCAT_INSTRUMENT
+    return out == AudioChannelSet::stereo() || out == AudioChannelSet::mono();
+   #endif
     return (out == AudioChannelSet::stereo() || out == AudioChannelSet::mono()) && (in == out || in == AudioChannelSet::mono());
 }
 
@@ -137,7 +148,8 @@ void GrainCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
     String path; { const ScopedLock sl (sampleLock); path = samplePath; }
-    if (path.isNotEmpty()) loadSampleFile (File (path));    // the memory is new: put the sample back in
+    if (path.isNotEmpty() && loadSampleFile (File (path))) return;   // the memory is new: put the sample back in
+    if (isInstrument()) loadBuiltIn();
 }
 
 bool GrainCatProcessor::loadSampleFile (const File& f)
@@ -156,7 +168,50 @@ bool GrainCatProcessor::loadSampleFile (const File& f)
 void GrainCatProcessor::clearSampleFile()
 {
     { const ScopedLock sl (sampleLock); samplePath.clear(); }
-    engine.clearSample();
+    if (isInstrument()) loadBuiltIn(); else engine.clearSample();
+}
+
+bool GrainCatProcessor::isInstrument() { return GRAINCAT_INSTRUMENT != 0; }
+
+/** The instrument's own sound when no sample is loaded: 8 s of a soft, slowly moving tone at C4 (so C4 = its own pitch):
+    a few detuned saw-like voices through a gentle filter, with a fifth and an octave fading in and out. */
+void GrainCatProcessor::loadBuiltIn()
+{
+    const double rate = 48000.0;
+    const int n = (int) (rate * grain::memorySeconds);
+    AudioBuffer<float> buf (2, n);
+    const double f0 = 261.6256;
+    const double ratios[] { 1.0, 1.0037, 0.9968, 2.0, 1.4983, 0.5 };
+    double ph[2][6] {};
+    float lp[2] {};
+    Random rnd (11);
+    for (int c = 0; c < 2; ++c) for (auto& p : ph[c]) p = rnd.nextDouble();
+    for (int i = 0; i < n; ++i)
+    {
+        const double t = i / rate;
+        const float fifth = (float) (0.5 - 0.5 * std::cos (t * 0.9)), oct = (float) (0.5 - 0.5 * std::cos (t * 0.55 + 1.0));
+        const float gains[] { 0.5f, 0.4f, 0.4f, 0.22f * oct, 0.25f * fifth, 0.3f };
+        const float cut = 0.04f + 0.05f * (float) (0.5 + 0.5 * std::sin (t * 0.7));
+        for (int c = 0; c < 2; ++c)
+        {
+            float s = 0.0f;
+            for (int k = 0; k < 6; ++k)
+            {
+                ph[c][k] += f0 * ratios[k] * (1.0 + (c == 0 ? -0.0015 : 0.0015) * (k % 3)) / rate;
+                ph[c][k] -= std::floor (ph[c][k]);
+                // a softened saw: the first 6 harmonics only, so it stays warm
+                float saw = 0.0f;
+                for (int h = 1; h <= 6; ++h) saw += std::sin ((float) (ph[c][k] * h) * MathConstants<float>::twoPi) / (float) h;
+                s += saw * gains[k];
+            }
+            lp[c] += (s - lp[c]) * cut * 4.0f;
+            buf.setSample (c, i, 0.25f * (lp[c] * 0.7f + s * 0.3f));
+        }
+    }
+    // fade the loop's seam so the grains never hit a click
+    const int fade = (int) (0.05 * rate);
+    for (int c = 0; c < 2; ++c) { buf.applyGainRamp (c, 0, fade, 0.0f, 1.0f); buf.applyGainRamp (c, n - fade, fade, 1.0f, 0.0f); }
+    engine.loadSample (buf, rate);
 }
 
 /** The LFO's value now (-1..1). Drift glides between random points, Steps jumps between them. */
@@ -186,6 +241,7 @@ float GrainCatProcessor::modulated (const char* id, float moveNorm)
 void GrainCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     ScopedNoDenormals noDenormals;
+    if (isInstrument()) buffer.clear();   // nothing comes in: the grains are the whole sound
     for (const auto m : midi)
     {
         const auto msg = m.getMessage();
@@ -224,7 +280,8 @@ void GrainCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
     s.reverse = m (6); s.width = m (7); s.window = p ("window"); s.freeze = p ("freeze") > 0.5f;
     s.tone = m (8); s.feedback = m (9); s.mix = m (10); s.level = p ("level");
     s.space = m (11); s.spaceSize = p ("spacesize");
-    s.keys = p ("keys") > 0.5f; s.release = p ("release");
+    s.keys = isInstrument() || p ("keys") > 0.5f; s.release = p ("release");
+    if (isInstrument()) s.mix = 1.0f;
     static const float divs[] { 1.0f, 0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f };
     s.sync = p ("sync") > 0.5f; s.division = divs[jlimit (0, 5, roundToInt (p ("division")))];
     s.bpm = 120.0; s.ppq = -1.0;
@@ -265,7 +322,7 @@ void GrainCatProcessor::setStateInformation (const void* data, int sizeInBytes)
 
 AudioProcessorEditor* GrainCatProcessor::createEditor()
 {
-    return new cat::ScaledEditor (*this, std::make_unique<GrainCatEditor> (*this), "Grain-Cat");
+    return new cat::ScaledEditor (*this, std::make_unique<GrainCatEditor> (*this), isInstrument() ? "Grain-Cat Keys" : "Grain-Cat");
 }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter()

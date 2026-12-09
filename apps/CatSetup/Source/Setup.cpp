@@ -27,6 +27,7 @@ const std::vector<Item>& catalog()
         { "Phase-Cat",  "Phase-Cat",  "Drifting, phasing rhythms",         Kind::Plugin, 0xffb88cff },
         { "Freak-Cat",  "Freak-Cat",  "Remote and brain for the Arturia MicroFreak", Kind::Plugin, 0xffff8a3d },
         { "Grain-Cat",  "Grain-Cat",  "Granulator: clouds, freeze, reverse, octaves", Kind::Plugin, 0xff6fe3c1 },
+        { "Grain-Cat Keys", "Grain-Cat Keys", "Granular instrument: drop a sample, play it from the keys", Kind::Plugin, 0xff6fe3c1 },
         { "Glitch-Cat", "Glitch-Cat", "Every note falls apart into bugs",  Kind::Plugin, 0xff3dff9a },
         { "Molten",     "Molten",     "The sound melts (warm and fat)",    Kind::Plugin, 0xffff6a1f },
         { "Swarm",      "Swarm",      "The sound becomes living star dust", Kind::Plugin, 0xffb9a6ff, false, false, false, true },

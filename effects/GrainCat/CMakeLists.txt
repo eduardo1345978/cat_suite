@@ -19,3 +19,19 @@ cat_plugin_targets(_targets GrainCat)
 foreach(_t IN LISTS _targets)
     target_link_libraries(${_t} PRIVATE juce::juce_dsp juce::juce_audio_formats)
 endforeach()
+
+# Grain-Cat Keys: the same granulator as an INSTRUMENT (Cubase: Add Instrument Track). Plays a loaded sample
+# (or its built-in sound) from the keys; no audio input needed.
+cat_add_synth_plugin(GrainKeys
+    PRODUCT_NAME "Grain-Cat Keys"
+    PLUGIN_CODE  Grk1
+    DESCRIPTION  "Granular instrument: drop a sample, play it from the keys"
+    SOURCES
+        Source/GrainEngine.cpp
+        Source/PluginProcessor.cpp
+        Source/PluginEditor.cpp)
+cat_plugin_targets(_ktargets GrainKeys)
+foreach(_t IN LISTS _ktargets)
+    target_link_libraries(${_t} PRIVATE juce::juce_dsp juce::juce_audio_formats)
+    target_compile_definitions(${_t} PRIVATE GRAINCAT_INSTRUMENT=1)
+endforeach()

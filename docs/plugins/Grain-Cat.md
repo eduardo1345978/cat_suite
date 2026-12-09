@@ -3,6 +3,12 @@
 A pure granulator. Put it on any track (vocal, guitar, synth, drums) and it cuts the sound into tiny
 pieces, **grains**, and plays many of them at once: clouds, pads, stutters, reverse rain, choirs.
 
+## Two versions
+
+- **Grain-Cat** (effect): put it on any track, it grains what plays there. Or drop a sound file on its memory.
+- **Grain-Cat Keys** (instrument): Cubase > Add Instrument Track > Grain-Cat Keys. Play it from the keys straight away
+  (it has its own built-in sound), or drop any sample onto the memory and play that. C4 = the sample's own pitch.
+
 ## How it works
 
 Grain-Cat always remembers the **last 8 seconds** of the input (the MEMORY at the top). Every grain

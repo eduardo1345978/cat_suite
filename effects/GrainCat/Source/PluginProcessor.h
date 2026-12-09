@@ -22,7 +22,9 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Grain-Cat"; }
+    const juce::String getName() const override { return isInstrument() ? "Grain-Cat Keys" : "Grain-Cat"; }
+    static bool isInstrument();   // Grain-Cat Keys: the same code built as an instrument (GRAINCAT_INSTRUMENT)
+    void loadBuiltIn();
     bool acceptsMidi() const override  { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }

@@ -101,7 +101,9 @@ void MemoryView::paint (Graphics& g)
     auto top = b.reduced (14, 5).removeFromTop (15), bottom = b.reduced (14, 5).removeFromBottom (15);
     const auto sample = processor.sampleName();
     g.setColour (sample.isNotEmpty() ? Colour (0xffffd27a) : dim);
-    g.drawText (sample.isNotEmpty() ? "SAMPLE: " + sample : String ("MEMORY  -  drop a sound file here"), top, Justification::left);
+    g.drawText (sample.isNotEmpty() ? "SAMPLE: " + sample
+                : processor.isInstrument() ? String ("BUILT-IN SOUND  -  drop a sound file here, play it from the keys")
+                                           : String ("MEMORY  -  drop a sound file here"), top, Justification::left);
     g.setColour (dim);
     if (dragging)
     {
@@ -239,6 +241,13 @@ GrainCatEditor::GrainCatEditor (GrainCatProcessor& p) : processor (p)
         addAndMakeVisible (k);
         byId[id] = k;
     }
+    if (processor.isInstrument())
+    {
+        clearButton.setButtonText ("BUILT-IN");
+        clearButton.setTooltip ("BUILT-IN: forget the sample, go back to Grain-Cat Keys' own sound.");
+        if (auto* k = byId["keys"]) k->setVisible (false);    // the instrument always plays from the keys
+        if (auto* m = byId["mix"]) m->setVisible (false);     // and has no dry sound to mix
+    }
     setSize (W, H);
     startTimerHz (30);
 }
@@ -269,7 +278,7 @@ void GrainCatEditor::paint (Graphics& g)
     g.fillAll (bg);
     g.setColour (text);
     g.setFont (FontOptions (13.0f, Font::bold).withKerningFactor (0.25f));
-    g.drawText ("GRAIN-CAT", 28, 20, 200, 22, Justification::left);
+    g.drawText (processor.isInstrument() ? "GRAIN-CAT KEYS" : "GRAIN-CAT", 28, 20, 150, 22, Justification::left);
     for (auto& s : sections)
     {
         g.setColour (surface);
