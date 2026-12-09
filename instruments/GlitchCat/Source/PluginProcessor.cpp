@@ -1,5 +1,6 @@
 #include "ProEditor.h"
 #include "PluginProcessor.h"
+#include "BendRange.h"
 #include "PluginEditor.h"
 #include "ScaledEditor.h"
 
@@ -21,6 +22,7 @@ AudioParameterFloatAttributes seconds()
 AudioProcessorValueTreeState::ParameterLayout GlitchCatProcessor::createLayout()
 {
     AudioProcessorValueTreeState::ParameterLayout layout;
+    cat::addBendRange (layout);
     auto unit = [&] (const char* id, const char* name, float def)
     {
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (0.0f, 1.0f), def, percent()));
@@ -148,6 +150,7 @@ void GlitchCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void GlitchCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    sustainPedal.process (midi);
     ScopedNoDenormals noDenormals;
     mergeComputerKeyboard (midi, buffer.getNumSamples());
     const int n = buffer.getNumSamples();
@@ -193,6 +196,7 @@ void GlitchCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& m
             if (auto q = pos->getPpqPosition(); q.hasValue() && pos->getIsPlaying()) { tp.playing = true; tp.ppq = *q; }
         }
 
+    engine.bendRange = cat::bendRangeSemis (apvts);
     engine.process (buffer, midi, s, tp);
     if (buffer.getNumChannels() > 1) limiter.process (buffer.getWritePointer (0), buffer.getWritePointer (1), n);
     else limiter.process (buffer.getWritePointer (0), buffer.getWritePointer (0), n);

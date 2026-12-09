@@ -61,3 +61,9 @@ juce_add_console_app(SuiteCheck PRODUCT_NAME "SuiteCheck")
 target_sources(SuiteCheck PRIVATE SuiteCheck.cpp)
 target_compile_definitions(SuiteCheck PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(SuiteCheck PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+
+# VstPresetExport: every Cat's factory presets as .vstpreset files for Cubase's preset browser
+juce_add_console_app(VstPresetExport PRODUCT_NAME "VstPresetExport")
+target_sources(VstPresetExport PRIVATE VstPresetExport.cpp)
+target_compile_definitions(VstPresetExport PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_PLUGINHOST_VST3=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(VstPresetExport PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)

@@ -84,7 +84,7 @@ public:
     std::array<std::atomic<float>, maxLoops> loopPos {}, loopFlash {};
     std::array<std::atomic<int>, maxLoops> loopNote {};
     std::atomic<float> outLevel { 0.0f };
-    float bendSemis = 0.0f;   // PITCH BEND (+- 2 semitones), from the MIDI in process()
+    float bendSemis = 0.0f, bendRange = 2.0f;   // PITCH BEND (+- 2 semitones), from the MIDI in process()
 
 private:
     struct Voice

@@ -8,6 +8,7 @@
 #include "HostSync.h"
 #include "MidiLearn.h"
 #include "MidiScheduler.h"
+#include "SustainPedal.h"
 
 /**
     Talk-Cat: a vocaloid-style singer (people and cats) with its own piano roll.
@@ -20,6 +21,7 @@
 class TalkCatProcessor : public juce::AudioProcessor, public cat::ComputerKeyboardTarget, private juce::Timer
 {
 public:
+    cat::SustainPedal sustainPedal;   // CC 64: keys keep ringing while the pedal is down
     TalkCatProcessor();
     ~TalkCatProcessor() override;
 

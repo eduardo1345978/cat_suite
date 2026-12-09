@@ -1,5 +1,6 @@
 #include "ProEditor.h"
 #include "PluginProcessor.h"
+#include "BendRange.h"
 #include "PluginEditor.h"
 #include "ScaledEditor.h"
 
@@ -26,6 +27,7 @@ float CryptProcessor::rateHz (float v) { return 2000.0f * std::pow (48000.0f / 2
 AudioProcessorValueTreeState::ParameterLayout CryptProcessor::createLayout()
 {
     AudioProcessorValueTreeState::ParameterLayout l;
+    cat::addBendRange (l);
     auto f = [&l] (const char* id, const char* name, float lo, float hi, float def, AudioParameterFloatAttributes a)
     { l.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi), def, a)); };
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { "wave", 1 }, "Wave", tomb::waveNames(), 1));
@@ -217,7 +219,7 @@ void CryptProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
         if (pos > at) { synth.render (l + at, r + at, pos - at); at = pos; }
         if (m.isNoteOn()) synth.noteOn (m.getNoteNumber(), m.getFloatVelocity());
         else if (m.isNoteOff()) synth.noteOff (m.getNoteNumber());
-        else if (m.isPitchWheel()) synth.pitchBend ((float) (m.getPitchWheelValue() - 8192) / 8192.0f);
+        else if (m.isPitchWheel()) synth.bendRange = cat::bendRangeSemis (apvts), synth.pitchBend ((float) (m.getPitchWheelValue() - 8192) / 8192.0f);
         else if (m.isSustainPedalOn()) synth.sustain (true);
         else if (m.isSustainPedalOff()) synth.sustain (false);
         else if (m.isAllNotesOff() || m.isAllSoundOff()) synth.allNotesOff();

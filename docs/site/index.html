@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cat Suite Catalogue</title>
+<meta name="claude:search" content="A scrolling catalogue of the Cat Suite plug-ins: every scroll flips to the next plug-in, shown large with its screenshot, what it does and its category. Instruments, effects and MIDI tools for Windows and Mac, free to download. Like flipping through a record crate.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion, a product catalogue to browse
+   IDEA flipping through a record crate: one plug-in per sleeve, scroll = next record
+   PICTURE the plug-in's own screen, large, on its own colour field
+   COLOUR near-black ground, each plug-in brings its accent; white ink
+   TYPE Figtree 800 + Figtree
+   LAYOUT laptop: name + text left third, screen right two thirds; phone: name, screen, text */
+:root{color-scheme:dark;--bg:#0c0d10;--ink:#f2f3f5;--dim:#9aa0ab;--line:#24262c}
+*{box-sizing:border-box;min-width:0}
+html{scroll-snap-type:y mandatory;scroll-behavior:smooth}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+section{scroll-snap-align:start;min-height:100svh;display:grid;align-items:center;position:relative;overflow:hidden;
+  padding-block:calc(env(safe-area-inset-top,0px) + 56px) 40px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.glow{position:absolute;inset:0;background:radial-gradient(60% 70% at 72% 50%,color-mix(in srgb,var(--c) 34%,transparent),transparent 70%);pointer-events:none}
+.rec{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(24px,4vw,56px);align-items:center;max-width:1400px;margin:0 auto;width:100%}
+.kind{display:inline-block;font-weight:600;font-size:14px;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);border-radius:99px;padding:2px 12px}
+h2{font-weight:800;font-size:clamp(40px,6vw,80px);line-height:1.02;letter-spacing:-.02em;margin:16px 0 12px}
+.what{font-size:clamp(17px,1.5vw,20px);color:#d6d8dd;max-width:30ch;margin:0 0 24px}
+.shot{border-radius:14px;overflow:hidden;box-shadow:0 30px 80px -30px #000,0 0 0 1px #ffffff14;background:#000;transform:perspective(1600px) rotateY(-6deg);transition:transform .6s ease}
+section.on .shot{transform:none}
+.shot img{display:block;width:100%;height:auto;max-height:76svh;object-fit:contain}
+.btn{display:inline-block;background:var(--c);color:#0c0d10;font-weight:800;text-decoration:none;border-radius:10px;padding:12px 20px;margin-right:10px}
+.btn.alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px #ffffff33}
+.num{position:absolute;right:max(5vw,16px);bottom:24px;color:var(--dim);font-variant-numeric:tabular-nums;font-size:14px}
+header{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;gap:16px;align-items:center;justify-content:space-between;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) max(5vw,16px) 10px;background:linear-gradient(#0c0d10ee,#0c0d1000)}
+header b{font-weight:800;letter-spacing:-.01em}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button{font:inherit;font-size:14px;background:#ffffff10;color:var(--ink);border:0;border-radius:99px;padding:6px 12px;cursor:pointer}
+nav button[aria-pressed=true]{background:var(--ink);color:#0c0d10}
+.rail{position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:5;display:flex;flex-direction:column;gap:6px}
+.rail a{width:8px;height:8px;border-radius:50%;background:#ffffff30;display:block}
+.rail a.on{background:var(--ink);height:22px;border-radius:4px}
+.intro{text-align:left}
+.intro h1{font-weight:800;font-size:clamp(48px,9vw,128px);line-height:.95;letter-spacing:-.03em;margin:0 0 20px}
+.intro p{font-size:clamp(18px,2vw,22px);color:#cfd2d8;max-width:36ch;margin:0 0 28px}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:36px;max-width:1100px}
+.strip a{color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:10px 12px;border-radius:10px;background:#ffffff0c;border-left:3px solid var(--c)}
+.hint{color:var(--dim);font-size:14px;margin-top:28px}
+footer{scroll-snap-align:end;padding:48px max(5vw,16px);color:var(--dim);font-size:14px;border-top:1px solid var(--line)}
+footer a{color:var(--ink)}
+@media(max-width:820px){.rec{grid-template-columns:minmax(0,1fr)}.shot{transform:none;order:-1}.what{max-width:none}.rail{display:none}h2{margin-top:10px}section{align-items:start}}
+@media(max-width:560px){nav{display:none}.btn{padding:11px 16px}}
+</style>
+</head>
+<body>
+<header><b>Cat Suite</b><nav id="filters"></nav></header>
+<div class="rail" id="rail"></div>
+<main id="crate">
+  <section class="intro" id="top" style="--c:#6fe3c1">
+    <div class="glow"></div>
+    <div class="rec" style="grid-template-columns:minmax(0,1fr)">
+      <div>
+        <h1>Cat Suite</h1>
+        <p>Free plug-ins for making music: synths that strike glass or grow ecosystems, effects that melt and scatter sound, and MIDI tools that write the parts with you. VST3 for Windows and Mac.</p>
+        <a class="btn" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Setup.exe">Download for Windows</a>
+        <a class="btn alt" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Mac.zip">Mac</a>
+        <div class="strip" id="strip"></div>
+        <div class="hint">Scroll to flip through them, one at a time.</div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>Cat Suite is free and open source. Code, every plug-in's manual and older versions: <a href="https://github.com/eduardo1345978/cat_suite">github.com/eduardo1345978/cat_suite</a>. The Windows installer lets you pick which Cats to install.</footer>
+<script>
+{
+const cats=[
+ ["Prism-Cat","Instrument","#7fb8ff","Strike or bow a real 3D object. A physical model of glass, metal, wood and stone: the shape decides the tones.","PrismCat"],
+ ["Drift-Cat","Instrument","#b89cff","An ambient machine that plays by itself: loops that never repeat, a drone, smear, shimmer, tape and a long room.","DriftCat"],
+ ["Grain-Cat","Effect","#6fe3c1","A granulator for any track. Up to 160 grains from an 8 second memory: clouds, freeze, reverse, octaves.","GrainCat"],
+ ["Grain-Cat Keys","Instrument","#6fe3c1","The granulator as an instrument. Drop any sample on it and play it from the keys.","GrainKeys"],
+ ["Fat-Cat","Instrument","#ff8a2a","A big hybrid synth like a hardware box: eleven oscillator kinds, ladder filter, mod matrix, arp and sequencer.","FatCat"],
+ ["Sing-Cat","Instrument","#ff4f6d","A physically modelled choir of people and cats, with words they sing.","SingCat"],
+ ["Glide-Cat","Instrument","#e6b26a","A poly synth whose voices glide from chord to chord.","GlideCat"],
+ ["Talk-Cat","Instrument","#8fe08a","A singer with lyrics in English, Slovak, Japanese and cat. Draw the notes, type the words.","TalkCat"],
+ ["Life-Cat","Instrument","#5fd6a8","A living ecosystem of animals that makes music. Feed it, warm it, watch it sing.","LifeCat"],
+ ["Glitch-Cat","Instrument","#46f0a0","Every note falls apart into a swarm of glitching bugs.","GlitchCat"],
+ ["Crypt","Instrument","#e0a94a","Dark chip music and sound effects, from an old console in a crypt.","Crypt"],
+ ["Negative","Instrument","#e8e8e8","A photo you can hear: draw or drop a picture and it plays as a spectrogram.","Negative"],
+ ["Echo-Cat","Effect","#e98b5b","Tape echo and space: ping-pong, duck, freeze and resonant echoes that sing a chord.","EchoCat"],
+ ["Molten","Effect","#ff7a2a","Melts any sound into something warm and fat. Heat, drip, wobble.","Molten"],
+ ["Swarm","Effect","#9b7bff","A granular organism: your sound becomes a living cloud you can steer.","Swarm"],
+ ["Vortex","Effect","#6fa8ff","The sound rises or falls forever. An endless Shepard spiral.","Vortex"],
+ ["Gate-Cat","Effect","#e8432e","Chops any sound into a rhythm: sixteen steps you draw, swing, a filter that opens with them.","GateCat"],
+ ["Chop-Cat","Effect","#ffd84a","Glitches drums in time: stutter, rolls, reverse, tape stop and scatter on live pads.","ChopCat"],
+ ["Crypt FX","Effect","#e0a94a","Any sound into dark 8-bit: bits, rate, drive and a crypt of echoes.","CryptFX"],
+ ["Master-Cat","Effect","#4fc3ff","Mastering with an assistant: three versions, the problems it hears, mid/side EQ and loudness.","MasterCat"],
+ ["Chord-Cat","MIDI","#ff9f43","Chords on pads in any key and style, with voice leading, strums and a generator.","ChordCat"],
+ ["Patt-Cat","MIDI","#f2c94c","A step sequencer for four layers: chords, bass, inner voices and a top line.","PattCat"],
+ ["Bend-Cat","MIDI","#c8d0e0","Draws pitch bends: glides, envelopes, LFOs and patterns on every note.","BendCat"],
+ ["Drum-Cat","MIDI","#ff6b3d","Drum patterns in fourteen genres that you shape with swing, fills and ghosts.","DrumCat"],
+ ["Bass-Cat","MIDI","#e23a3a","Bass lines that follow your chords, in eighteen styles.","BassCat"],
+ ["Orbit-Cat","MIDI","#ffc95c","Planets orbit a sun and play notes as they pass. Gravity writes the melody.","OrbitCat"],
+ ["Phase-Cat","MIDI","#8fa2ff","Drifting, phasing rhythms in the spirit of Steve Reich, for drums.","PhaseCat"],
+ ["Micro-Cat","MIDI","#e3b54f","Microtonal tunings: dozens of scales beyond the twelve notes, MPE and MTS-ESP.","MicroCat"],
+ ["Freak-Cat","MIDI","#ff8a3d","A remote and a brain for the Arturia MicroFreak: every control on screen, random, spicy and morph.","FreakCat"]
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const id=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,"-");
+const crate=document.getElementById("crate");
+crate.insertAdjacentHTML("beforeend",cats.map(([n,k,c,t,img],i)=>`
+<section id="${id(n)}" data-kind="${k}" style="--c:${c}">
+ <div class="glow"></div>
+ <div class="rec">
+  <div>
+   <span class="kind">${esc(k)}</span>
+   <h2>${esc(n)}</h2>
+   <p class="what">${esc(t)}</p>
+   <a class="btn" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Setup.exe">Download</a>
+   <a class="btn alt" href="https://github.com/eduardo1345978/cat_suite/blob/main/docs/${n.startsWith('Crypt')?'README':'plugins/'+esc(n.replace(' Keys',''))}.md">Manual</a>
+  </div>
+  <div class="shot"><img src="img/${img}.jpg" alt="${esc(n)} screen" loading="${i<2?'eager':'lazy'}"></div>
+ </div>
+ <div class="num">${String(i+1).padStart(2,"0")} / ${cats.length}</div>
+</section>`).join(""));
+document.getElementById("strip").innerHTML=cats.map(([n,,c])=>`<a href="#${id(n)}" style="--c:${c}">${esc(n)}</a>`).join("");
+const secs=[...document.querySelectorAll("section")];
+const rail=document.getElementById("rail");
+rail.innerHTML=secs.map(s=>`<a href="#${s.id}" aria-label="${s.id}"></a>`).join("");
+const dots=[...rail.children];
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("on");const i=secs.indexOf(e.target);dots.forEach((d,j)=>d.classList.toggle("on",j===i));}}),{threshold:.55});
+secs.forEach(s=>io.observe(s));
+const kinds=["All","Instrument","Effect","MIDI"];let kind="All";
+const nav=document.getElementById("filters");
+const drawNav=()=>{nav.innerHTML=kinds.map(k=>`<button aria-pressed="${k===kind}" data-k="${k}">${k==="MIDI"?"MIDI tools":k==="All"?"All":k+"s"}</button>`).join("");};
+nav.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;kind=b.dataset.k;drawNav();
+  secs.forEach(s=>{if(s.dataset.kind)s.hidden=kind!=="All"&&s.dataset.kind!==kind;});
+  const first=secs.find(s=>s.dataset.kind&&!s.hidden);if(first)first.scrollIntoView();});
+drawNav();
+addEventListener("keydown",e=>{if(e.key!=="ArrowDown"&&e.key!=="ArrowUp"&&e.key!=="PageDown"&&e.key!=="PageUp")return;
+  const vis=secs.filter(s=>!s.hidden);const cur=vis.findIndex(s=>s.classList.contains("on")&&Math.abs(s.getBoundingClientRect().top)<innerHeight/2);
+  const next=vis[Math.max(0,Math.min(vis.length-1,cur+(e.key==="ArrowDown"||e.key==="PageDown"?1:-1)))];if(next){e.preventDefault();next.scrollIntoView();}});
+}
+</script>
+</body>
+</html>

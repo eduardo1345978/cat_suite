@@ -268,6 +268,7 @@ void PresetBar::showMenu()
     }
 
     menu.addSectionHeader ("Presets");
+    add (menu, "Search...", false, [this] { askSearch(); });
     menu.addSubMenu (juce::String::fromUTF8 ("\xe2\x98\x85 Favourites"), favMenu, favMenu.getNumItems() > 0);
     menu.addSubMenu ("Factory", factoryMenu, factoryMenu.getNumItems() > 0);
     menu.addSubMenu ("My Presets", userMenu, userMenu.getNumItems() > 0);
@@ -316,6 +317,43 @@ void PresetBar::askSaveName()
             safe->manager.saveUser (text);
         safe->timerCallback();
     }), false);
+}
+
+void PresetBar::askSearch()
+{
+    saveWindow = std::make_unique<juce::AlertWindow> ("Search presets", "Part of a name (or a word like pad, dark, bass):", juce::MessageBoxIconType::NoIcon, this);
+    saveWindow->addTextEditor ("name", {});
+    saveWindow->addButton ("Search", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    saveWindow->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    saveWindow->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<PresetBar> (this)] (int result)
+    {
+        if (safe == nullptr || safe->saveWindow == nullptr) return;
+        const auto text = safe->saveWindow->getTextEditorContents ("name").trim();
+        safe->saveWindow.reset();
+        if (result == 1 && text.isNotEmpty()) safe->showMatches (text);
+    }), false);
+}
+
+void PresetBar::showMatches (const juce::String& text)
+{
+    juce::PopupMenu menu;
+    std::vector<std::function<void()>> actions;
+    const auto names = manager.factoryNames();
+    const auto words = juce::StringArray::fromTokens (text, " ", "");
+    auto matches = [&words] (const juce::String& n) { for (auto& w : words) if (! n.containsIgnoreCase (w)) return false; return true; };
+    menu.addSectionHeader ("\"" + text + "\"");
+    for (int i = 0; i < names.size(); ++i)
+        if (matches (names[i])) { actions.push_back ([this, i] { manager.applyFactory (i); }); menu.addItem ((int) actions.size(), names[i]); }
+    for (const auto& f : manager.userPresets())
+        if (matches (f.getFileNameWithoutExtension())) { actions.push_back ([this, f] { manager.loadUser (f); }); menu.addItem ((int) actions.size(), f.getFileNameWithoutExtension() + "  (mine)"); }
+    if (actions.empty()) menu.addItem (-1, "nothing found", false);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name),
+                        [safe = juce::Component::SafePointer<PresetBar> (this), actions] (int result)
+                        {
+                            if (safe == nullptr) return;
+                            if (result > 0 && result <= (int) actions.size()) actions[(size_t) result - 1]();
+                            if (safe != nullptr) safe->timerCallback();
+                        });
 }
 
 } // namespace cat

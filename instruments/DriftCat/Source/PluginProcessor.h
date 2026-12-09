@@ -8,11 +8,13 @@
 #include "DriftEngine.h"
 #include <map>
 #include "ModWheel.h"
+#include "SustainPedal.h"
 
 /** Drift-Cat: an ambient machine. It plays by itself (loops of different lengths), and your keys play along. */
 class DriftCatProcessor : public juce::AudioProcessor, public cat::ComputerKeyboardTarget, private juce::Timer
 {
 public:
+    cat::SustainPedal sustainPedal;   // CC 64: keys keep ringing while the pedal is down
     cat::ModWheel modWheel { *this, "cutoff", 0.25f, 1.0f };   // MOD WHEEL (CC 1) -> cutoff
     DriftCatProcessor();
     ~DriftCatProcessor() override = default;

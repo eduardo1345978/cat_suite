@@ -6,11 +6,13 @@
 #include "SafetyLimiter.h"
 #include "FatEngine.h"
 #include <unordered_map>
+#include "SustainPedal.h"
 
 /** Fat-Cat: a big, fat hybrid synth - 11 oscillator kinds, unison, a ladder filter, a mod matrix, arp / sequencer, 66 presets. */
 class FatCatProcessor : public juce::AudioProcessor
 {
 public:
+    cat::SustainPedal sustainPedal;   // CC 64: keys keep ringing while the pedal is down
     FatCatProcessor();
     ~FatCatProcessor() override = default;
 

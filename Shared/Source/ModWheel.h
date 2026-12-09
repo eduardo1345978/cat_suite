@@ -5,7 +5,7 @@
 namespace cat
 {
 
-/** The MOD WHEEL (MIDI CC 1) moves one chosen parameter of a Cat, between `lo` and `hi` of its range (0..1).
+/** The MOD WHEEL (MIDI CC 1) and AFTERTOUCH moves one chosen parameter of a Cat, between `lo` and `hi` of its range (0..1).
     Wheel down = lo, wheel up = hi. It only acts once the wheel has really moved, so a project opens with the knobs
     as they were saved. The audio thread only stores the wheel; the parameter is set on the message thread
     (like a hand on the knob), so the host records it as automation. A CC 1 that MIDI-learn has taken is not seen here.
@@ -28,7 +28,13 @@ public:
         for (const auto m : midi)
         {
             const auto msg = m.getMessage();
-            if (msg.isControllerOfType (1)) pending.store ((float) msg.getControllerValue() / 127.0f);
+            if (msg.isControllerOfType (1)) { wheel = (float) msg.getControllerValue() / 127.0f; pending.store (wheel); }
+            // AFTERTOUCH (pressing a held key harder) moves the same knob, up from where the wheel left it
+            else if (msg.isChannelPressure() || msg.isAftertouch())
+            {
+                const float t = (float) (msg.isChannelPressure() ? msg.getChannelPressureValue() : msg.getAfterTouchValue()) / 127.0f;
+                pending.store (juce::jmax (t, wheel));
+            }
         }
     }
 
@@ -64,6 +70,7 @@ private:
     float low, high;
     juce::RangedAudioParameter* param = nullptr;
     std::atomic<float> pending { -1.0f };
+    float wheel = 0.0f;   // audio thread only
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ModWheel)
 };

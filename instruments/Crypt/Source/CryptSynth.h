@@ -47,6 +47,7 @@ public:
     void allNotesOff();
     void sustain (bool down);
     void pitchBend (float minus1to1) noexcept { bend = minus1to1; }
+    float bendRange = 2.0f;   // semitones the pitch wheel bends
     void render (float* l, float* r, int n);
     int activeVoices() const noexcept;
 

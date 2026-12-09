@@ -6,11 +6,13 @@
 #include "GrainEngine.h"
 #include <map>
 #include "ModWheel.h"
+#include "SustainPedal.h"
 
 /** Grain-Cat: a granulator for any track (see GrainEngine.h). */
 class GrainCatProcessor : public juce::AudioProcessor
 {
 public:
+    cat::SustainPedal sustainPedal;   // CC 64: keys keep ringing while the pedal is down
     cat::ModWheel modWheel { *this, "spray", 0.0f, 0.6f };   // MOD WHEEL (CC 1) -> spray
     GrainCatProcessor();
     ~GrainCatProcessor() override = default;

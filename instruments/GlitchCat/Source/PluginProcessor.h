@@ -6,6 +6,7 @@
 #include "SafetyLimiter.h"
 #include "PresetBar.h"
 #include "GlitchEngine.h"
+#include "SustainPedal.h"
 
 /**
     Glitch-Cat: an instrument where every note falls apart into a swarm.
@@ -20,6 +21,7 @@ class GlitchCatProcessor : public juce::AudioProcessor, public cat::ComputerKeyb
                            private juce::Timer
 {
 public:
+    cat::SustainPedal sustainPedal;   // CC 64: keys keep ringing while the pedal is down
     GlitchCatProcessor();
     ~GlitchCatProcessor() override;
 

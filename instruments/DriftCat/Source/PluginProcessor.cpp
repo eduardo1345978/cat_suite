@@ -1,5 +1,6 @@
 #include "ProEditor.h"
 #include "PluginProcessor.h"
+#include "BendRange.h"
 #include "PluginEditor.h"
 #include "ScaledEditor.h"
 
@@ -46,6 +47,7 @@ namespace
 AudioProcessorValueTreeState::ParameterLayout DriftCatProcessor::createLayout()
 {
     AudioProcessorValueTreeState::ParameterLayout layout;
+    cat::addBendRange (layout);
     auto addF = [&layout] (const char* id, const char* name, float lo, float hi, float def, float skew, String unit)
     {
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.0f, skew), def,
@@ -250,12 +252,14 @@ void DriftCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void DriftCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    sustainPedal.process (midi);
     modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     mergeComputerKeyboard (midi, buffer.getNumSamples());
     midiLearn.processMidi (midi);
     engine.setSettings (settingsNow());
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch) buffer.clear (ch, 0, buffer.getNumSamples());
+    engine.bendRange = cat::bendRangeSemis (apvts);
     engine.process (buffer, midi);
     if (buffer.getNumChannels() >= 2)
         limiter.process (buffer.getWritePointer (0), buffer.getWritePointer (1), buffer.getNumSamples());

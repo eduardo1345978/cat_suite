@@ -694,8 +694,10 @@ void Engine::process (juce::AudioBuffer<float>& out, const juce::MidiBuffer& mid
             {
                 if (! (drumKeys && msg.getNoteNumber() < drumKeysBelow)) noteOff (msg.getNoteNumber());
             }
-            else if (msg.isPitchWheel()) bend = (float) (msg.getPitchWheelValue() - 8192) / 8192.0f * 2.0f;
-            else if (msg.isController() && msg.getControllerNumber() == 1) modWheel = (float) msg.getControllerValue() / 127.0f;
+            else if (msg.isPitchWheel()) bend = (float) (msg.getPitchWheelValue() - 8192) / 8192.0f * bendRange;
+            else if (msg.isController() && msg.getControllerNumber() == 1) { wheelCC = (float) msg.getControllerValue() / 127.0f; modWheel = wheelCC; }
+            else if (msg.isChannelPressure() || msg.isAftertouch())   // AFTERTOUCH pushes the wheel further while you press
+                modWheel = juce::jmax (wheelCC, (float) (msg.isChannelPressure() ? msg.getChannelPressureValue() : msg.getAfterTouchValue()) / 127.0f);
             else if (msg.isAllNotesOff() || msg.isAllSoundOff())
                 for (auto& nt : notes) nt.held = false;
         }

@@ -108,7 +108,7 @@ float Synth::renderVoice (Voice& v) noexcept
     if ((s.steps ? level <= 0.0f : v.env < 1.0e-4f) && ! v.releasing && s.sustain <= 0.001f && v.time > a) { v.active = false; return 0.0f; }
 
     // the pitch: the note, the sweep (falls from up to +2 octaves to the note), a late vibrato, the bend
-    double semis = (double) (v.note + 12 * s.octave - 69) + (double) bend * 2.0;
+    double semis = (double) (v.note + 12 * s.octave - 69) + (double) bend * (double) bendRange;
     if (std::abs (s.sweep) > 0.001f) semis += (double) s.sweep * 24.0 * std::exp (-v.time / (0.02 + 0.25 * (1.0 - std::abs (s.sweep))));
     if (s.vibrato > 0.001f && v.time > 0.18) semis += (double) s.vibrato * 0.7 * std::sin (juce::MathConstants<double>::twoPi * 5.5 * (v.time - 0.18));
     if (s.madness > 0.001f)

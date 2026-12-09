@@ -1,6 +1,7 @@
 #include "ProEditor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "PluginProcessor.h"
+#include "BendRange.h"
 #include "PluginEditor.h"
 #include "ScaledEditor.h"
 
@@ -13,6 +14,7 @@ using namespace juce;
 AudioProcessorValueTreeState::ParameterLayout GrainCatProcessor::createLayout()
 {
     AudioProcessorValueTreeState::ParameterLayout layout;
+    cat::addBendRange (layout);
     auto f = [&layout] (const char* id, const char* name, float lo, float hi, float def, float skew, std::function<String (float)> txt)
     {
         layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi, 0.0f, skew), def,
@@ -240,6 +242,7 @@ float GrainCatProcessor::modulated (const char* id, float moveNorm)
 
 void GrainCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    sustainPedal.process (midi);
     modWheel.process (midi);
     ScopedNoDenormals noDenormals;
     if (isInstrument()) buffer.clear();   // nothing comes in: the grains are the whole sound
@@ -249,7 +252,7 @@ void GrainCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         if (msg.isNoteOn()) engine.noteOn (msg.getNoteNumber(), msg.getFloatVelocity());
         else if (msg.isNoteOff()) engine.noteOff (msg.getNoteNumber());
         else if (msg.isAllNotesOff() || msg.isAllSoundOff()) engine.allNotesOff();
-        else if (msg.isPitchWheel()) engine.pitchBend (2.0f * (float) (msg.getPitchWheelValue() - 8192) / 8192.0f);   // +- 2 semitones
+        else if (msg.isPitchWheel()) engine.pitchBend (cat::bendRangeSemis (apvts) * (float) (msg.getPitchWheelValue() - 8192) / 8192.0f);
     }
     midi.clear();
     // MOVE: advance both LFOs by one block and collect how far each target is pushed

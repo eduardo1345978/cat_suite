@@ -518,7 +518,7 @@ void Engine::process (juce::AudioBuffer<float>& buffer, const juce::MidiBuffer& 
             nextType = (nextType + 1) % numVoiceTypes;
             startVoice (m.getNoteNumber(), 0.6f + 0.4f * m.getFloatVelocity(), type > 0 ? type : 1, true);
         }
-        else if (m.isPitchWheel()) bendSemis = 2.0f * (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
+        else if (m.isPitchWheel()) bendSemis = bendRange * (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
         else if (m.isNoteOff() || m.isAllNotesOff() || m.isAllSoundOff())
         {
             for (auto& v : voices)

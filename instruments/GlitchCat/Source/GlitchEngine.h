@@ -174,6 +174,9 @@ private:
     hub::Noise hiss;
     juce::Reverb reverb;
     float lastSpace = -1.0f;
-    float bend = 0.0f, modWheel = 0.0f;
+    float bend = 0.0f, modWheel = 0.0f, wheelCC = 0.0f;
+public:
+    float bendRange = 2.0f;   // semitones the pitch wheel bends (set by the processor)
+private:
 };
 } // namespace glitch

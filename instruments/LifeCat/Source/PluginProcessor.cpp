@@ -1,5 +1,6 @@
 #include "ProEditor.h"
 #include "PluginProcessor.h"
+#include "BendRange.h"
 #include "PluginEditor.h"
 #include "ScaledEditor.h"
 #include "Surprise.h"
@@ -40,6 +41,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout LifeCatProcessor::createLayo
 {
     using namespace juce;
     AudioProcessorValueTreeState::ParameterLayout layout;
+    cat::addBendRange (layout);
     auto fl = [&] (const String& id, const String& name, float lo, float hi, float def, const char* unit = "", float skew = 1.0f)
     {
         const String u (unit);
@@ -537,6 +539,7 @@ void LifeCatProcessor::apply (const Command& c)
 //==============================================================================
 void LifeCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    sustainPedal.process (midi);
     modWheel.process (midi);
     juce::ScopedNoDenormals noDenormals;
     presetManager.linkClient->processInput (midi, buffer.getNumSamples());     // Cat Link: Chord-Cat's chord
@@ -589,7 +592,7 @@ void LifeCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             std::sort (held.begin(), held.begin() + numHeld);
         }
         else if (m.isAllNotesOff() || m.isAllSoundOff()) { numHeld = 0; noteMonitor.clear(); }
-        else if (m.isPitchWheel()) synth.bend.store (std::pow (2.0f, 2.0f * (float) (m.getPitchWheelValue() - 8192) / 8192.0f / 12.0f));   // +- 2 semitones
+        else if (m.isPitchWheel()) synth.bend.store (std::pow (2.0f, cat::bendRangeSemis (apvts) * (float) (m.getPitchWheelValue() - 8192) / 8192.0f / 12.0f));
     }
     midi.clear();
 

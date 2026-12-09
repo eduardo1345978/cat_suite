@@ -52,6 +52,28 @@ ScaledEditor::ScaledEditor (juce::AudioProcessor& p, std::unique_ptr<juce::Compo
     sizeButton.setAlpha (0.55f);
     sizeButton.onClick = [this] { showSizeMenu(); };
     addAndMakeVisible (sizeButton);
+    for (auto* b : { &aButton, &bButton })
+    {
+        b->setAlpha (0.55f);
+        b->setClickingTogglesState (false);
+        b->setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff4a6fa5));
+        addAndMakeVisible (b);
+    }
+    aButton.setTooltip ("A / B: compare two versions of the sound. Click B, change things, click A to hear the first again.");
+    bButton.setTooltip (aButton.getTooltip());
+    aButton.setToggleState (true, juce::dontSendNotification);
+    for (auto* prm : p.getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
+            if (r->getParameterID() == "bendRange") bendParam = r;
+    if (bendParam != nullptr)
+    {
+        bendButton.setAlpha (0.55f);
+        bendButton.setTooltip ("Pitch-bend range: how far the pitch wheel bends, up and down");
+        bendButton.onClick = [this] { showBendMenu(); };
+        addAndMakeVisible (bendButton);
+    }
+    aButton.onClick = [this] { switchAB (0); };
+    bButton.onClick = [this] { switchAB (1); };
 
     currentScale = initialScale;
     setSize (juce::roundToInt (designWidth * initialScale), juce::roundToInt (fullHeight * initialScale));
@@ -99,7 +121,37 @@ bool ScaledEditor::redo()
     return true;
 }
 
-void ScaledEditor::mouseUp (const juce::MouseEvent&) { pending = true; lastAction = juce::Time::getMillisecondCounter(); }
+void ScaledEditor::mouseUp (const juce::MouseEvent&)
+{
+    pending = true; lastAction = juce::Time::getMillisecondCounter();
+    if (fineSlider != nullptr) { fineSlider->setMouseDragSensitivity (fineOldSensitivity); fineSlider = nullptr; }
+}
+
+void ScaledEditor::mouseDown (const juce::MouseEvent& e)
+{
+    if (! e.mods.isShiftDown()) return;
+    for (auto* c = e.eventComponent; c != nullptr && c != this; c = c->getParentComponent())
+        if (auto* s = dynamic_cast<juce::Slider*> (c))
+        {
+            fineSlider = s;
+            fineOldSensitivity = s->getMouseDragSensitivity();
+            s->setMouseDragSensitivity (fineOldSensitivity * 5);
+            return;
+        }
+}
+
+void ScaledEditor::switchAB (int to)
+{
+    if (to == abActive) return;
+    processor.getStateInformation (abSlots[(size_t) abActive]);
+    if (abSlots[(size_t) to].isEmpty()) abSlots[(size_t) to] = abSlots[(size_t) abActive];   // B starts as a copy of A
+    else processor.setStateInformation (abSlots[(size_t) to].getData(), (int) abSlots[(size_t) to].getSize());
+    abActive = to;
+    aButton.setToggleState (abActive == 0, juce::dontSendNotification);
+    bButton.setToggleState (abActive == 1, juce::dontSendNotification);
+    pending = true; lastAction = juce::Time::getMillisecondCounter();
+    content->repaint();
+}
 
 bool ScaledEditor::keyPressed (const juce::KeyPress& k, juce::Component*)
 {
@@ -172,6 +224,13 @@ void ScaledEditor::resized()
     sizeButton.setButtonText (juce::String (juce::roundToInt (currentScale * 100.0f)) + " %");
     sizeButton.setBounds (2, getHeight() - 18, 44, 16);
     sizeButton.toFront (false);
+    aButton.setBounds (48, getHeight() - 18, 18, 16); aButton.toFront (false);
+    bButton.setBounds (68, getHeight() - 18, 18, 16); bButton.toFront (false);
+    if (bendParam != nullptr)
+    {
+        bendButton.setButtonText ("Bend " + bendParam->getCurrentValueAsText().upToFirstOccurrenceOf (" ", false, false));
+        bendButton.setBounds (88, getHeight() - 18, 52, 16); bendButton.toFront (false);
+    }
     content->setTransform (juce::AffineTransform::scale (currentScale));
     if (keyboardBar != nullptr)
     {
@@ -212,6 +271,25 @@ void ScaledEditor::showSizeMenu()
             safe->setScale (juce::jmin ((float) area.getWidth() / (float) safe->designWidth,
                                         (float) area.getHeight() / (float) (safe->designHeight + safe->barHeight)));
         }
+    });
+}
+
+void ScaledEditor::showBendMenu()
+{
+    if (bendParam == nullptr) return;
+    juce::PopupMenu m;
+    m.addSectionHeader ("Pitch-bend range");
+    const auto choices = bendParam->getAllValueStrings();
+    const int now = juce::roundToInt (bendParam->convertFrom0to1 (bendParam->getValue()));
+    for (int i = 0; i < choices.size(); ++i) m.addItem (i + 1, "+- " + choices[i], true, i == now);
+    juce::Component::SafePointer<ScaledEditor> safe (this);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&bendButton), [safe] (int r)
+    {
+        if (safe == nullptr || r <= 0 || safe->bendParam == nullptr) return;
+        safe->bendParam->beginChangeGesture();
+        safe->bendParam->setValueNotifyingHost (safe->bendParam->convertTo0to1 ((float) (r - 1)));
+        safe->bendParam->endChangeGesture();
+        safe->resized();
     });
 }
 

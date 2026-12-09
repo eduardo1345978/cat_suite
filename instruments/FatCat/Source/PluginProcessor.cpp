@@ -504,6 +504,7 @@ fat::Settings FatCatProcessor::settings() const
 
 void FatCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
+    sustainPedal.process (midi);
     ScopedNoDenormals noDenormals;
     keyboard.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
     auto s = settings();

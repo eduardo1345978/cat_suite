@@ -118,6 +118,8 @@ private:
     void timerCallback() override;
     void showMenu();
     void askSaveName();
+    void askSearch();                   // SEARCH: type part of a name, pick from what matches
+    void showMatches (const juce::String& text);
 
     PresetManager& manager;
     juce::String caption;

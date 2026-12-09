@@ -41,6 +41,8 @@ private:
     void timerCallback() override;
     bool keyPressed (const juce::KeyPress&, juce::Component*) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;   // SHIFT + drag on any knob or slider = fine (5x slower)
+    juce::Slider* fineSlider = nullptr; int fineOldSensitivity = 0;
     void restore (int index);
 
     std::vector<juce::MemoryBlock> snaps;
@@ -63,6 +65,15 @@ private:
     juce::TextButton sizeButton;                           // "100 %": pick the window size from a list (works in every host)
     void showSizeMenu();
     void setScale (float scale);
+    // A / B: two versions of the whole sound to compare (click the other letter; the first visit copies the current one)
+    juce::TextButton aButton { "A" }, bButton { "B" };
+    std::array<juce::MemoryBlock, 2> abSlots;
+    int abActive = 0;
+    void switchAB (int to);
+    // "Bend 2": the pitch-bend range, when the Cat has a "bendRange" parameter
+    juce::TextButton bendButton;
+    juce::RangedAudioParameter* bendParam = nullptr;
+    void showBendMenu();
 };
 
 /** ↶ ↷ for a plug-in's top bar: they work through the ScaledEditor the plug-in sits in. */
