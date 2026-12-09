@@ -17,21 +17,31 @@
    LAYOUT laptop: name + text left third, screen right two thirds; phone: screen, name, text */
 :root{color-scheme:dark;--bg:#0a0b0e;--ink:#f3f4f6;--dim:#8d93a0;--line:#ffffff14;--c:#6fe3c1}
 *{box-sizing:border-box;min-width:0}
-html{scroll-snap-type:y proximity}
+html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
 /* the light behind everything follows the plug-in you are on */
-#sky{position:fixed;inset:-10%;z-index:0;pointer-events:none;transition:background 1.1s ease;background:radial-gradient(45% 55% at 70% 45%,color-mix(in srgb,var(--c) 30%,transparent),transparent 70%),radial-gradient(40% 40% at 15% 90%,color-mix(in srgb,var(--c) 12%,transparent),transparent 70%)}
-#grain{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:.07;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+#sky{display:none;background:radial-gradient(45% 55% at 70% 45%,color-mix(in srgb,var(--c) 30%,transparent),transparent 70%),radial-gradient(40% 40% at 15% 90%,color-mix(in srgb,var(--c) 12%,transparent),transparent 70%)}
+#grain{display:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
 main,footer,header{position:relative;z-index:2}
+section::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(50% 60% at 68% 50%,color-mix(in srgb,var(--c) 26%,transparent),transparent 70%)}
+.stage{transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+@supports (animation-timeline: view()){
+ .shot{animation:lift linear both;animation-timeline:view();animation-range:entry 0% exit 100%}
+ .txt{animation:rise linear both;animation-timeline:view();animation-range:entry 0% exit 100%}
+ #bar{animation:grow linear both;animation-timeline:scroll(root)}
+}
+@keyframes lift{0%{transform:translateY(120px) rotateX(16deg) scale(.88);opacity:.2}35%,65%{transform:none;opacity:1}100%{transform:translateY(-90px) rotateX(-10deg) scale(.92);opacity:.25}}
+@keyframes rise{0%{transform:translateY(60px);opacity:0}35%,65%{transform:none;opacity:1}100%{transform:translateY(-40px);opacity:0}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 header{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;gap:16px;align-items:center;justify-content:space-between;
-  padding:calc(env(safe-area-inset-top,0px) + 12px) max(5vw,16px) 12px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:#0a0b0e99;border-bottom:1px solid var(--line)}
+  padding:calc(env(safe-area-inset-top,0px) + 12px) max(5vw,16px) 12px;background:#0a0b0ee6;border-bottom:1px solid var(--line)}
 .logo{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.01em;color:var(--ink);text-decoration:none}
 .logo svg{width:26px;height:26px}
 nav{display:flex;gap:4px;padding:4px;border-radius:99px;background:#ffffff0d}
 nav button{font:inherit;font-size:14px;font-weight:500;background:transparent;color:var(--dim);border:0;border-radius:99px;padding:6px 14px;cursor:pointer;transition:background .25s,color .25s}
 nav button[aria-pressed=true]{background:var(--ink);color:#0a0b0e}
 #bar{position:fixed;top:0;left:0;height:2px;width:100%;transform-origin:0 50%;transform:scaleX(0);background:var(--c);z-index:11;transition:background 1s}
-section{scroll-snap-align:center;min-height:100svh;display:grid;align-items:center;position:relative;
+section{min-height:100svh;display:grid;align-items:center;position:relative;
   padding-block:calc(env(safe-area-inset-top,0px) + 84px) 56px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
 .rec{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.9fr);gap:clamp(24px,5vw,72px);align-items:center;max-width:1440px;margin:0 auto;width:100%}
 .txt{will-change:transform,opacity}
@@ -42,16 +52,16 @@ h2{font-weight:900;font-size:clamp(44px,6.4vw,96px);line-height:.98;letter-spaci
 .what{font-size:clamp(17px,1.4vw,20px);color:#cdd0d6;max-width:32ch;margin:0 0 28px}
 .stage{perspective:1800px}
 .shot{position:relative;border-radius:16px;overflow:hidden;background:color-mix(in srgb,var(--c) 14%,#0d0e12);aspect-ratio:16/10;will-change:transform;
-  box-shadow:0 50px 100px -40px #000,0 0 0 1px #ffffff18,0 0 90px -30px var(--c);transform-style:preserve-3d}
+  box-shadow:0 40px 80px -40px #000,0 0 0 1px #ffffff18}
 .shot img{display:block;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .5s}
 .shot img.ok{opacity:1}
-.shot::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,#ffffff1a,transparent 40%);pointer-events:none;mix-blend-mode:screen}
-.btn{display:inline-flex;align-items:center;gap:8px;background:var(--ink);color:#0a0b0e;font-weight:800;text-decoration:none;border-radius:12px;padding:13px 20px;margin:0 8px 8px 0;transition:transform .2s,box-shadow .2s}
+.shot::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,#ffffff12,transparent 40%);pointer-events:none}
+.btn{display:inline-flex;will-change:auto;align-items:center;gap:8px;background:var(--ink);color:#0a0b0e;font-weight:800;text-decoration:none;border-radius:12px;padding:13px 20px;margin:0 8px 8px 0;transition:transform .2s,box-shadow .2s}
 .btn:hover{transform:translateY(-2px);box-shadow:0 10px 30px -10px var(--c)}
 .btn.alt{background:#ffffff0f;color:var(--ink);box-shadow:inset 0 0 0 1px #ffffff26}
 .btn svg{width:16px;height:16px}
 /* hero: the crate seen from above, sleeves fanned out */
-.hero{scroll-snap-align:start}
+.hero{}
 .hero .rec{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
 .hero .txt{order:0}
 .hero h1{font-weight:900;font-size:clamp(56px,9vw,148px);line-height:.9;letter-spacing:-.045em;margin:0 0 22px}
@@ -178,27 +188,18 @@ const secs=[...document.querySelectorAll("section")];
 const rail=document.getElementById("rail");
 rail.innerHTML=secs.map(s=>`<a href="#${s.id}" aria-label="${s.id}"></a>`).join("");
 const dots=[...rail.children];
-const root=document.documentElement,bar=document.getElementById("bar");
+const root=document.documentElement;
 let cur=-1;
 const setActive=i=>{if(i===cur)return;cur=i;dots.forEach((d,j)=>d.classList.toggle("on",j===i));root.style.setProperty("--c",secs[i].dataset.c||"#6fe3c1");};
-// one animation frame per scroll: every visible screen tilts, scales and rises with its distance from the centre
-let ticking=false;
-const frame=()=>{ticking=false;const vh=innerHeight;let best=0,bd=1e9;
-  bar.style.transform=`scaleX(${scrollY/Math.max(1,root.scrollHeight-vh)})`;
-  secs.forEach((s,i)=>{if(s.hidden)return;const r=s.getBoundingClientRect();const mid=r.top+r.height/2-vh/2;const d=Math.abs(mid);if(d<bd){bd=d;best=i;}
-    if(reduce||!s.dataset.kind||r.bottom<-vh||r.top>2*vh)return;
-    const p=Math.max(-1,Math.min(1,mid/vh));
-    const shot=s.querySelector(".shot"),txt=s.querySelector(".txt");
-    shot.style.transform=`translateY(${p*90}px) rotateX(${p*-14}deg) rotateY(${-6+Math.abs(p)*-8}deg) scale(${1-Math.abs(p)*.1})`;
-    txt.style.transform=`translateY(${p*40}px)`;txt.style.opacity=1-Math.min(1,Math.abs(p)*1.4);});
-  if(!reduce&&scrollY<vh)sleeves.forEach((s,j)=>{s.style.marginTop=`${-scrollY*(.08+j*.02)}px`;});
-  setActive(best);};
-addEventListener("scroll",()=>{if(!ticking){ticking=true;requestAnimationFrame(frame);}},{passive:true});
-addEventListener("resize",frame);frame();
+// which plug-in is in front: a cheap observer, no work while scrolling
+secs.forEach(s=>{if(s.dataset.c)s.style.setProperty("--c",s.dataset.c);});
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)setActive(secs.indexOf(e.target));}),{rootMargin:"-45% 0px -45% 0px"});
+secs.forEach(s=>io.observe(s));setActive(0);
+const frame=()=>{};
 // the screen under the mouse leans toward it
 if(!reduce&&matchMedia("(hover:hover)").matches)document.querySelectorAll(".stage").forEach(st=>{const sh=st.querySelector(".shot");
-  st.addEventListener("pointermove",e=>{const r=st.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;sh.style.transform=`rotateY(${x*10}deg) rotateX(${-y*8}deg) scale(1.02)`;});
-  st.addEventListener("pointerleave",()=>frame());});
+  st.addEventListener("pointermove",e=>{const r=st.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;st.style.transform=`rotateY(${x*8}deg) rotateX(${-y*6}deg)`;});
+  st.addEventListener("pointerleave",()=>{st.style.transform="";});});
 const kinds=["All","Instrument","Effect","MIDI"];let kind="All";
 const nav=document.getElementById("filters");
 const drawNav=()=>{nav.innerHTML=kinds.map(k=>`<button aria-pressed="${k===kind}" data-k="${k}">${k==="MIDI"?"MIDI tools":k==="All"?"All":k+"s"}</button>`).join("");};
