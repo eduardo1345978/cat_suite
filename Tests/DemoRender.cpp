@@ -88,8 +88,10 @@ int main (int argc, char** argv)
     for (auto* q : { p.get(), synth.get() }) if (q) { q->setPlayHead (&head); q->setPlayConfigDetails (q->getTotalNumInputChannels(), jmax (2, q->getTotalNumOutputChannels()), sr, bs); q->prepareToPlay (sr, bs); }
     const int total = (int) (sr * 10.5), notesEnd = (int) (sr * 9.0);
     AudioBuffer<float> mix (2, total); mix.clear();
-    static const int chords[4][4] { { 45, 57, 60, 64 }, { 41, 57, 60, 65 }, { 48, 55, 60, 64 }, { 43, 55, 59, 62 } };
-    static const int mel[] { 76, 72, 74, 69, 72, 76, 79, 74, 81, 79, 76, 74, 72, 74, 76, 69, 72, 71 };
+    // neo-soul in A minor: Fmaj9 - Em9 - Dm9 - E7#9 (bass note + four-note voicing); the E7#9 pulls back to the start
+    static const int chords[4][5] { { 41, 57, 60, 64, 67 }, { 40, 55, 59, 62, 66 }, { 38, 53, 57, 60, 64 }, { 40, 56, 62, 67, 71 } };
+    // a melody that sings the colour notes of each chord (9ths and 7ths), four notes a bar
+    static const int mel[16] { 79, 76, 72, 74, 78, 74, 71, 74, 76, 72, 69, 72, 71, 68, 74, 76 };
     const bool playNotes = mode != "fx" && mode != "bass" && mode != "jazz";
     static const int roots[4] { 38, 31, 36, 33 };                 // ii - V - I - VI in C: D, G, C, A
     // spicy jazz voicings (left hand rootless): Dm9, G13, Cmaj9, A7#9
@@ -113,8 +115,8 @@ int main (int argc, char** argv)
                 if (t % chordLen == 0)
                 {
                     const int c = (t / chordLen) % 4, prev = (c + 3) % 4;
-                    const auto& from = mode == "chords" ? jazz[prev] : chords[prev];
-                    const auto& to = mode == "chords" ? jazz[c] : chords[c];
+                    const std::vector<int> from = mode == "chords" ? std::vector<int> (jazz[prev], jazz[prev] + 4) : std::vector<int> (chords[prev], chords[prev] + 5);
+                    const std::vector<int> to = mode == "chords" ? std::vector<int> (jazz[c], jazz[c] + 4) : std::vector<int> (chords[c], chords[c] + 5);
                     if (t > 0) { for (int k : from) m.addEvent (MidiMessage::noteOff (1, k), i);
                                  if (mode == "chords") m.addEvent (MidiMessage::noteOff (1, roots[prev] + 12), i); }
                     if (t < notesEnd) { for (int k : to) m.addEvent (MidiMessage::noteOn (1, k, (uint8) 85), i);
@@ -123,7 +125,7 @@ int main (int argc, char** argv)
                 if (mode == "inst" && t % half == 0)
                 {
                     if (heldMel >= 0) m.addEvent (MidiMessage::noteOff (1, heldMel), i);
-                    heldMel = t < notesEnd - half ? mel[(t / half) % 18] : -1;
+                    heldMel = t < notesEnd - half ? mel[(t / half) % 16] : -1;
                     if (heldMel >= 0) m.addEvent (MidiMessage::noteOn (1, heldMel, (uint8) (80 + (t / half) % 3 * 12)), i);
                 }
                 if (t == notesEnd) m.addEvent (MidiMessage::allNotesOff (1), i);
