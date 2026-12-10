@@ -150,7 +150,23 @@ int main (int argc, char** argv)
             for (int i = 0; i < n; ++i)
             {
                 const int t = pos + i;
-                if (notesKind == "melody")
+                if (notesKind == "bells")
+                {
+                    // a rolling arpeggio that climbs and falls through Am - F - C - G, single notes (Prism rings them into each other),
+                    // accents on the beat, and a high note left to ring at the end
+                    static const int arp[4][8] { { 57, 64, 69, 71, 72, 76, 72, 71 }, { 53, 60, 65, 67, 69, 72, 69, 67 },
+                                                 { 55, 60, 64, 67, 72, 74, 76, 74 }, { 55, 59, 62, 67, 71, 74, 79, 83 } };
+                    const int len = (int) (sr * 0.28), step = t / len, bar = (step / 8) % 4, k = step % 8;
+                    if (t % len == 0)
+                    {
+                        if (heldSimple >= 0) m.addEvent (MidiMessage::noteOff (1, heldSimple), i);
+                        heldSimple = -1;
+                        if (t < notesEnd - len) { heldSimple = arp[bar][k] + (step >= 16 ? 12 : 0) * (k >= 4 ? 1 : 0);
+                            m.addEvent (MidiMessage::noteOn (1, heldSimple, (uint8) (k == 0 ? 118 : k == 4 ? 104 : 70 + (k * 7) % 24)), i); }
+                        else if (t < notesEnd) { heldSimple = 88; m.addEvent (MidiMessage::noteOn (1, 88, (uint8) 100), i); }
+                    }
+                }
+                else if (notesKind == "melody")
                 {
                     const int len = (int) (sr * 0.5), step = t / len;
                     const bool last = step >= 17;   // the last note rings
