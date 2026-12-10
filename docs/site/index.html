@@ -144,13 +144,13 @@ section{overflow:hidden;contain:paint}
  .halo{animation:breathe linear both;animation-timeline:view()}
  .shot .sweep{animation:sweep linear both;animation-timeline:view();animation-range:entry 30% cover 55%}
  .h2c{animation:letter linear both;animation-timeline:view();animation-range:entry 10% cover 45%}
- .txt .btn,.txt .play{animation:btnin linear both;animation-timeline:view();animation-range:entry 20% cover 40%}
+ .txt .btn,.txt .play{animation:btnin linear both;animation-timeline:view();animation-range:entry 10% cover 25%}
 }
 @keyframes drift{from{transform:translateX(30%)}to{transform:translateX(-55%)}}
 @keyframes breathe{0%{transform:scale(.5);opacity:0}50%{transform:scale(1.1);opacity:.6}100%{transform:scale(.6);opacity:0}}
 @keyframes sweep{to{transform:translateX(120%)}}
-@keyframes btnin{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
-@keyframes letter{from{transform:translateY(.6em) rotate(8deg);opacity:0}}
+@keyframes btnin{from{opacity:0}to{opacity:1}}
+@keyframes letter{from{transform:translateY(.35em);opacity:0}}
 .marq.r div{animation-direction:reverse;animation-duration:75s}
 @media(hover:none){#spot{display:none}}
 
@@ -263,7 +263,7 @@ crate.insertAdjacentHTML("beforeend",cats.map(([n,k,c,t,img],i)=>`${i===0||cats[
  <div class="rec${i%2?" flip":""}">
   <div class="txt">
    <span class="kind" style="--c:${c}">${esc(k==="MIDI"?"MIDI tool":k)}<span class="n">${String(i+1).padStart(2,"0")}</span></span>
-   <h2 aria-label="${esc(n)}">${[...n].map((ch,j)=>`<span class="h2c" aria-hidden="true" style="animation-range:entry ${10+j*2}% cover ${40+j*1.5}%">${ch===" "?"&nbsp;":esc(ch)}</span>`).join("")}</h2>
+   <h2 aria-label="${esc(n)}">${[...n].map((ch,j)=>`<span class="h2c" aria-hidden="true" style="animation-range:entry ${5+j}% cover ${22+j}%">${ch===" "?"&nbsp;":esc(ch)}</span>`).join("")}</h2>
    <p class="what">${esc(t)}</p>
    ${k==="MIDI"||img==="Negative"?"":noDemo[img]?`<p class="play" style="cursor:default"><small>${esc(noDemo[img])}</small></p>`:`<button class="play" data-a="${img}" type="button"><span class="ring"><svg class="prog" viewBox="0 0 62 62"><circle cx="31" cy="31" r="29"/></svg><svg class="ico" viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg></span><span>Listen<small>${esc(demoNote[img]||"10 second demo")}</small></span></button>`}
    <div class="acts"><a class="btn" href="${R}/releases/download/latest/Cat-Suite-Setup.exe"><svg viewBox="0 0 16 16"><path d="M8 2v9m-4-4 4 4 4-4M3 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Download</a>
