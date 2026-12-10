@@ -124,8 +124,6 @@ int main (int argc, char** argv)
             if (q->getName (64).equalsIgnoreCase (pid)) return q; }
         std::cout << "no parameter " << pid << "\n";
         return nullptr; };
-    for (auto kv : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_SET", ""), ",", ""))
-        if (auto* q = findParam (kv.upToFirstOccurrenceOf ("=", false, false).trim())) q->setValueNotifyingHost (kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
     // DEMO_PROP="name=value": change a property on the root of the plug-in's own saved state (Talk-Cat: liveLyrics=the words).
     // A hosted VST3's state is JUCE binary XML ("VC2!" + size + text) whose IComponent child holds the plug-in's own state, base64.
     if (auto prop = SystemStats::getEnvironmentVariable ("DEMO_PROP", ""); prop.isNotEmpty())
@@ -150,6 +148,13 @@ int main (int argc, char** argv)
                 }
             }
     }
+    // (after DEMO_PROP, because loading a state resets every knob)
+    for (auto kv : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_SET", ""), ",", ""))
+        if (auto* q = findParam (kv.upToFirstOccurrenceOf ("=", false, false).trim())) q->setValueNotifyingHost (kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+    { // silence whatever the warm-up started, so the demo begins clean
+        AudioBuffer<float> w (jmax (2, jmax (p->getTotalNumInputChannels(), p->getTotalNumOutputChannels())), bs); MidiBuffer off;
+        off.addEvent (MidiMessage::allSoundOff (1), 0); off.addEvent (MidiMessage::allNotesOff (1), 0);
+        for (int k = 0; k < 40; ++k) { w.clear(); p->processBlock (w, off); off.clear(); } }
     std::vector<std::pair<AudioProcessorParameter*, StringArray>> bars;
     for (auto kv : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_BARS", ""), ";", ""))
         if (auto* q = findParam (kv.upToFirstOccurrenceOf ("=", false, false).trim())) bars.push_back ({ q, StringArray::fromTokens (kv.fromFirstOccurrenceOf ("=", false, false), "|", "") });
