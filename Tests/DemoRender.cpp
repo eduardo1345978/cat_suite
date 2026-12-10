@@ -171,11 +171,13 @@ int main (int argc, char** argv)
                 if (t % eighth == 0)
                 {
                     const int step = (t / eighth) % 16, c = (t / (int) (2.0 * sr)) % 4;
-                    if (heldBass >= 0) m.addEvent (MidiMessage::noteOff (1, heldBass), i);
+                    // legato: the new note starts before the old one ends, so the synth glides on instead of restarting (no click)
+                    const int prevBass = heldBass;
                     heldBass = (t < notesEnd && line[step] >= 0) ? roots[c] + line[step] : -1;
-                    if (heldBass >= 0) m.addEvent (MidiMessage::noteOn (1, heldBass, (uint8) (step % 4 == 0 ? 120 : 95)), i);
+                    if (heldBass >= 0 && heldBass != prevBass) m.addEvent (MidiMessage::noteOn (1, heldBass, (uint8) (step % 4 == 0 ? 120 : 95)), i);
+                    if (prevBass >= 0 && prevBass != heldBass) m.addEvent (MidiMessage::noteOff (1, prevBass), jmin (n - 1, i + 1));
                 }
-                if (t % eighth == gate && heldBass >= 0 && (t / eighth) % 4 != 3) { m.addEvent (MidiMessage::noteOff (1, heldBass), i); heldBass = -1; }
+                (void) gate;
             }
         if (mode == "jazz")
             for (int i = 0; i < n; ++i)
