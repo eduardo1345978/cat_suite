@@ -1,4 +1,4 @@
-// CatLogo: draws Chord-Cat's cat (the original Cat Suite kitty with headphones) as a transparent PNG.
+// CatLogo: draws the original Cat Suite kitty (Chord-Cat's cat, without its headphones) as a transparent PNG.
 // CatLogo out.png [size] [bodyColour hex]
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "CatVisualizer.h"
@@ -11,7 +11,7 @@ int main (int argc, char** argv)
     ScopedJuceInitialiser_GUI init;
     const int size = argc > 2 ? String (argv[2]).getIntValue() : 512;
     cat::NoteMonitor monitor;
-    cat::CatVisualizer cv (monitor, [] { return 0.0; }, [] { return false; }, cat::CatStyle::Chord);
+    cat::CatVisualizer cv (monitor, [] { return 0.0; }, [] { return false; }, cat::CatStyle::Plain);   // the plain cat (Chord-Cat wears headphones on top of this one)
     cv.setShowRings (false);
     if (argc > 3) cv.setBodyColour (Colour::fromString ("ff" + String (argv[3])));
     cv.setSize (size, size);
