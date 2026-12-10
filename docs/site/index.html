@@ -73,7 +73,16 @@ h2{font-weight:900;font-size:clamp(44px,6.4vw,96px);line-height:.98;letter-spaci
 .facts b{display:block;font-size:30px;font-weight:900;letter-spacing:-.02em}
 .facts span{color:var(--dim);font-size:14px}
 .fan{position:relative;aspect-ratio:1.25;max-height:70svh}
-.fan .sl{position:absolute;left:50%;top:50%;width:62%;transform-origin:50% 120%;transition:transform 1s cubic-bezier(.2,.8,.2,1)}
+.fan{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.fan .sl{position:absolute;left:50%;top:50%;width:66%;transform-origin:50% 120%;transition:transform .55s cubic-bezier(.2,.8,.2,1),opacity .4s;cursor:grab}
+.fan .sl.top{cursor:grab}
+.fan .sl.drag{transition:none;cursor:grabbing}
+.fan .sl img{pointer-events:none}
+.fanbar{position:absolute;left:0;right:0;bottom:-8px;display:flex;align-items:center;justify-content:center;gap:14px;z-index:20}
+.fanbar b{font-weight:800;font-size:18px;min-width:9em;text-align:center}
+.fanbar span{display:block;color:var(--dim);font-size:13px;font-weight:500}
+.fanbar button{width:40px;height:40px;border-radius:50%;border:0;background:#ffffff14;color:var(--ink);font:inherit;font-size:18px;cursor:pointer;transition:background .2s}
+.fanbar button:hover{background:#ffffff2a}
 .fan .sl img{display:block;width:100%;border-radius:12px;box-shadow:0 0 0 1px #ffffff1c;will-change:transform}
 .marq{overflow:hidden;border-block:1px solid var(--line);padding:14px 0;margin-top:0;position:relative;z-index:2;mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
 .marq div{will-change:transform;display:flex;gap:40px;width:max-content;animation:m 60s linear infinite}
@@ -111,6 +120,7 @@ footer a{color:var(--ink)}
 .fan .sl img{animation:float 6s ease-in-out infinite}
 .fan .sl:nth-child(2n) img{animation-duration:7.5s;animation-delay:-2s}
 .fan .sl:nth-child(3n) img{animation-duration:5.5s;animation-delay:-4s}
+.fan .sl.top img{animation:none}
 @keyframes float{50%{transform:translateY(-12px)}}
 .ghost{will-change:transform;contain:layout paint;position:absolute;left:0;right:0;top:50%;z-index:-1;font:900 clamp(120px,22vw,340px)/.8 Figtree,sans-serif;letter-spacing:-.05em;white-space:nowrap;
   color:transparent;-webkit-text-stroke:1px color-mix(in srgb,var(--c) 35%,transparent);opacity:.6;pointer-events:none;translate:0 -50%}
@@ -246,12 +256,38 @@ document.addEventListener("click",e=>{const b=e.target.closest("button.play");if
   audio.addEventListener("ended",()=>{if(btnOn===b)stop();});
   audio.play().catch(()=>stop());});
 // the fan of sleeves in the hero
-const fanPick=[0,4,1,14,20,2,8];
+// the hero stack: every Cat is a card. Drag (or swipe) the top one away and the next comes up; arrows work too.
 const fan=document.getElementById("fan");
-fan.innerHTML=fanPick.map((k,j)=>`<div class="sl" data-j="${j}"><img src="img/${cats[k][4]}.jpg" alt=""></div>`).join("");
-const sleeves=[...fan.children];
-const spread=(open)=>sleeves.forEach((s,j)=>{const m=j-(sleeves.length-1)/2;s.style.transform=`translate(-50%,-50%) rotate(${m*(open?9:3)}deg) translateY(${Math.abs(m)*(open?14:4)}px)`;s.style.zIndex=10-Math.abs(Math.round(m));});
-spread(false);setTimeout(()=>spread(true),250);
+const SHOW=7;let order=cats.map((_,i)=>i);[order[0],order[14]]=[order[14],order[0]];
+fan.innerHTML=cats.map((c,i)=>`<div class="sl" data-i="${i}"><img src="img/${c[4]}.jpg" alt="${esc(c[0])}" draggable="false"></div>`).join("")+
+  `<div class="fanbar"><button type="button" data-d="-1" aria-label="Previous">&#8592;</button><b id="fanName"></b><button type="button" data-d="1" aria-label="Next">&#8594;</button></div>`;
+const cards=[...fan.querySelectorAll(".sl")];
+const fanName=document.getElementById("fanName");
+let opened=false;
+const layout=()=>{order.forEach((ci,pos)=>{const el=cards[ci];el.classList.toggle("top",pos===0);
+  if(pos>=SHOW){el.style.opacity=0;el.style.zIndex=0;el.style.transform="translate(-50%,-50%) scale(.8)";return;}
+  const side=pos%2?1:-1,step=Math.ceil(pos/2);const a=opened?side*step*7:side*step*2;
+  el.style.opacity=1;el.style.zIndex=50-pos;
+  el.style.transform=`translate(-50%,-50%) translateY(${step*(opened?10:3)}px) rotate(${a}deg) scale(${1-pos*.035})`;});
+  const c=cats[order[0]];fanName.innerHTML=`${esc(c[0])}<span>drag the card or use the arrows</span>`;document.documentElement.style.setProperty("--c",c[2]);};
+const turn=(d,fly)=>{if(d>0){const top=order.shift();const el=cards[top];
+    el.style.transform=`translate(-50%,-50%) translateX(${(fly||1)*130}%) rotate(${(fly||1)*24}deg)`;el.style.opacity=0;order.push(top);setTimeout(layout,0);}
+  else{order.unshift(order.pop());}
+  layout();};
+// drag the top card
+let drag=null;
+fan.addEventListener("pointerdown",e=>{const el=e.target.closest(".sl");if(!el||!el.classList.contains("top"))return;
+  drag={el,x:e.clientX,dx:0};el.classList.add("drag");el.setPointerCapture(e.pointerId);});
+fan.addEventListener("pointermove",e=>{if(!drag)return;drag.dx=e.clientX-drag.x;
+  drag.el.style.transform=`translate(-50%,-50%) translateX(${drag.dx}px) rotate(${drag.dx/18}deg)`;});
+const end=()=>{if(!drag)return;const {el,dx}=drag;drag=null;el.classList.remove("drag");
+  if(Math.abs(dx)>70)turn(1,Math.sign(dx));
+  else if(Math.abs(dx)<4){const sec=document.getElementById(id(cats[order[0]][0]));if(sec)sec.scrollIntoView({behavior:reduce?"auto":"smooth",block:"center"});layout();}
+  else layout();};
+fan.addEventListener("pointerup",end);fan.addEventListener("pointercancel",end);
+fan.querySelectorAll(".fanbar button").forEach(b=>b.addEventListener("click",()=>turn(+b.dataset.d,+b.dataset.d)));
+addEventListener("keydown",e=>{if(scrollY>innerHeight*.5)return;if(e.key==="ArrowRight"){e.stopImmediatePropagation();turn(1,1);}if(e.key==="ArrowLeft"){e.stopImmediatePropagation();turn(-1);}},true);
+layout();setTimeout(()=>{opened=true;layout();},250);
 document.getElementById("marq").innerHTML=[...cats,...cats].map(([n,,c])=>`<a href="#${id(n)}"><i style="background:${c}"></i>${esc(n)}</a>`).join("");
 document.getElementById("fN").textContent=cats.length;
 document.getElementById("marq2").innerHTML=[...cats,...cats].reverse().map(([n,,c])=>`<a href="#${id(n)}"><i style="background:${c}"></i>${esc(n)}</a>`).join("");
