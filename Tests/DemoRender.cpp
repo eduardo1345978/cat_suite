@@ -86,6 +86,10 @@ int main (int argc, char** argv)
     }
     Head head; head.sr = sr;
     for (auto* q : { p.get(), synth.get() }) if (q) { q->setPlayHead (&head); q->setPlayConfigDetails (q->getTotalNumInputChannels(), jmax (2, q->getTotalNumOutputChannels()), sr, bs); q->prepareToPlay (sr, bs); }
+    // warm-up: some Cats (Drift's room) build their reverb on a background thread. Offline we render far faster than real time,
+    // so without this pause the reverb would switch on suddenly a few seconds into the demo. Give it a real second, then start.
+    for (auto* q : { p.get(), synth.get() }) if (q) { AudioBuffer<float> w (jmax (2, jmax (q->getTotalNumInputChannels(), q->getTotalNumOutputChannels())), bs); MidiBuffer none;
+        for (int k = 0; k < 4; ++k) { w.clear(); q->processBlock (w, none); Thread::sleep (300); } }
     const int total = (int) (sr * 10.5), notesEnd = (int) (sr * 9.0);
     AudioBuffer<float> mix (2, total); mix.clear();
     // neo-soul in A minor: Fmaj9 - Em9 - Dm9 - E7#9 (bass note + four-note voicing); the E7#9 pulls back to the start
