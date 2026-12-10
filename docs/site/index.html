@@ -170,7 +170,7 @@ section{overflow:hidden;contain:paint}
   <div class="marq"><div id="marq"></div></div><div class="marq r"><div id="marq2"></div></div>
 </main>
 <footer>
-  <div><h3>Pick your Cats.</h3><p>The Windows installer lets you choose which plug-ins to install. Code, manuals for every Cat and older versions are on <a href="https://github.com/eduardo1345978/cat_suite">GitHub</a>.</p></div>
+  <div><h3>Try them. Tell us what to fix.</h3><p>Every bug report and idea makes the next version better: <a href="https://github.com/eduardo1345978/cat_suite/issues/new">open an issue on GitHub</a>, say which Cat, which DAW and what happened. The Windows installer lets you choose which plug-ins to install; code and manuals are on <a href="https://github.com/eduardo1345978/cat_suite">GitHub</a>.</p></div>
   <div><a class="btn" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Setup.exe">Download for Windows</a><a class="btn alt" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Mac.zip">Mac</a></div>
 </footer>
 <script>
@@ -223,6 +223,7 @@ crate.insertAdjacentHTML("beforeend",cats.map(([n,k,c,t,img],i)=>`
    <p class="what">${esc(t)}</p>
    ${k==="MIDI"||img==="Negative"?"":noDemo[img]?`<p class="play" style="cursor:default"><small>${esc(noDemo[img])}</small></p>`:`<button class="play" data-a="${img}" type="button"><span class="ring"><svg class="prog" viewBox="0 0 62 62"><circle cx="31" cy="31" r="29"/></svg><svg class="ico" viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg></span><span>Listen<small>${esc(demoNote[img]||"10 second demo")}</small></span></button>`}
    <a class="btn" href="${R}/releases/download/latest/Cat-Suite-Setup.exe"><svg viewBox="0 0 16 16"><path d="M8 2v9m-4-4 4 4 4-4M3 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Download</a>
+   <a class="btn alt" href="${R}/issues/new?title=${encodeURIComponent(n+": ")}" title="Found a bug or have an idea? Tell us">Feedback</a>
    <a class="btn alt" href="${R}/blob/main/docs/${n.startsWith('Crypt')?'README':'plugins/'+esc(n.replace(' Keys',''))}.md">Manual</a>
   </div>
   <div class="stage"><div class="halo"></div><div class="shot" style="--c:${c}"><div class="sweep"></div><img src="img/${img}.jpg" alt="${esc(n)} screen" loading="eager" decoding="async"${i<2?' fetchpriority="high"':''}></div></div>

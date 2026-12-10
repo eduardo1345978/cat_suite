@@ -101,8 +101,11 @@ int main (int argc, char** argv)
     // full chords: the bass note an octave below + four voices
     static const int pads[4][5] { { 41, 57, 60, 64, 67 }, { 40, 55, 59, 62, 67 }, { 38, 53, 57, 60, 65 }, { 40, 56, 59, 62, 68 } };
     static const int padRoots[4] { 53, 52, 50, 52 };
+    // BIG: the epic minor loop Am(add9) - Fmaj7#11 - C(add9) - G6/9, eight voices from the sub bass to the sky
+    static const int big[4][8] { { 33, 45, 52, 59, 60, 64, 71, 76 }, { 29, 41, 48, 57, 64, 67, 71, 76 },
+                                 { 36, 48, 55, 62, 64, 67, 74, 79 }, { 31, 43, 50, 57, 59, 64, 69, 74 } };
     int heldSimple = -1, lastPad = -1;
-    static const int roots[4] { 29, 28, 26, 28 };                 // F E D E (low), under the same chords as the pads
+    static const int roots[4] { 33, 29, 36, 31 };                 // A F C G (low), under the BIG chords
     // spicy jazz voicings (left hand rootless): Dm9, G13, Cmaj9, A7#9
     static const int jazz[4][4] { { 53, 57, 60, 64 }, { 53, 57, 59, 64 }, { 52, 55, 59, 62 }, { 55, 60, 61, 67 } };
     std::vector<int> heldJazz;
@@ -157,9 +160,11 @@ int main (int argc, char** argv)
                     const int len = (int) (sr * 2.25), c = (t / len) % 4;
                     if (t % len == 0)
                     {
-                        if (lastPad >= 0) { if (notesKind == "pad") for (int k : pads[lastPad]) m.addEvent (MidiMessage::noteOff (1, k), i); else m.addEvent (MidiMessage::noteOff (1, padRoots[lastPad]), i); }
+                        if (lastPad >= 0) { if (notesKind == "big") for (int k : big[lastPad]) m.addEvent (MidiMessage::noteOff (1, k), i);
+                                            else if (notesKind == "pad") for (int k : pads[lastPad]) m.addEvent (MidiMessage::noteOff (1, k), i); else m.addEvent (MidiMessage::noteOff (1, padRoots[lastPad]), i); }
                         lastPad = t < notesEnd ? c : -1;
-                        if (lastPad >= 0) { if (notesKind == "pad") for (int k : pads[c]) m.addEvent (MidiMessage::noteOn (1, k, (uint8) 80), i); else m.addEvent (MidiMessage::noteOn (1, padRoots[c], (uint8) 90), i); }
+                        if (lastPad >= 0) { if (notesKind == "big") for (int j = 0; j < 8; ++j) m.addEvent (MidiMessage::noteOn (1, big[c][j], (uint8) (j < 2 ? 110 : 96)), i);
+                                            else if (notesKind == "pad") for (int k : pads[c]) m.addEvent (MidiMessage::noteOn (1, k, (uint8) 80), i); else m.addEvent (MidiMessage::noteOn (1, padRoots[c], (uint8) 90), i); }
                     }
                 }
                 if (t == notesEnd) m.addEvent (MidiMessage::allNotesOff (1), i);
