@@ -313,7 +313,7 @@ fan.addEventListener("pointermove",e=>{if(!drag)return;drag.dx=e.clientX-drag.x;
   drag.el.style.transform=`translate(-50%,-50%) translateX(${drag.dx}px) rotate(${drag.dx/18}deg)`;});
 const end=()=>{if(!drag)return;const {el,dx}=drag;drag=null;el.classList.remove("drag");
   if(Math.abs(dx)>70)turn(1,Math.sign(dx));
-  else if(Math.abs(dx)<4){const sec=document.getElementById(id(cats[order[0]][0]));if(sec)sec.scrollIntoView({behavior:reduce?"auto":"smooth",block:"center"});layout();}
+  else if(Math.abs(dx)<4){const sec=document.getElementById(id(cats[order[0]][0]));if(sec){window.lenis?lenis.scrollTo(sec,{offset:-(innerHeight-sec.offsetHeight)/2,duration:1.4}):sec.scrollIntoView({behavior:reduce?"auto":"smooth",block:"center"});}layout();}
   else layout();};
 fan.addEventListener("pointerup",end);fan.addEventListener("pointercancel",end);
 fan.querySelectorAll(".fanbar button").forEach(b=>b.addEventListener("click",()=>turn(+b.dataset.d,+b.dataset.d)));
@@ -351,12 +351,20 @@ const nav=document.getElementById("filters");
 const drawNav=()=>{nav.innerHTML=kinds.map(k=>`<button aria-pressed="${k===kind}" data-k="${k}">${k==="MIDI"?"MIDI tools":k==="All"?"All":k+"s"}</button>`).join("");};
 nav.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;kind=b.dataset.k;drawNav();
   secs.forEach((s,i)=>{if(s.dataset.kind){s.hidden=kind!=="All"&&s.dataset.kind!==kind;dots[i].hidden=s.hidden;}});document.querySelectorAll(".chap").forEach(c=>c.hidden=kind!=="All"&&c.dataset.kind!==kind);
-  const first=secs.find(s=>s.dataset.kind&&!s.hidden);if(first)first.scrollIntoView({behavior:reduce?"auto":"smooth"});});
+  const first=secs.find(s=>s.dataset.kind&&!s.hidden);if(first){window.lenis?lenis.scrollTo(first,{offset:-70,duration:1.4}):first.scrollIntoView({behavior:reduce?"auto":"smooth"});}});
 drawNav();
 addEventListener("keydown",e=>{const down=e.key==="ArrowDown"||e.key==="PageDown"||e.key===" ",up=e.key==="ArrowUp"||e.key==="PageUp";if(!down&&!up)return;
   const vis=secs.filter(s=>!s.hidden);const at=vis.indexOf(secs[cur]);const next=vis[Math.max(0,Math.min(vis.length-1,at+(down?1:-1)))];
-  if(next){e.preventDefault();next.scrollIntoView({behavior:reduce?"auto":"smooth",block:"center"});}});
+  if(next){e.preventDefault();window.lenis?lenis.scrollTo(next,{offset:-(innerHeight-next.offsetHeight)/2,duration:1.1}):next.scrollIntoView({behavior:reduce?"auto":"smooth",block:"center"});}});
 }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.20/dist/lenis.min.js"></script>
+<script>
+// silky wheel scrolling on computers with a mouse (phones already scroll smoothly by themselves)
+try{if(window.Lenis&&matchMedia("(hover:hover) and (pointer:fine)").matches&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+  document.documentElement.style.scrollBehavior="auto";
+  const lenis=new Lenis({lerp:.09,wheelMultiplier:.9,anchors:true,smoothWheel:true});
+  const raf=t=>{lenis.raf(t);requestAnimationFrame(raf);};requestAnimationFrame(raf);window.lenis=lenis;}}catch(e){}
 </script>
 </body>
 </html>
