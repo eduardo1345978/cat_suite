@@ -132,6 +132,16 @@ section{overflow:hidden;contain:paint}
 @keyframes letter{from{transform:translateY(.6em) rotate(8deg);opacity:0}}
 .marq.r div{animation-direction:reverse;animation-duration:75s}
 @media(hover:none){#spot{display:none}}
+
+.play{display:flex;width:max-content;align-items:center;gap:12px;background:none;border:0;color:var(--ink);font:inherit;font-weight:700;font-size:16px;cursor:pointer;padding:0;margin:0 0 22px}
+.play .ring{position:relative;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--c);color:#0a0b0e;transition:transform .2s}
+.play:hover .ring{transform:scale(1.08)}
+.play .ring svg.ico{width:18px;height:18px}
+.play .prog{position:absolute;inset:-5px;width:62px;height:62px;transform:rotate(-90deg)}
+.play .prog circle{fill:none;stroke:var(--c);stroke-width:2.5;stroke-dasharray:182;stroke-dashoffset:182;opacity:.8}
+.play.on .ring{animation:thump .47s ease-in-out infinite alternate}
+@keyframes thump{to{transform:scale(1.06)}}
+.play small{display:block;color:var(--dim);font-weight:500;font-size:13px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}#curtain,#spot{display:none}}
 </style>
 </head>
@@ -196,6 +206,7 @@ const cats=[
  ["Freak-Cat","MIDI","#ff8a3d","A remote and a brain for the Arturia MicroFreak: every control on screen, random, spicy and morph.","FreakCat"]
 ];
 const R="https://github.com/eduardo1345978/cat_suite";
+const noDemo={Negative:"Plays your own photo: no demo here, drop a picture in it.",FreakCat:"Talks to an Arturia MicroFreak: the sound is the synth's own."};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const id=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,"-");
 const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -208,6 +219,7 @@ crate.insertAdjacentHTML("beforeend",cats.map(([n,k,c,t,img],i)=>`
    <span class="kind" style="--c:${c}">${esc(k==="MIDI"?"MIDI tool":k)}<span class="n">${String(i+1).padStart(2,"0")}</span></span>
    <h2 aria-label="${esc(n)}">${[...n].map((ch,j)=>`<span class="h2c" aria-hidden="true" style="animation-range:entry ${10+j*2}% cover ${40+j*1.5}%">${ch===" "?"&nbsp;":esc(ch)}</span>`).join("")}</h2>
    <p class="what">${esc(t)}</p>
+   ${noDemo[img]?`<p class="play" style="cursor:default"><small>${esc(noDemo[img])}</small></p>`:`<button class="play" data-a="${img}" type="button"><span class="ring"><svg class="prog" viewBox="0 0 62 62"><circle cx="31" cy="31" r="29"/></svg><svg class="ico" viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg></span><span>Listen<small>10 second demo</small></span></button>`}
    <a class="btn" href="${R}/releases/download/latest/Cat-Suite-Setup.exe"><svg viewBox="0 0 16 16"><path d="M8 2v9m-4-4 4 4 4-4M3 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Download</a>
    <a class="btn alt" href="${R}/blob/main/docs/${n.startsWith('Crypt')?'README':'plugins/'+esc(n.replace(' Keys',''))}.md">Manual</a>
   </div>
@@ -216,6 +228,17 @@ crate.insertAdjacentHTML("beforeend",cats.map(([n,k,c,t,img],i)=>`
 </section>`).join(""));
 // fade each screen in once it has arrived (all load right away, smallest files first in line)
 document.querySelectorAll(".shot img").forEach(im=>{const ok=()=>im.classList.add("ok");if(im.complete&&im.naturalWidth)ok();else im.addEventListener("load",ok);});
+// LISTEN: one demo at a time, the ring fills as it plays
+const PLAY='<path d="M4 2.5v11l9-5.5z" fill="currentColor"/>',PAUSE='<path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor"/>';
+let audio=null,btnOn=null;
+const stop=()=>{if(audio){audio.pause();}if(btnOn){btnOn.classList.remove("on");btnOn.querySelector(".ico").innerHTML=PLAY;btnOn.querySelector(".prog circle").style.strokeDashoffset=182;}btnOn=null;};
+document.addEventListener("click",e=>{const b=e.target.closest("button.play");if(!b)return;
+  if(btnOn===b){stop();return;}stop();
+  audio=new Audio("audio/"+b.dataset.a+".mp3");btnOn=b;b.classList.add("on");b.querySelector(".ico").innerHTML=PAUSE;
+  const c=b.querySelector(".prog circle");
+  audio.addEventListener("timeupdate",()=>{if(btnOn===b&&audio.duration)c.style.strokeDashoffset=182*(1-audio.currentTime/audio.duration);});
+  audio.addEventListener("ended",()=>{if(btnOn===b)stop();});
+  audio.play().catch(()=>stop());});
 // the fan of sleeves in the hero
 const fanPick=[0,4,1,14,20,2,8];
 const fan=document.getElementById("fan");
