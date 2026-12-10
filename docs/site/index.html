@@ -124,11 +124,12 @@ section{overflow:hidden;contain:paint}
  .halo{animation:breathe linear both;animation-timeline:view()}
  .shot .sweep{animation:sweep linear both;animation-timeline:view();animation-range:entry 30% cover 55%}
  .h2c{animation:letter linear both;animation-timeline:view();animation-range:entry 10% cover 45%}
- .txt .btn{animation:rise linear both;animation-timeline:view();animation-range:entry 20% cover 50%}
+ .txt .btn,.txt .play{animation:btnin linear both;animation-timeline:view();animation-range:entry 20% cover 40%}
 }
 @keyframes drift{from{transform:translateX(30%)}to{transform:translateX(-55%)}}
 @keyframes breathe{0%{transform:scale(.5);opacity:0}50%{transform:scale(1.1);opacity:.6}100%{transform:scale(.6);opacity:0}}
 @keyframes sweep{to{transform:translateX(120%)}}
+@keyframes btnin{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
 @keyframes letter{from{transform:translateY(.6em) rotate(8deg);opacity:0}}
 .marq.r div{animation-direction:reverse;animation-duration:75s}
 @media(hover:none){#spot{display:none}}
