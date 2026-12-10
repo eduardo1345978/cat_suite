@@ -96,8 +96,10 @@ int main (int argc, char** argv)
     const bool playNotes = notesKind.isEmpty() && mode != "fx" && mode != "bass" && mode != "jazz";
     // DEMO_NOTES: one simple thing at a time. melody = a slow A-minor pentatonic line, pad = soft 3-note chords held 2.25 s
     // (Fmaj7 Em7 Dm7 E7, no bass), roots = one held note per chord (F E D E), none = nothing (Cats that play by themselves)
-    static const int simpleMel[9] { 69, 72, 74, 76, 79, 76, 74, 72, 76 };
-    static const int pads[4][3] { { 57, 60, 64 }, { 55, 59, 62 }, { 53, 57, 60 }, { 56, 59, 62 } };
+    // a fuller singing line: two notes a second, legato, phrases that rise and answer (A minor, over Fmaj7 Em7 Dm7 E7)
+    static const int simpleMel[18] { 69, 72, 76, 79, 77, 76, 72, 74,  71, 74, 77, 76, 74, 72, 69, 71,  68, 69 };
+    // full chords: the bass note an octave below + four voices
+    static const int pads[4][5] { { 41, 57, 60, 64, 67 }, { 40, 55, 59, 62, 67 }, { 38, 53, 57, 60, 65 }, { 40, 56, 59, 62, 68 } };
     static const int padRoots[4] { 53, 52, 50, 52 };
     int heldSimple = -1, lastPad = -1;
     static const int roots[4] { 29, 28, 26, 28 };                 // F E D E (low), under the same chords as the pads
@@ -143,11 +145,12 @@ int main (int argc, char** argv)
                 const int t = pos + i;
                 if (notesKind == "melody")
                 {
-                    const int len = (int) sr, step = t / len;
-                    if (t % len == 0) { if (heldSimple >= 0) m.addEvent (MidiMessage::noteOff (1, heldSimple), i);
-                                        heldSimple = t < notesEnd ? simpleMel[step % 9] : -1;
-                                        if (heldSimple >= 0) m.addEvent (MidiMessage::noteOn (1, heldSimple, (uint8) (step % 2 == 0 ? 100 : 84)), i); }
-                    if (t % len == (int) (sr * 0.8) && heldSimple >= 0) { m.addEvent (MidiMessage::noteOff (1, heldSimple), i); heldSimple = -1; }
+                    const int len = (int) (sr * 0.5), step = t / len;
+                    const bool last = step >= 17;   // the last note rings
+                    if (t % len == 0 && step <= 17) { if (heldSimple >= 0) m.addEvent (MidiMessage::noteOff (1, heldSimple), i);
+                                        heldSimple = t < notesEnd ? simpleMel[step % 18] : -1;
+                                        if (heldSimple >= 0) m.addEvent (MidiMessage::noteOn (1, heldSimple, (uint8) (step % 4 == 0 ? 108 : step % 2 == 0 ? 92 : 80)), i); }
+                    if (! last && t % len == (int) (sr * 0.47) && heldSimple >= 0) { m.addEvent (MidiMessage::noteOff (1, heldSimple), i); heldSimple = -1; }
                 }
                 else
                 {
