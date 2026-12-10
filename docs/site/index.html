@@ -207,6 +207,7 @@ const cats=[
  ["Freak-Cat","MIDI","#ff8a3d","A remote and a brain for the Arturia MicroFreak: every control on screen, random, spicy and morph.","FreakCat"]
 ];
 const R="https://github.com/eduardo1345978/cat_suite";
+const demoNote={Molten:"a dry 808, then molten",MasterCat:"a rough mix, then mastered",GrainCat:"a voice, then grains",ChopCat:"a drum loop, chopped",DriftCat:"it plays by itself",LifeCat:"it plays by itself"};
 const noDemo={Negative:"Plays your own photo: no demo here, drop a picture in it.",FreakCat:"Talks to an Arturia MicroFreak: the sound is the synth's own."};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const id=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,"-");
@@ -220,7 +221,7 @@ crate.insertAdjacentHTML("beforeend",cats.map(([n,k,c,t,img],i)=>`
    <span class="kind" style="--c:${c}">${esc(k==="MIDI"?"MIDI tool":k)}<span class="n">${String(i+1).padStart(2,"0")}</span></span>
    <h2 aria-label="${esc(n)}">${[...n].map((ch,j)=>`<span class="h2c" aria-hidden="true" style="animation-range:entry ${10+j*2}% cover ${40+j*1.5}%">${ch===" "?"&nbsp;":esc(ch)}</span>`).join("")}</h2>
    <p class="what">${esc(t)}</p>
-   ${noDemo[img]?`<p class="play" style="cursor:default"><small>${esc(noDemo[img])}</small></p>`:`<button class="play" data-a="${img}" type="button"><span class="ring"><svg class="prog" viewBox="0 0 62 62"><circle cx="31" cy="31" r="29"/></svg><svg class="ico" viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg></span><span>Listen<small>10 second demo</small></span></button>`}
+   ${k==="MIDI"||img==="Negative"?"":noDemo[img]?`<p class="play" style="cursor:default"><small>${esc(noDemo[img])}</small></p>`:`<button class="play" data-a="${img}" type="button"><span class="ring"><svg class="prog" viewBox="0 0 62 62"><circle cx="31" cy="31" r="29"/></svg><svg class="ico" viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg></span><span>Listen<small>${esc(demoNote[img]||"10 second demo")}</small></span></button>`}
    <a class="btn" href="${R}/releases/download/latest/Cat-Suite-Setup.exe"><svg viewBox="0 0 16 16"><path d="M8 2v9m-4-4 4 4 4-4M3 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Download</a>
    <a class="btn alt" href="${R}/blob/main/docs/${n.startsWith('Crypt')?'README':'plugins/'+esc(n.replace(' Keys',''))}.md">Manual</a>
   </div>

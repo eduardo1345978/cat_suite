@@ -92,8 +92,15 @@ int main (int argc, char** argv)
     static const int chords[4][5] { { 41, 57, 60, 64, 67 }, { 40, 55, 59, 62, 66 }, { 38, 53, 57, 60, 64 }, { 40, 56, 62, 67, 71 } };
     // a melody that sings the colour notes of each chord (9ths and 7ths), four notes a bar
     static const int mel[16] { 79, 76, 72, 74, 78, 74, 71, 74, 76, 72, 69, 72, 71, 68, 74, 76 };
-    const bool playNotes = mode != "fx" && mode != "bass" && mode != "jazz";
-    static const int roots[4] { 38, 31, 36, 33 };                 // ii - V - I - VI in C: D, G, C, A
+    const String notesKind = SystemStats::getEnvironmentVariable ("DEMO_NOTES", "");
+    const bool playNotes = notesKind.isEmpty() && mode != "fx" && mode != "bass" && mode != "jazz";
+    // DEMO_NOTES: one simple thing at a time. melody = a slow A-minor pentatonic line, pad = soft 3-note chords held 2.25 s
+    // (Fmaj7 Em7 Dm7 E7, no bass), roots = one held note per chord (F E D E), none = nothing (Cats that play by themselves)
+    static const int simpleMel[9] { 69, 72, 74, 76, 79, 76, 74, 72, 76 };
+    static const int pads[4][3] { { 57, 60, 64 }, { 55, 59, 62 }, { 53, 57, 60 }, { 56, 59, 62 } };
+    static const int padRoots[4] { 53, 52, 50, 52 };
+    int heldSimple = -1, lastPad = -1;
+    static const int roots[4] { 29, 28, 26, 28 };                 // F E D E (low), under the same chords as the pads
     // spicy jazz voicings (left hand rootless): Dm9, G13, Cmaj9, A7#9
     static const int jazz[4][4] { { 53, 57, 60, 64 }, { 53, 57, 59, 64 }, { 52, 55, 59, 62 }, { 55, 60, 61, 67 } };
     std::vector<int> heldJazz;
@@ -118,15 +125,39 @@ int main (int argc, char** argv)
                     const std::vector<int> from = mode == "chords" ? std::vector<int> (jazz[prev], jazz[prev] + 4) : std::vector<int> (chords[prev], chords[prev] + 5);
                     const std::vector<int> to = mode == "chords" ? std::vector<int> (jazz[c], jazz[c] + 4) : std::vector<int> (chords[c], chords[c] + 5);
                     if (t > 0) { for (int k : from) m.addEvent (MidiMessage::noteOff (1, k), i);
-                                 if (mode == "chords") m.addEvent (MidiMessage::noteOff (1, roots[prev] + 12), i); }
+                                 }
                     if (t < notesEnd) { for (int k : to) m.addEvent (MidiMessage::noteOn (1, k, (uint8) 85), i);
-                                        if (mode == "chords") m.addEvent (MidiMessage::noteOn (1, roots[c] + 12, (uint8) 80), i); }
+                                        }
                 }
                 if (mode == "inst" && t % half == 0)
                 {
                     if (heldMel >= 0) m.addEvent (MidiMessage::noteOff (1, heldMel), i);
                     heldMel = t < notesEnd - half ? mel[(t / half) % 16] : -1;
                     if (heldMel >= 0) m.addEvent (MidiMessage::noteOn (1, heldMel, (uint8) (80 + (t / half) % 3 * 12)), i);
+                }
+                if (t == notesEnd) m.addEvent (MidiMessage::allNotesOff (1), i);
+            }
+        if (notesKind.isNotEmpty() && notesKind != "none")
+            for (int i = 0; i < n; ++i)
+            {
+                const int t = pos + i;
+                if (notesKind == "melody")
+                {
+                    const int len = (int) sr, step = t / len;
+                    if (t % len == 0) { if (heldSimple >= 0) m.addEvent (MidiMessage::noteOff (1, heldSimple), i);
+                                        heldSimple = t < notesEnd ? simpleMel[step % 9] : -1;
+                                        if (heldSimple >= 0) m.addEvent (MidiMessage::noteOn (1, heldSimple, (uint8) (step % 2 == 0 ? 100 : 84)), i); }
+                    if (t % len == (int) (sr * 0.8) && heldSimple >= 0) { m.addEvent (MidiMessage::noteOff (1, heldSimple), i); heldSimple = -1; }
+                }
+                else
+                {
+                    const int len = (int) (sr * 2.25), c = (t / len) % 4;
+                    if (t % len == 0)
+                    {
+                        if (lastPad >= 0) { if (notesKind == "pad") for (int k : pads[lastPad]) m.addEvent (MidiMessage::noteOff (1, k), i); else m.addEvent (MidiMessage::noteOff (1, padRoots[lastPad]), i); }
+                        lastPad = t < notesEnd ? c : -1;
+                        if (lastPad >= 0) { if (notesKind == "pad") for (int k : pads[c]) m.addEvent (MidiMessage::noteOn (1, k, (uint8) 80), i); else m.addEvent (MidiMessage::noteOn (1, padRoots[c], (uint8) 90), i); }
+                    }
                 }
                 if (t == notesEnd) m.addEvent (MidiMessage::allNotesOff (1), i);
             }
