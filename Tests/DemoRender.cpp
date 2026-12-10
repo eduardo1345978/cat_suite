@@ -126,6 +126,30 @@ int main (int argc, char** argv)
         return nullptr; };
     for (auto kv : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_SET", ""), ",", ""))
         if (auto* q = findParam (kv.upToFirstOccurrenceOf ("=", false, false).trim())) q->setValueNotifyingHost (kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+    // DEMO_PROP="name=value": change a property on the root of the plug-in's own saved state (Talk-Cat: liveLyrics=the words).
+    // A hosted VST3's state is JUCE binary XML ("VC2!" + size + text) whose IComponent child holds the plug-in's own state, base64.
+    if (auto prop = SystemStats::getEnvironmentVariable ("DEMO_PROP", ""); prop.isNotEmpty())
+    {
+        auto readBin = [] (const MemoryBlock& b) -> std::unique_ptr<XmlElement> {
+            const auto* d = static_cast<const uint8*> (b.getData());
+            if (b.getSize() <= 8 || ByteOrder::littleEndianInt (d) != 0x21324356) return nullptr;
+            return parseXML (String::fromUTF8 ((const char*) d + 8, (int) jmin ((size_t) ByteOrder::littleEndianInt (d + 4), b.getSize() - 8))); };
+        MemoryBlock mb; p->getStateInformation (mb);
+        if (auto outer = readBin (mb))
+            if (auto* comp = outer->getChildByName ("IComponent"))
+            {
+                MemoryBlock inner; inner.fromBase64Encoding (comp->getAllSubText().trim());
+                if (auto x = readBin (inner))
+                {
+                    x->setAttribute (prop.upToFirstOccurrenceOf ("=", false, false), prop.fromFirstOccurrenceOf ("=", false, false));
+                    MemoryBlock out; AudioProcessor::copyXmlToBinary (*x, out);
+                    comp->deleteAllTextElements(); comp->addTextElement (out.toBase64Encoding());
+                    MemoryBlock all; AudioProcessor::copyXmlToBinary (*outer, all);
+                    p->setStateInformation (all.getData(), (int) all.getSize());
+                    std::cout << "state property set\n";
+                }
+            }
+    }
     std::vector<std::pair<AudioProcessorParameter*, StringArray>> bars;
     for (auto kv : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_BARS", ""), ";", ""))
         if (auto* q = findParam (kv.upToFirstOccurrenceOf ("=", false, false).trim())) bars.push_back ({ q, StringArray::fromTokens (kv.fromFirstOccurrenceOf ("=", false, false), "|", "") });
@@ -165,7 +189,23 @@ int main (int argc, char** argv)
             for (int i = 0; i < n; ++i)
             {
                 const int t = pos + i;
-                if (notesKind == "bells")
+                if (notesKind == "seq")
+                {
+                    static std::vector<std::pair<int, int>> seq;   // (start sample, pitch) ; pitch -1 = off
+                    if (seq.empty())
+                    {
+                        const double beat = 60.0 / SystemStats::getEnvironmentVariable ("DEMO_BPM", "96").getDoubleValue() * sr;
+                        double at = 0;
+                        for (auto tok : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_SEQ", ""), " ", ""))
+                        {
+                            const double len = tok.fromFirstOccurrenceOf (":", false, false).getDoubleValue() * beat;
+                            if (! tok.startsWith ("r")) { seq.push_back ({ (int) at, tok.getIntValue() }); seq.push_back ({ (int) (at + len * 0.92), -tok.getIntValue() }); }
+                            at += len;
+                        }
+                    }
+                    for (auto& [st, pt] : seq) if (st == t && t < notesEnd + (int) sr) m.addEvent (pt > 0 ? MidiMessage::noteOn (1, pt, (uint8) 100) : MidiMessage::noteOff (1, -pt), i);
+                }
+                else if (notesKind == "bells")
                 {
                     // a rolling arpeggio that climbs and falls through Am - F - C - G, single notes (Prism rings them into each other),
                     // accents on the beat, and a high note left to ring at the end
