@@ -3,6 +3,9 @@
 //   DemoRender out.wav fx    plugin.vst3 [preset] input.wav       - runs a recording through it
 //   DemoRender out.wav midi  plugin.vst3 [preset] synth.vst3 [synthPreset]  - its MIDI played on a synth
 //   DemoRender out.wav drums plugin.vst3 [preset]                 - its MIDI played on a little drum kit
+//   DemoRender out.wav bass  plugin.vst3 [preset]                 - a driving bass line (D G C A roots, 8ths, octave jumps)
+//   DemoRender out.wav chords plugin.vst3 [preset]                - the jazz chords held, one per bar, with the root under them
+//   DemoRender out.wav jazz  plugin.vst3 [preset]                 - spicy jazz chords (Dm9 G13 Cmaj9 A7#9), Charleston rhythm
 // [preset] is part of a preset name ("" = the default). 120 bpm, the host plays from bar 1, 9 s + a short tail.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -87,7 +90,13 @@ int main (int argc, char** argv)
     AudioBuffer<float> mix (2, total); mix.clear();
     static const int chords[4][4] { { 45, 57, 60, 64 }, { 41, 57, 60, 65 }, { 48, 55, 60, 64 }, { 43, 55, 59, 62 } };
     static const int mel[] { 76, 72, 74, 69, 72, 76, 79, 74, 81, 79, 76, 74, 72, 74, 76, 69, 72, 71 };
-    const bool playNotes = mode != "fx";
+    const bool playNotes = mode != "fx" && mode != "bass" && mode != "jazz";
+    static const int roots[4] { 38, 31, 36, 33 };                 // ii - V - I - VI in C: D, G, C, A
+    // spicy jazz voicings (left hand rootless): Dm9, G13, Cmaj9, A7#9
+    static const int jazz[4][4] { { 53, 57, 60, 64 }, { 53, 57, 59, 64 }, { 52, 55, 59, 62 }, { 55, 60, 61, 67 } };
+    std::vector<int> heldJazz;
+    static const int line[16] { 0, 0, 12, 0, -1, 0, 12, 10, 0, 0, 12, 0, 7, 0, 12, 0 };   // -1 = rest
+    int heldBass = -1;
     int heldMel = -1; Kit kit;
     const int maxCh = jmax (2, jmax (p->getTotalNumInputChannels(), p->getTotalNumOutputChannels()));
     for (int pos = 0; pos < total; pos += bs)
@@ -104,8 +113,12 @@ int main (int argc, char** argv)
                 if (t % chordLen == 0)
                 {
                     const int c = (t / chordLen) % 4, prev = (c + 3) % 4;
-                    if (t > 0) for (int k : chords[prev]) m.addEvent (MidiMessage::noteOff (1, k), i);
-                    if (t < notesEnd) for (int k : chords[c]) m.addEvent (MidiMessage::noteOn (1, k, (uint8) 85), i);
+                    const auto& from = mode == "chords" ? jazz[prev] : chords[prev];
+                    const auto& to = mode == "chords" ? jazz[c] : chords[c];
+                    if (t > 0) { for (int k : from) m.addEvent (MidiMessage::noteOff (1, k), i);
+                                 if (mode == "chords") m.addEvent (MidiMessage::noteOff (1, roots[prev] + 12), i); }
+                    if (t < notesEnd) { for (int k : to) m.addEvent (MidiMessage::noteOn (1, k, (uint8) 85), i);
+                                        if (mode == "chords") m.addEvent (MidiMessage::noteOn (1, roots[c] + 12, (uint8) 80), i); }
                 }
                 if (mode == "inst" && t % half == 0)
                 {
@@ -114,6 +127,28 @@ int main (int argc, char** argv)
                     if (heldMel >= 0) m.addEvent (MidiMessage::noteOn (1, heldMel, (uint8) (80 + (t / half) % 3 * 12)), i);
                 }
                 if (t == notesEnd) m.addEvent (MidiMessage::allNotesOff (1), i);
+            }
+        if (mode == "bass")
+            for (int i = 0; i < n; ++i)
+            {
+                const int t = pos + i, eighth = (int) (sr * 0.25), gate = (int) (sr * 0.2);
+                if (t % eighth == 0)
+                {
+                    const int step = (t / eighth) % 16, c = (t / (int) (2.0 * sr)) % 4;
+                    if (heldBass >= 0) m.addEvent (MidiMessage::noteOff (1, heldBass), i);
+                    heldBass = (t < notesEnd && line[step] >= 0) ? roots[c] + line[step] : -1;
+                    if (heldBass >= 0) m.addEvent (MidiMessage::noteOn (1, heldBass, (uint8) (step % 4 == 0 ? 120 : 95)), i);
+                }
+                if (t % eighth == gate && heldBass >= 0 && (t / eighth) % 4 != 3) { m.addEvent (MidiMessage::noteOff (1, heldBass), i); heldBass = -1; }
+            }
+        if (mode == "jazz")
+            for (int i = 0; i < n; ++i)
+            {
+                // Charleston: a stab on 1 (short) and on the "and" of 2 (held), every bar of 2 s
+                const int t = pos + i, bar = (int) (2.0 * sr), c = (t / bar) % 4, in = t % bar;
+                const int hit1 = 0, off1 = (int) (sr * 0.3), hit2 = (int) (sr * 0.75), off2 = (int) (sr * 1.85);
+                if ((in == hit1 || in == hit2) && t < notesEnd) { for (int k : jazz[c]) m.addEvent (MidiMessage::noteOn (1, k, (uint8) (in == hit1 ? 100 : 82)), i); heldJazz.assign (jazz[c], jazz[c] + 4); }
+                if (in == off1 || in == off2) { for (int k : heldJazz) m.addEvent (MidiMessage::noteOff (1, k), i); heldJazz.clear(); }
             }
         p->processBlock (buf, m);
         AudioBuffer<float> sound (2, n); sound.clear();
