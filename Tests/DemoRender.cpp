@@ -117,9 +117,24 @@ int main (int argc, char** argv)
     int heldBass = -1;
     int heldMel = -1; Kit kit;
     const int maxCh = jmax (2, jmax (p->getTotalNumInputChannels(), p->getTotalNumOutputChannels()));
+    // DEMO_SET="id=0.2,id2=0.5" sets parameters (normalised 0..1) once; DEMO_BARS="id=a|b|c|d;id2=..." changes them every
+    // 2.24 s bar, so one demo can show what the knobs do (Prism: glass, then steel, wood, stone)
+    auto findParam = [&] (const String& pid) -> AudioProcessorParameter* {
+        for (auto* q : p->getParameters()) { if (auto* h = dynamic_cast<AudioPluginInstance::HostedParameter*> (q)) if (h->getParameterID() == pid) return q;
+            if (q->getName (64).equalsIgnoreCase (pid)) return q; }
+        std::cout << "no parameter " << pid << "\n";
+        return nullptr; };
+    for (auto kv : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_SET", ""), ",", ""))
+        if (auto* q = findParam (kv.upToFirstOccurrenceOf ("=", false, false).trim())) q->setValueNotifyingHost (kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
+    std::vector<std::pair<AudioProcessorParameter*, StringArray>> bars;
+    for (auto kv : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_BARS", ""), ";", ""))
+        if (auto* q = findParam (kv.upToFirstOccurrenceOf ("=", false, false).trim())) bars.push_back ({ q, StringArray::fromTokens (kv.fromFirstOccurrenceOf ("=", false, false), "|", "") });
+    int lastBar = -1;
     for (int pos = 0; pos < total; pos += bs)
     {
         const int n = jmin (bs, total - pos);
+        { const int bar = (int) (pos / (sr * 2.24));
+          if (bar != lastBar) { lastBar = bar; for (auto& [q, vals] : bars) if (vals.size() > 0) q->setValueNotifyingHost (vals[bar % vals.size()].getFloatValue()); } }
         head.pos = pos;
         AudioBuffer<float> buf (maxCh, n); buf.clear();
         if (input.getNumSamples() > 0) for (int c = 0; c < 2 && c < maxCh; ++c) if (pos < input.getNumSamples()) buf.copyFrom (c, 0, input, c, pos, jmin (n, input.getNumSamples() - pos));
