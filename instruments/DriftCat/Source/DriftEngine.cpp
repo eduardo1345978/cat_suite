@@ -273,6 +273,13 @@ void Engine::startVoice (int note, float velocity, int type, bool fromKey)
     v->on = true; v->held = fromKey; v->fromKey = fromKey; v->note = note;
     v->level = velocity; v->pan = 0.15f + 0.7f * rnd.nextFloat();
     v->att = settings.attack; v->hold = settings.hold; v->rel = settings.release;
+    if (! fromKey)
+    {
+        // the loops' notes (the sparks on the orbits) must be heard over the drone: about 5 dB up and a quicker bloom,
+        // so each one arrives as a clear note and then fades into the cloud
+        v->level *= 1.75f;
+        v->att = juce::jmin (settings.attack, 0.7f);
+    }
     v->t = 0.0f; v->relStart = -1.0f; v->relFrom = 0.0f;
     v->osc.start (type, rnd, sr);
     v->drift.reset (rnd, 0.3f);
