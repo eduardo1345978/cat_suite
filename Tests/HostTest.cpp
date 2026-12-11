@@ -1758,7 +1758,7 @@ void testEchoCat()
     std::cout << "\n== Echo-Cat ==" << std::endl;
     auto echo = loadPlugin (ECHOCAT_VST3);
     if (echo == nullptr) { ++failures; return; }
-    check (! echo->acceptsMidi() && echo->getTotalNumInputChannels() >= 1 && echo->getTotalNumOutputChannels() == 2, "Echo-Cat is an audio effect (audio in and out)");
+    check (echo->getTotalNumInputChannels() >= 1 && echo->getTotalNumOutputChannels() == 2, "Echo-Cat is an audio effect (audio in and out; MIDI in only for the mod wheel)");
     check (echo->getNumPrograms() >= 12, "Echo-Cat has its presets as programs");
     echo->setCurrentProgram (0);                         // Dotted Eighth: 1/8 dotted = 375 ms at 120 BPM
     echo->prepareToPlay (sampleRate, blockSize);
