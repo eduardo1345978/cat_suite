@@ -44,6 +44,7 @@ What is inside (folder VST3):
     Prism-Cat - strike or bow a real 3D object: physical modelling of glass, metal, wood and stone
     Drift-Cat - an ambient machine: loops of different lengths that never repeat, drones, smear, shimmer, tape and a long room
     Pad-Cat - a pad synth with soul: warm, glass, dark and dreamy pads that are never quite the same twice
+    FX-Cat - a sound-effects generator: risers, impacts, lasers, coins, wind, drones, meows and impossible noises, one per key; drag them out as WAV
                  glide up forever (a Shepard spiral), or filters sweep through it; in time with the song, its own endless tone
     Negative   - a photo you can hear: a photo becomes sound (its spectrogram shows the photo),
                  exact / musical / texture, paint and write text on it, hide it in a song; an instrument, and a program (Negative.exe)
