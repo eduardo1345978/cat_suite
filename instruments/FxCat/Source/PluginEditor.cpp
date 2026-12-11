@@ -209,6 +209,7 @@ void FxCatEditor::showSlot()
     grit.setValue (r.grit, dontSendNotification);
     space.setValue (r.space < 0 ? -0.01 : r.space, dontSendNotification);
     reverse.setToggleState (r.reverse, dontSendNotification);
+    for (auto* sl : { &length, &pitch, &tone, &grit, &space }) sl->updateText();
     for (int i = 0; i < pads.size(); ++i) pads[i]->lock.setToggleState (processor.slot (i).locked, dontSendNotification);
     repaint();
 }

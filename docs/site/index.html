@@ -8,9 +8,9 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="icon" href="img/cat.png">
 <link rel="apple-touch-icon" href="img/cat.png">
-<meta name="description" content="30 free VST3 plug-ins for Windows and Mac: synths, effects and MIDI tools that sound like nothing else. Made by Eduardo The Kitten.">
+<meta name="description" content="31 free VST3 plug-ins for Windows and Mac: synths, effects and MIDI tools that sound like nothing else. Made by Eduardo The Kitten.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Cat Suite: 30 odd little plug-ins">
+<meta property="og:title" content="Cat Suite: 31 odd little plug-ins">
 <meta property="og:description" content="Free VST3 synths, effects and MIDI tools for Windows and Mac. Listen to every one, then download.">
 <meta property="og:url" content="https://eduardo1345978.github.io/cat_suite/">
 <meta property="og:image" content="https://eduardo1345978.github.io/cat_suite/img/og.jpg">
@@ -221,12 +221,12 @@ footer .dlnote{margin-top:14px}
     <div class="rec">
       <div class="txt">
         <img class="herocat" src="img/cat.png" alt="The Cat Suite cat">
-        <h1><span class="w" style="animation-delay:.9s;display:inline-block;color:inherit;-webkit-text-stroke:0;background:none">Cat</span> <span class="w" style="animation-delay:1s;display:inline-block;color:inherit;-webkit-text-stroke:0;background:none">Suite</span><span class="w sub" style="animation-delay:1.1s">30 odd little plug-ins.</span></h1>
+        <h1><span class="w" style="animation-delay:.9s;display:inline-block;color:inherit;-webkit-text-stroke:0;background:none">Cat</span> <span class="w" style="animation-delay:1s;display:inline-block;color:inherit;-webkit-text-stroke:0;background:none">Suite</span><span class="w sub" style="animation-delay:1.1s">31 odd little plug-ins.</span></h1>
         <p>Free plug-ins that sound like nothing else: synths that strike glass or grow living ecosystems, effects that melt and scatter sound, and MIDI tools that write the parts with you.</p>
         <a class="btn" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Setup.exe"><svg viewBox="0 0 16 16"><path d="M8 2v9m-4-4 4 4 4-4M3 14h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Download for Windows</a>
         <a class="btn alt" href="https://github.com/eduardo1345978/cat_suite/releases/download/latest/Cat-Suite-Mac.zip">Mac</a>
         <div class="dlnote">Free · about 7 MB · Windows 10/11 and macOS · VST3 for Cubase, Ableton, FL Studio, Reaper, Studio One, Bitwig<span>Windows may show “Windows protected your PC”: click <b>More info → Run anyway</b>. The installer isn’t code-signed yet (that costs money); all the code is on GitHub.</span></div>
-        <div class="facts"><div><b id="fN">30</b><span>plug-ins</span></div><div><b>1,100+</b><span>presets</span></div><div><b>VST3</b><span>Windows and Mac</span></div><div><b>0 €</b><span>free, open source</span></div></div>
+        <div class="facts"><div><b id="fN">31</b><span>plug-ins</span></div><div><b>1,100+</b><span>presets</span></div><div><b>VST3</b><span>Windows and Mac</span></div><div><b>0 €</b><span>free, open source</span></div></div>
         <div class="hint"><i></i>Scroll to flip through the crate</div>
       </div>
       <div class="fan" id="fan"></div>
@@ -237,6 +237,7 @@ footer .dlnote{margin-top:14px}
   <div class="film"><div class="filmhd"><img src="img/cat.png" alt="" width="44" height="44"><div><b>You just scrolled past them. Now see them move</b><span>48 seconds of knobs turning and sound changing, with sound on</span></div></div>
   <video src="video/trailer.mp4" poster="video/poster.jpg" controls playsinline preload="none"></video></div>
   <section class="news" aria-label="What's new"><div class="newsin"><h3>What’s new</h3><ul>
+    <li><b>New Cat: FX-Cat.</b> A sound-effects generator: risers, lasers, wind, meows, one random sound per key, drag them out as WAV.</li>
     <li><b>New Cat: Pad-Cat.</b> Pads with soul in four moods, 24 presets.</li>
     <li><b>Grain-Cat and Grain-Cat Keys.</b> Drop any sample (or your voice) in and play it as clouds of grains.</li>
     <li><b>Every Cat:</b> mod wheel and aftertouch, pitch-bend range, sustain pedal, A/B compare, window size menu, preset search, shift-drag for fine moves.</li>
@@ -254,6 +255,7 @@ const cats=[
  ["Prism-Cat","Instrument","#7fb8ff","Strike or bow a real 3D object. A physical model of glass, metal, wood and stone: the shape decides the tones.","PrismCat"],
  ["Drift-Cat","Instrument","#b89cff","An ambient machine that plays by itself: loops that never repeat, a drone, smear, shimmer, tape and a long room.","DriftCat"],
  ["Pad-Cat","Instrument","#ffb38a","Pads with soul, in four moods: warm, glass, dark and dreamy. Every note drifts and blooms a little differently, like an old string machine.","PadCat"],
+ ["FX-Cat","Instrument","#ff6b5e","A sound-effects generator: risers, impacts, lasers, coins, wind, meows and impossible noises, one per key. Press GENERATE, drag the sound into your DAW.","FxCat"],
  ["Grain-Cat","Effect","#6fe3c1","A granulator for any track. Up to 160 grains from an 8 second memory: clouds, freeze, reverse, octaves.","GrainCat"],
  ["Grain-Cat Keys","Instrument","#5fd0e3","The granulator as an instrument. Drop any sample on it and play it from the keys.","GrainKeys"],
  ["Fat-Cat","Instrument","#ff8a2a","A big hybrid synth like a hardware box: eleven oscillator kinds, ladder filter, mod matrix, arp and sequencer.","FatCat"],
@@ -283,7 +285,7 @@ const cats=[
  ["Freak-Cat","MIDI","#ff8a3d","A remote and a brain for the Arturia MicroFreak: every control on screen, random, spicy and morph.","FreakCat"]
 ];
 const R="https://github.com/eduardo1345978/cat_suite";
-const demoNote={PadCat:"Velvet Hours, big chords",TalkCat:"sings Twinkle Twinkle",PrismCat:"glass, steel, wood, stone",Molten:"a dry 808, then molten",MasterCat:"a rough mix, then mastered",GrainCat:"a voice, then grains",ChopCat:"a drum loop, chopped",DriftCat:"it plays by itself",LifeCat:"it plays by itself"};
+const demoNote={FxCat:"one random sound per key",PadCat:"Velvet Hours, big chords",TalkCat:"sings Twinkle Twinkle",PrismCat:"glass, steel, wood, stone",Molten:"a dry 808, then molten",MasterCat:"a rough mix, then mastered",GrainCat:"a voice, then grains",ChopCat:"a drum loop, chopped",DriftCat:"it plays by itself",LifeCat:"it plays by itself"};
 const noDemo={Negative:"Plays your own photo: no demo here, drop a picture in it.",FreakCat:"Talks to an Arturia MicroFreak: the sound is the synth's own."};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const id=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,"-");
