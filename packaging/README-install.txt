@@ -43,6 +43,7 @@ What is inside (folder VST3):
     Fat-Cat - a big fat hybrid synth like a hardware box: 11 oscillator kinds, unison, a ladder filter, a mod matrix, arp and sequencer
     Prism-Cat - strike or bow a real 3D object: physical modelling of glass, metal, wood and stone
     Drift-Cat - an ambient machine: loops of different lengths that never repeat, drones, smear, shimmer, tape and a long room
+    Pad-Cat - a pad synth with soul: warm, glass, dark and dreamy pads that are never quite the same twice
                  glide up forever (a Shepard spiral), or filters sweep through it; in time with the song, its own endless tone
     Negative   - a photo you can hear: a photo becomes sound (its spectrogram shows the photo),
                  exact / musical / texture, paint and write text on it, hide it in a song; an instrument, and a program (Negative.exe)
