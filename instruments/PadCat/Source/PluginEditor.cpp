@@ -76,7 +76,7 @@ void AuroraView::paint (Graphics& g)
                                       + std::sin (u * 13.0f - t * 0.6f + phase * 2.0f) * amp * 0.3f;
                 if (x == 0.0f) p.startNewSubPath (b.getX() + x, y); else p.lineTo (b.getX() + x, y);
             }
-            g.setColour (col.withAlpha (lv * (layer == 0 ? 0.55f : 0.18f)));
+            g.setColour (col.withAlpha (jmin (1.0f, lv * 1.6f) * (layer == 0 ? 0.75f : 0.22f)));
             g.strokePath (p, PathStrokeType (layer == 0 ? 2.0f : 10.0f + 8.0f * (float) layer, PathStrokeType::curved));
         }
     }

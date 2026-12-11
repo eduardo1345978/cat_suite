@@ -92,7 +92,7 @@ option(CAT_BUILD_RETIRED "Also build the retired Cats" OFF)
 
 option(CAT_BUILD_STRESS "Build the per-plug-in stress test executables" OFF)
 if(CAT_BUILD_STRESS)
-    set(_stress ChordCat PattCat BendCat DrumCat OrbitCat SingCat LifeCat BassCat GlideCat TalkCat MuseCat EchoCat MicroCat PhaseCat HumCat GlitchCat Molten Swarm Negative Vortex Crypt CryptFX PolyBoard GateCat HaloCat HeroCat ChopCat MasterCat PinballCat FatCat PrismCat DriftCat FreakCat GrainCat GrainKeys)
+    set(_stress ChordCat PattCat BendCat DrumCat OrbitCat SingCat LifeCat BassCat GlideCat TalkCat MuseCat EchoCat MicroCat PhaseCat HumCat GlitchCat Molten Swarm Negative Vortex Crypt CryptFX PolyBoard GateCat HaloCat HeroCat ChopCat MasterCat PinballCat FatCat PrismCat DriftCat PadCat FreakCat GrainCat GrainKeys)
     if(NOT CAT_BUILD_RETIRED)
         list(REMOVE_ITEM _stress HumCat MuseCat HaloCat HeroCat PinballCat PolyBoard)
     endif()
