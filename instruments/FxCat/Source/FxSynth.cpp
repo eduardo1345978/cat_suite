@@ -214,7 +214,7 @@ namespace
             const float p = (r.nextFloat() * 2 - 1) * G.pan, amp = rnd (r, 0.5f, 1.0f);
             act.push_back ({ pos, step, len, len, amp * std::cos ((p + 1) * 0.25f * pi), amp * std::sin ((p + 1) * 0.25f * pi), r.nextFloat() < G.reverse && fixedStart < 0 });
         };
-        if (G.slice >= 0) spawn (0, G.sliceLen, (int) (G.slice * (G.sliceLen + 0.05f) * bankRate));
+        if (G.slice >= 0) spawn (0, G.sliceLen, (int) ((double) G.slice * ((double) G.sliceLen + 0.05) * bankRate));
         const float perSample = G.slice >= 0 ? 0.0f : G.density / (float) sr;
         for (int i = 0; i < n; ++i)
         {
