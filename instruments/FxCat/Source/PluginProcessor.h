@@ -57,6 +57,8 @@ public:
         std::shared_ptr<juce::AudioBuffer<float>> sound;   // what the audio thread plays
         std::vector<float> peaks;                          // the picture (message thread)
         bool dirty = true;
+        std::shared_ptr<juce::AudioBuffer<float>> user;    // your own sample for the REAL part
+        double userRate = 44100.0;
     };
     // message thread
     Slot& slot (int i) { return slots[(size_t) juce::jlimit (0, numSlots - 1, i)]; }
@@ -64,6 +66,8 @@ public:
     void generateAll();
     void changed (int slotIndex);               // a tweak moved: render again soon
     void audition (int slotIndex) { auditionRequest = slotIndex; }
+    /** Your own sample becomes the REAL part of a slot. False if the file can't be read. */
+    bool loadUserSample (int slotIndex, const juce::File&);
     juce::File writeWav (int slotIndex, juce::File target = {});   // export; empty target = a temp file
     std::atomic<int> selected { 0 };
     std::atomic<uint32_t> version { 1 };        // bumps when any slot's sound changes (the editor redraws)

@@ -37,11 +37,26 @@ namespace fx
         float space = -1.0f;       // -1 = as generated, else 0..1 reverb
         bool reverse = false;
         bool sync = false; int bars = 2;    // transitions: length in bars at the song tempo
+        // REAL: a recording mixed with the synth
+        float realMix = -1.0f;     // -1 = as the kind suggests, else 0 synth only .. 1 real only
+        int realSource = -1;       // -1 = as the kind suggests, else one of realNames(); numReal = your own sample
+        float realPitch = 0.0f;    // semitones
+        float stretch = 1.0f;      // x0.25..x4 (time, pitch stays)
+        float chop = -1.0f;        // -1 auto, 0 whole recording .. 1 chopped into grains
+        // FINISH: the production chain
+        float punch = -1.0f, dirt = -1.0f, weight = -1.0f, air = -1.0f;   // -1 = auto, else 0..1
+        juce::String userSample;   // path of your own sample (when realSource == numReal)
         juce::String name() const;
         juce::ValueTree toTree() const;
         static Recipe fromTree (const juce::ValueTree&);
     };
 
-    /** Renders the sound (peak about -1 dBFS). bpm is used when the recipe follows the tempo. */
-    juce::AudioBuffer<float> render (const Recipe&, double sampleRate, double bpm);
+    /** The recordings built in (REAL sources). */
+    juce::StringArray realNames();
+    constexpr int numReal = 12;
+
+    /** Renders the sound (peak about -1 dBFS). bpm is used when the recipe follows the tempo.
+        user = your own sample (mono or stereo, any rate) when the recipe asks for it. */
+    juce::AudioBuffer<float> render (const Recipe&, double sampleRate, double bpm,
+                                     const juce::AudioBuffer<float>* user = nullptr, double userRate = 44100.0);
 }

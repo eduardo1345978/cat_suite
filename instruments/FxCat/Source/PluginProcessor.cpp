@@ -85,7 +85,7 @@ void FxCatProcessor::renderSlot (int i)
     auto r = s.recipe;
     r.sync = apvts.getRawParameterValue ("sync")->load() > 0.5f;
     r.bars = 1 << roundToInt (apvts.getRawParameterValue ("bars")->load());
-    auto buf = std::make_shared<AudioBuffer<float>> (fx::render (r, sampleRateNow.load(), tempo()));
+    auto buf = std::make_shared<AudioBuffer<float>> (fx::render (r, sampleRateNow.load(), tempo(), s.user.get(), s.userRate));
     // the picture: 200 peaks
     s.peaks.assign (200, 0.0f);
     const int n = buf->getNumSamples();
@@ -134,6 +134,8 @@ void FxCatProcessor::generate (int i)
     s.recipe.kind = fx::pickKind (menu, random);
     s.recipe.seed = random.nextInt64() & 0x7fffffffffffLL;
     s.recipe.pitch = keepTweaks.pitch; s.recipe.grit = keepTweaks.grit;   // your sliders stay where they were
+    if (keepTweaks.realSource == fx::numReal && s.user != nullptr)            // and your own sample stays in
+    { s.recipe.realSource = fx::numReal; s.recipe.userSample = keepTweaks.userSample; s.recipe.realMix = keepTweaks.realMix; }
     s.dirty = true;
     currentKit = -1;
     renderSlot (i);
@@ -142,6 +144,23 @@ void FxCatProcessor::generate (int i)
 void FxCatProcessor::generateAll()
 {
     for (int i = 0; i < numSlots; ++i) generate (i);
+}
+
+bool FxCatProcessor::loadUserSample (int i, const File& f)
+{
+    AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<AudioFormatReader> reader (fm.createReaderFor (f));
+    if (reader == nullptr || reader->lengthInSamples < 64) return false;
+    const int len = (int) jmin<int64> (reader->lengthInSamples, (int64) (reader->sampleRate * 30.0));   // up to 30 s
+    auto buf = std::make_shared<AudioBuffer<float>> ((int) jmin (2u, reader->numChannels), len);
+    reader->read (buf.get(), 0, len, 0, true, buf->getNumChannels() > 1);
+    auto& s = slot (i);
+    s.user = buf; s.userRate = reader->sampleRate;
+    s.recipe.userSample = f.getFullPathName();
+    s.recipe.realSource = fx::numReal;
+    if (s.recipe.realMix < 0.0f) s.recipe.realMix = 0.7f;
+    changed (i);
+    return true;
 }
 
 void FxCatProcessor::changed (int i) { slot (i).dirty = true; currentKit = -1; }
@@ -321,6 +340,13 @@ void FxCatProcessor::setStateInformation (const void* data, int sizeInBytes)
     {
         slots[(size_t) i].recipe = fx::Recipe::fromTree (sl.getChild (i));
         slots[(size_t) i].locked = (bool) sl.getChild (i).getProperty ("locked", false);
+        slots[(size_t) i].user.reset();
+        if (slots[(size_t) i].recipe.userSample.isNotEmpty())
+        {
+            const auto keep = slots[(size_t) i].recipe;
+            if (! loadUserSample (i, File (keep.userSample))) slots[(size_t) i].recipe.realSource = -1;   // the file moved: back to the built-in sound
+            else slots[(size_t) i].recipe = keep;
+        }
         slots[(size_t) i].dirty = true;
     }
     if (MessageManager::getInstanceWithoutCreating() != nullptr && MessageManager::getInstance()->isThisTheMessageThread()) timerCallback();

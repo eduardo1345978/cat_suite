@@ -617,6 +617,100 @@ int pickKind (int menuIndex, juce::Random& r)
 
 bool isTransition (int kind) { return kind == Riser || kind == Downlifter || kind == Sweep || kind == Whoosh; }
 
+juce::StringArray realNames()
+{
+    return { "Cat", "Purr", "Horse", "Pig Squeal", "Pig Oink", "Pig Grunt", "Elephant", "Dog", "Voice", "Kick", "Gabber", "Hooves" };
+}
+
+namespace
+{
+    std::vector<float> realClip (int i)
+    {
+        struct C { const char* d; int n; };
+        static const C clips[numReal] {
+            { FxCatBank::real_cat_raw, FxCatBank::real_cat_rawSize }, { FxCatBank::real_purr_raw, FxCatBank::real_purr_rawSize },
+            { FxCatBank::real_horse_raw, FxCatBank::real_horse_rawSize }, { FxCatBank::real_pig_raw, FxCatBank::real_pig_rawSize },
+            { FxCatBank::real_oink_raw, FxCatBank::real_oink_rawSize }, { FxCatBank::real_grunt_raw, FxCatBank::real_grunt_rawSize },
+            { FxCatBank::real_elephant_raw, FxCatBank::real_elephant_rawSize }, { FxCatBank::real_dog_raw, FxCatBank::real_dog_rawSize },
+            { FxCatBank::real_voice_raw, FxCatBank::real_voice_rawSize }, { FxCatBank::real_kick_raw, FxCatBank::real_kick_rawSize },
+            { FxCatBank::real_gabber_raw, FxCatBank::real_gabber_rawSize }, { FxCatBank::real_hooves_raw, FxCatBank::real_hooves_rawSize } };
+        const auto& c = clips[juce::jlimit (0, numReal - 1, i)];
+        const auto* d = reinterpret_cast<const int16_t*> (c.d);
+        std::vector<float> v ((size_t) (c.n / 2));
+        for (size_t k = 0; k < v.size(); ++k) v[k] = (float) d[k] / 32768.0f;
+        return v;
+    }
+
+    /** The REAL part: a recording, pitched, stretched in time (pitch kept) and optionally chopped into grains.
+        chop 0 with no stretch = the recording itself (transients intact). */
+    std::vector<float> renderReal (const std::vector<float>& src, double srcRate, double sr, float pitchSemis, float stretch, float chop,
+                                   float targetSeconds, juce::Random& r)
+    {
+        if (src.size() < 64) return {};
+        const double ratio = std::pow (2.0, pitchSemis / 12.0) * srcRate / sr;        // source samples per output sample
+        const double natural = (double) src.size() / ratio;                             // output length when just pitched
+        const double outLen = targetSeconds > 0 ? targetSeconds * sr : natural * stretch;
+        const int n = juce::jlimit (16, (int) (sr * 20), (int) outLen);
+        std::vector<float> out ((size_t) n, 0.0f);
+        auto read = [&src] (double p) { const int i0 = juce::jlimit (0, (int) src.size() - 2, (int) p); const float f = (float) (p - i0); return src[(size_t) i0] + (src[(size_t) i0 + 1] - src[(size_t) i0]) * f; };
+        if (chop < 0.02f && std::abs (outLen / natural - 1.0) < 0.03)
+        {
+            for (int i = 0; i < n; ++i) { const double p = i * ratio; if (p >= (double) src.size() - 1) break; out[(size_t) i] = read (p); }
+            return out;
+        }
+        // granular: grains follow the timeline (stretch) and, with chop, jump around, flip and detune
+        const double timeScale = (double) src.size() / (double) n;                     // source position per output sample
+        const int hop = juce::jmax (32, (int) (sr * (0.02 - 0.012 * chop)));
+        for (int o = 0; o < n; o += hop)
+        {
+            const int gl = juce::jmax (64, (int) (sr * (0.085 * (1 - chop) + rnd (r, 0.015f, 0.12f) * chop)));
+            const double gRatio = ratio * std::pow (2.0, gauss (r) * chop * 0.4);
+            const double span = gl * gRatio;
+            double p = (double) o * timeScale * (1.0 - chop) + chop * (double) r.nextFloat() * ((double) src.size() - span);
+            p = juce::jlimit (0.0, juce::jmax (0.0, (double) src.size() - span - 2), p + (r.nextFloat() - 0.5f) * hop * ratio);
+            const bool rev = r.nextFloat() < chop * 0.4f;
+            const float amp = 1.0f - chop * 0.5f * r.nextFloat();
+            for (int k = 0; k < gl && o + k < n; ++k)
+            {
+                const float w = 0.5f - 0.5f * std::cos (twoPi * (float) k / (float) gl);
+                const double sp = rev ? p + span - k * gRatio : p + k * gRatio;
+                out[(size_t) (o + k)] += read (sp) * w * amp * 0.5f;
+            }
+        }
+        return out;
+    }
+
+    /** The production chain: weight (lows), air (highs), dirt (tape-like drive), punch (parallel compression). */
+    void finish (juce::AudioBuffer<float>& b, double sr, float punch, float dirt, float weight, float air)
+    {
+        const int n = b.getNumSamples();
+        const float gl = gOf (140, sr), gh = gOf (5500, sr);
+        const float drive = 1.0f + dirt * 6.0f, norm = 1.0f / std::tanh (drive);
+        const float att = std::exp (-1.0f / (0.002f * (float) sr)), rel = std::exp (-1.0f / (0.09f * (float) sr));
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            float* x = b.getWritePointer (ch);
+            float l1 = 0, l2 = 0, h1 = 0, h2 = 0, env = 0;
+            for (int i = 0; i < n; ++i)
+            {
+                float v = x[i];
+                v += svfStep (v, gl, 1.0f, l1, l2, 1) * weight * 1.8f;
+                v += svfStep (v, gh, 1.2f, h1, h2, 3) * air * 1.2f;
+                if (dirt > 0.01f) v = (std::tanh (v * drive + 0.1f * dirt) - std::tanh (0.1f * dirt)) * norm;
+                if (punch > 0.01f)
+                {
+                    const float a = std::abs (v);
+                    env = a > env ? att * env + (1 - att) * a : rel * env + (1 - rel) * a;
+                    const float thr = 0.08f;
+                    const float gainC = env > thr ? (thr + (env - thr) / 10.0f) / env : 1.0f;
+                    v = v + v * gainC * punch * 3.0f;       // the squashed copy, mixed in loud
+                }
+                x[i] = v;
+            }
+        }
+    }
+}
+
 juce::String Recipe::name() const
 {
     auto n = kindNames()[kind];
@@ -631,6 +725,10 @@ juce::ValueTree Recipe::toTree() const
     t.setProperty ("length", length, nullptr); t.setProperty ("pitch", pitch, nullptr); t.setProperty ("tone", tone, nullptr);
     t.setProperty ("grit", grit, nullptr); t.setProperty ("space", space, nullptr); t.setProperty ("reverse", reverse, nullptr);
     t.setProperty ("sync", sync, nullptr); t.setProperty ("bars", bars, nullptr);
+    t.setProperty ("realMix", realMix, nullptr); t.setProperty ("realSource", realSource, nullptr); t.setProperty ("realPitch", realPitch, nullptr);
+    t.setProperty ("stretch", stretch, nullptr); t.setProperty ("chop", chop, nullptr);
+    t.setProperty ("punch", punch, nullptr); t.setProperty ("dirt", dirt, nullptr); t.setProperty ("weight", weight, nullptr); t.setProperty ("air", air, nullptr);
+    t.setProperty ("userSample", userSample, nullptr);
     return t;
 }
 
@@ -643,11 +741,15 @@ Recipe Recipe::fromTree (const juce::ValueTree& t)
     r.tone = (float) t.getProperty ("tone", 0.0f); r.grit = (float) t.getProperty ("grit", 0.0f);
     r.space = (float) t.getProperty ("space", -1.0f); r.reverse = (bool) t.getProperty ("reverse", false);
     r.sync = (bool) t.getProperty ("sync", false); r.bars = (int) t.getProperty ("bars", 2);
+    r.realMix = (float) t.getProperty ("realMix", -1.0f); r.realSource = (int) t.getProperty ("realSource", -1); r.realPitch = (float) t.getProperty ("realPitch", 0.0f);
+    r.stretch = (float) t.getProperty ("stretch", 1.0f); r.chop = (float) t.getProperty ("chop", -1.0f);
+    r.punch = (float) t.getProperty ("punch", -1.0f); r.dirt = (float) t.getProperty ("dirt", -1.0f); r.weight = (float) t.getProperty ("weight", -1.0f); r.air = (float) t.getProperty ("air", -1.0f);
+    r.userSample = t.getProperty ("userSample", "").toString();
     return r;
 }
 
 //==============================================================================
-juce::AudioBuffer<float> render (const Recipe& rc, double sr, double bpm)
+juce::AudioBuffer<float> render (const Recipe& rc, double sr, double bpm, const juce::AudioBuffer<float>* user, double userRate)
 {
     juce::Random r (rc.seed);
     const int kind = rc.kind;
@@ -967,6 +1069,35 @@ juce::AudioBuffer<float> render (const Recipe& rc, double sr, double bpm)
         }
     }
 
+    // REAL defaults for this kind: which recording, how much of it, how chopped; FINISH defaults
+    int dSrc = 9; float dMix = 0, dChop = 0, dPitch = 0, dPunch = 0.3f, dDirt = 0.2f, dWeight = 0.3f, dAir = 0.3f; bool fit = false; int shape = 0;   // shape 1 rise, 2 fall, 3 swell
+    {
+        auto pick = [&r] (std::initializer_list<int> l) { return *(l.begin() + r.nextInt ((int) l.size())); };
+        switch (kind)
+        {
+            case Riser:      dSrc = pick ({ 8, 10, 2 }); dMix = 0.35f; dChop = 0.5f; fit = true; shape = 1; break;
+            case Downlifter: dSrc = pick ({ 6, 2 }); dMix = 0.35f; dChop = 0.4f; dPitch = -5; fit = true; shape = 2; break;
+            case Whoosh:     dSrc = pick ({ 8, 11 }); dMix = 0.3f; dChop = 0.8f; fit = true; shape = 3; break;
+            case Impact:     dSrc = 9; dMix = 0.55f; dPitch = rnd (r, -10, -4); dPunch = 0.7f; dWeight = 0.7f; break;
+            case Sweep:      dSrc = 10; dMix = 0.3f; dChop = 0.3f; fit = true; shape = 1; break;
+            case Explosion:  dSrc = pick ({ 9, 10 }); dMix = 0.45f; dPitch = rnd (r, -14, -8); dPunch = 0.6f; dDirt = 0.6f; dWeight = 0.7f; break;
+            case Laser: case Coin: case PowerUp: case Jump: case Beeps: dSrc = pick ({ 7, 4 }); dMix = 0; dChop = 0.3f; dWeight = 0.1f; break;
+            case Glitch:     dSrc = r.nextInt (numReal); dMix = 0.5f; dChop = 0.9f; dDirt = 0.4f; break;
+            case Wind:       dSrc = pick ({ 8, 1 }); dMix = 0.35f; dChop = 1.0f; dPitch = -12; fit = true; shape = 3; break;
+            case Drone:      dSrc = pick ({ 6, 2, 8 }); dMix = 0.4f; dChop = 0.3f; dPitch = rnd (r, -19, -12); fit = true; shape = 3; dWeight = 0.5f; break;
+            case Metal:      dSrc = 10; dMix = 0.3f; dChop = 0.6f; dPitch = 5; fit = true; break;
+            case Space:      dSrc = 8; dMix = 0.3f; dChop = 0.7f; dPitch = -5; fit = true; shape = 3; break;
+            case Meow:       dSrc = 0; dMix = 0.65f; dPitch = rnd (r, -3, 4); dPunch = 0.2f; break;
+            case Purr:       dSrc = 1; dMix = 0.7f; dChop = 0.1f; fit = true; dWeight = 0.5f; break;
+            case Hiss:       dSrc = pick ({ 7, 3 }); dMix = 0.25f; dChop = 0.7f; dPitch = 5; break;
+            default:         dSrc = r.nextInt (numReal); dMix = rnd (r, 0, 0.7f); dChop = r.nextFloat(); dPitch = rnd (r, -24, 12); fit = r.nextBool(); shape = r.nextInt (4);
+                             dPunch = r.nextFloat(); dDirt = r.nextFloat(); dWeight = r.nextFloat(); dAir = r.nextFloat(); break;
+        }
+    }
+    const int realSrc = rc.realSource >= 0 ? rc.realSource : dSrc;
+    const float realMix = rc.realMix >= 0 ? rc.realMix : dMix;
+    const float chopAmt = rc.chop >= 0 ? rc.chop : dChop;
+
     // the tweaks
     if (rc.sync && isTransition (kind) && bpm > 20.0) seconds = (float) (rc.bars * 4 * 60.0 / bpm);
     else seconds *= juce::jlimit (0.25f, 4.0f, rc.length);
@@ -983,7 +1114,8 @@ juce::AudioBuffer<float> render (const Recipe& rc, double sr, double bpm)
         if (g.filter == 1 || g.filter == 2) { g.cut0 *= toneMul; g.cut1 *= toneMul; }
     }
     const float tail = room > 0.02f ? 0.4f + roomSize * 1.4f : 0.05f;
-    const int body = juce::jmax (16, (int) (seconds * sr)), n = body + (int) (tail * sr);
+    const int body = juce::jmax (16, (int) (seconds * sr));
+    int n = body + (int) (tail * sr);
 
     // render
     juce::AudioBuffer<float> out (2, n);
@@ -1029,6 +1161,47 @@ juce::AudioBuffer<float> render (const Recipe& rc, double sr, double bpm)
         for (int i = 0; i < fadeOut; ++i) x[body - 1 - i] *= (float) i / (float) fadeOut;
         for (int i = body; i < n; ++i) x[i] = 0;
     }
+    { const float pk = juce::jmax (out.getMagnitude (0, 0, n), out.getMagnitude (1, 0, n)); if (pk > 1e-6f) out.applyGain (0.7f / pk); }
+
+    // REAL: the recording, then the blend
+    if (realMix > 0.005f)
+    {
+        std::vector<float> src; double srcRate = bankRate;
+        if (realSrc >= numReal && user != nullptr && user->getNumSamples() > 64)
+        {
+            src.assign ((size_t) user->getNumSamples(), 0.0f);
+            for (int ch = 0; ch < user->getNumChannels(); ++ch) for (int i = 0; i < user->getNumSamples(); ++i) src[(size_t) i] += user->getSample (ch, i) / (float) user->getNumChannels();
+            srcRate = userRate;
+        }
+        else src = realClip (juce::jmin (realSrc, numReal - 1));
+        juce::Random rr (rc.seed * 131 + 3);
+        auto real = renderReal (src, srcRate, sr, dPitch + rc.realPitch + rc.pitch, juce::jlimit (0.25f, 4.0f, rc.stretch), chopAmt, fit ? seconds * juce::jlimit (0.25f, 4.0f, rc.stretch) : 0.0f, rr);
+        const int rn = (int) real.size();
+        if (rn > 0)
+        {
+            for (int i = 0; i < rn; ++i)
+            {
+                const float u = (float) i / (float) rn;
+                const float e = shape == 1 ? u * u : shape == 2 ? (1 - u) * (1 - u) : shape == 3 ? std::sin (pi * u) : 1.0f;
+                real[(size_t) i] *= e;
+            }
+            float pk = 0; for (auto v : real) pk = juce::jmax (pk, std::abs (v));
+            if (pk > 1e-6f) for (auto& v : real) v *= 0.7f / pk;
+            const int len = juce::jmax (n, rn + (int) (tail * sr));
+            juce::AudioBuffer<float> mixed (2, len); mixed.clear();
+            const float gs = std::cos (realMix * 0.5f * pi), gr = std::sin (realMix * 0.5f * pi);   // equal power
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                mixed.addFrom (ch, 0, out, ch, 0, n, gs);
+                const float side = ch == 0 ? 1.0f : 0.93f;
+                const int haas = ch == 0 ? 0 : (int) (0.0006 * sr);
+                for (int i = 0; i < rn && i + haas < len; ++i) mixed.addSample (ch, i + haas, real[(size_t) i] * gr * side);
+            }
+            out = std::move (mixed);
+            n = len;
+        }
+    }
+    finish (out, sr, rc.punch >= 0 ? rc.punch : dPunch, rc.dirt >= 0 ? rc.dirt : dDirt, rc.weight >= 0 ? rc.weight : dWeight, rc.air >= 0 ? rc.air : dAir);
     { const float pk = juce::jmax (out.getMagnitude (0, 0, n), out.getMagnitude (1, 0, n)); if (pk > 1e-6f) out.applyGain (0.7f / pk); }
     juce::Random fxr (rc.seed * 31 + 7);
     addRoom (out, sr, room, roomSize, fxr);
