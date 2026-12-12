@@ -1,6 +1,7 @@
 #include "FxSynth.h"
 #include <cmath>
 #include <vector>
+#include "FxCatBank.h"
 
 /*  How FX-Cat avoids the "too perfect" sound:
     - nothing sweeps in a perfect line: pitch, level and filter all wander a little (smooth random walks)
@@ -158,6 +159,88 @@ namespace
             const float a = x * env * L.gain;
             outL[i] += a * std::cos ((pan + 1) * 0.25f * pi);
             outR[i] += a * std::sin ((pan + 1) * 0.25f * pi);
+        }
+    }
+
+    //==============================================================================
+    // ---- the texture bank: real recordings (animals, a purr, kicks, hooves, a rap track) cut into grains, ----
+    // ---- smeared and re-pitched offline so you can't tell what they were; they add the dirt of real air ----
+    enum Bank { BVoice, BPurr, BHit, BRhythm, BOdd, numBanks };
+    struct BankData { const int16_t* data = nullptr; int size = 0; };
+    BankData bank (int b)
+    {
+        static const BankData banks[numBanks] {
+            { (const int16_t*) FxCatBank::voice_raw,  FxCatBank::voice_rawSize / 2 },
+            { (const int16_t*) FxCatBank::purr_raw,   FxCatBank::purr_rawSize / 2 },
+            { (const int16_t*) FxCatBank::hit_raw,    FxCatBank::hit_rawSize / 2 },
+            { (const int16_t*) FxCatBank::rhythm_raw, FxCatBank::rhythm_rawSize / 2 },
+            { (const int16_t*) FxCatBank::odd_raw,    FxCatBank::odd_rawSize / 2 } };
+        return banks[juce::jlimit (0, numBanks - 1, b)];
+    }
+    constexpr double bankRate = 22050.0;
+
+    /** Grains from the bank: many short windowed pieces, each from a random spot, pitched, sometimes backwards. */
+    struct Grains
+    {
+        int bank = BVoice;
+        float gain = 0.3f, density = 40, sizeMin = 0.03f, sizeMax = 0.1f;
+        float pitch0 = 1, pitch1 = 1, spread = 0.3f;    // pitch ratio from start to end, +- spread (octaves)
+        float reverse = 0.3f, att = 0.1f, hold = 0.5f, decCurve = 1;
+        int filter = 0; float cut0 = 2000, cut1 = 2000, reso = 0.3f;
+        float pan = 0.6f, start = 0, length = 1;
+        int slice = -1; float sliceLen = 0.4f;          // >=0: one single piece (a kick from the hit bank), no grains
+    };
+
+    void renderGrains (const Grains& G, float* outL, float* outR, int total, double sr, juce::Random& r)
+    {
+        const auto b = bank (G.bank);
+        if (b.data == nullptr || b.size < 64) return;
+        const int s0 = juce::jlimit (0, total - 1, (int) (G.start * (float) total));
+        const int n = juce::jlimit (1, total - s0, (int) (G.length * (float) total));
+        outL += s0; outR += s0;
+        struct Active { double pos, step; int left, len; float gl, gr; bool rev; };
+        std::vector<Active> act;
+        float s1[2] {}, s2[2] {};
+        const float k = 2.0f - 1.9f * G.reso;
+        const float dec = juce::jmax (0.001f, 1.0f - G.att - G.hold);
+        auto spawn = [&] (float u, float lenSec, int fixedStart)
+        {
+            const float ratio = G.pitch0 * std::pow (G.pitch1 / G.pitch0, u) * std::pow (2.0f, gauss (r) * G.spread * 0.5f);
+            const double step = ratio * bankRate / sr;
+            const int len = juce::jmax (16, (int) (lenSec * sr));
+            const int need = (int) (len * step) + 4;
+            if (need >= b.size) return;
+            const double pos = fixedStart >= 0 ? (double) juce::jmin (fixedStart, b.size - need - 1) : (double) r.nextInt (b.size - need);
+            const float p = (r.nextFloat() * 2 - 1) * G.pan, amp = rnd (r, 0.5f, 1.0f);
+            act.push_back ({ pos, step, len, len, amp * std::cos ((p + 1) * 0.25f * pi), amp * std::sin ((p + 1) * 0.25f * pi), r.nextFloat() < G.reverse && fixedStart < 0 });
+        };
+        if (G.slice >= 0) spawn (0, G.sliceLen, (int) (G.slice * (G.sliceLen + 0.05f) * bankRate));
+        const float perSample = G.slice >= 0 ? 0.0f : G.density / (float) sr;
+        for (int i = 0; i < n; ++i)
+        {
+            const float u = (float) i / (float) n;
+            if (perSample > 0 && r.nextFloat() < perSample) spawn (u, rnd (r, G.sizeMin, G.sizeMax), -1);
+            float l = 0, rr = 0;
+            for (size_t a = 0; a < act.size();)
+            {
+                auto& g = act[a];
+                const float t = 1.0f - (float) g.left / (float) g.len;
+                const float w = G.slice >= 0 ? std::pow (1.0f - t, 0.6f) * juce::jmin (1.0f, t * 400.0f) : 0.5f - 0.5f * std::cos (twoPi * t);
+                const double rp = g.rev ? g.pos + (double) g.len * g.step - (double) (g.len - g.left) * g.step : g.pos + (double) (g.len - g.left) * g.step;
+                const int i0 = juce::jlimit (0, b.size - 2, (int) rp);
+                const float fr = (float) (rp - i0);
+                const float v = ((float) b.data[i0] + ((float) b.data[i0 + 1] - (float) b.data[i0]) * fr) / 32768.0f * w;
+                l += v * g.gl; rr += v * g.gr;
+                if (--g.left <= 0) { act[a] = act.back(); act.pop_back(); } else ++a;
+            }
+            if (G.filter > 0)
+            {
+                const float g = gOf (G.cut0 * std::pow (G.cut1 / G.cut0, u), sr);
+                l = svfStep (l, g, k, s1[0], s2[0], G.filter); rr = svfStep (rr, g, k, s1[1], s2[1], G.filter);
+            }
+            float env = u < G.att ? u / juce::jmax (1e-4f, G.att) : u < G.att + G.hold ? 1.0f : std::pow (juce::jmax (0.0f, 1.0f - (u - G.att - G.hold) / dec), G.decCurve);
+            if (G.slice >= 0) env = 1.0f;
+            outL[i] += l * env * G.gain; outR[i] += rr * env * G.gain;
         }
     }
 
@@ -571,6 +654,7 @@ juce::AudioBuffer<float> render (const Recipe& rc, double sr, double bpm)
     float seconds = layerSecondsFor (kind, r);
     float room = 0.2f, roomSize = 0.5f, drive = 0.0f, crush = 0.0f, tape = rnd (r, 0.25f, 0.6f);
     std::vector<Layer> layers;
+    std::vector<Grains> grains;
     enum Special { None, MeowS, PurrS, HissS, GlitchS } special = None;
     int meowType = 0; bool angry = false, growl = false;
     const float semis = std::pow (2.0f, rc.pitch / 12.0f);
@@ -848,6 +932,41 @@ juce::AudioBuffer<float> render (const Recipe& rc, double sr, double bpm)
         }
     }
 
+    // the dirt of real air: grains from the texture bank, chosen per kind
+    {
+        auto add = [&] (int b, float gainLo, float gainHi) -> Grains& { Grains g; g.bank = b; g.gain = rnd (r, gainLo, gainHi); grains.push_back (g); return grains.back(); };
+        switch (kind)
+        {
+            case Riser: case Sweep:
+            { auto& g = add (r.nextBool() ? BOdd : BVoice, 0.15f, 0.35f); g.att = 0.9f; g.hold = 0; g.pitch0 = 0.5f; g.pitch1 = rnd (r, 1.5f, 2.5f); g.density = rnd (r, 20, 80); g.sizeMax = 0.2f;
+              g.filter = 2; g.cut0 = 400; g.cut1 = 6000; break; }
+            case Downlifter:
+            { auto& g = add (BOdd, 0.15f, 0.3f); g.att = 0.02f; g.hold = 0; g.decCurve = 1.5f; g.pitch0 = 2.0f; g.pitch1 = 0.4f; g.filter = 1; g.cut0 = 8000; g.cut1 = 300; break; }
+            case Whoosh: case Wind:
+            { auto& g = add (r.nextBool() ? BOdd : BRhythm, 0.12f, 0.3f); g.att = kind == Whoosh ? 0.5f : 0.3f; g.hold = 0.1f; g.decCurve = 2; g.sizeMin = 0.08f; g.sizeMax = 0.25f; g.density = 30;
+              g.spread = 0.8f; g.filter = 2; g.cut0 = g.cut1 = rnd (r, 600, 3000); g.reso = 0.5f; break; }
+            case Impact: case Explosion:
+            { auto& h = add (BHit, 0.5f, 0.9f); h.slice = r.nextInt (7); h.pitch0 = h.pitch1 = rnd (r, 0.45f, 0.9f); h.spread = 0;
+              auto& d = add (BRhythm, 0.2f, 0.45f); d.att = 0.01f; d.hold = 0.05f; d.decCurve = 1.5f; d.density = rnd (r, 40, 120); d.pitch0 = d.pitch1 = rnd (r, 0.4f, 0.9f); d.filter = 1; d.cut0 = 4000; d.cut1 = 300; break; }
+            case Metal:
+            { auto& g = add (BRhythm, 0.15f, 0.3f); g.pitch0 = g.pitch1 = rnd (r, 1.5f, 3.0f); g.filter = 2; g.cut0 = g.cut1 = 3000; g.reso = 0.8f; break; }
+            case Drone: case Space:
+            { auto& g = add (BVoice, 0.15f, 0.35f); g.att = 0.3f; g.hold = 0.4f; g.pitch0 = g.pitch1 = rnd (r, 0.25f, 0.6f); g.sizeMin = 0.15f; g.sizeMax = 0.4f; g.density = 25; g.reverse = 0.5f;
+              g.filter = 1; g.cut0 = g.cut1 = rnd (r, 800, 2500); break; }   // creatures far away
+            case Glitch: case Impossible:
+            { for (int i = 0; i < 1 + r.nextInt (2); ++i) { auto& g = add (r.nextInt (numBanks), 0.2f, 0.6f); g.density = rndExp (r, 10, 200); g.sizeMin = 0.01f; g.sizeMax = rndExp (r, 0.02f, 0.3f);
+                  g.pitch0 = rndExp (r, 0.3f, 3); g.pitch1 = rndExp (r, 0.3f, 3); g.spread = rnd (r, 0, 1.5f); g.att = rnd (r, 0, 0.5f); g.hold = rnd (r, 0, 0.5f); } break; }
+            case Meow:
+            { auto& g = add (BVoice, 0.12f, 0.28f); g.att = 0.08f; g.hold = 0.3f; g.decCurve = 0.8f; g.pitch0 = rnd (r, 1.0f, 1.4f); g.pitch1 = g.pitch0 * rnd (r, 0.7f, 0.9f); g.density = rnd (r, 40, 90);
+              g.sizeMin = 0.02f; g.sizeMax = 0.06f; g.spread = 0.25f; g.filter = 2; g.cut0 = 1500; g.cut1 = 900; g.reso = 0.3f; g.pan = 0.2f; break; }
+            case Purr:
+            { auto& g = add (BPurr, 0.45f, 0.75f); g.att = 0.1f; g.hold = 0.75f; g.density = 25; g.sizeMin = 0.08f; g.sizeMax = 0.2f; g.spread = 0.15f; g.reverse = 0.2f; g.pan = 0.2f; break; }
+            case Hiss:
+            { if (growl) { auto& g = add (BVoice, 0.2f, 0.4f); g.pitch0 = g.pitch1 = rnd (r, 0.3f, 0.55f); g.att = 0.15f; g.hold = 0.4f; g.density = 50; g.filter = 1; g.cut0 = g.cut1 = 1200; } break; }
+            default: break;   // the game sounds stay clean and synthetic, like real game sounds
+        }
+    }
+
     // the tweaks
     if (rc.sync && isTransition (kind) && bpm > 20.0) seconds = (float) (rc.bars * 4 * 60.0 / bpm);
     else seconds *= juce::jlimit (0.25f, 4.0f, rc.length);
@@ -857,6 +976,11 @@ juce::AudioBuffer<float> render (const Recipe& rc, double sr, double bpm)
     {
         l.f0 *= semis; l.f1 *= semis;
         if (l.filter == 1 || l.filter == 2) { l.cut0 *= toneMul; l.cut1 *= toneMul; }
+    }
+    for (auto& g : grains)
+    {
+        g.pitch0 *= semis; g.pitch1 *= semis;
+        if (g.filter == 1 || g.filter == 2) { g.cut0 *= toneMul; g.cut1 *= toneMul; }
     }
     const float tail = room > 0.02f ? 0.4f + roomSize * 1.4f : 0.05f;
     const int body = juce::jmax (16, (int) (seconds * sr)), n = body + (int) (tail * sr);
@@ -871,6 +995,7 @@ juce::AudioBuffer<float> render (const Recipe& rc, double sr, double bpm)
     else if (special == HissS)   renderHiss (L, R, body, sr, lr, semis, growl);
     else if (special == GlitchS) renderGlitch (L, R, body, sr / semis, lr);
     for (auto& l : layers) renderLayer (l, L, R, body, sr, lr);
+    for (auto& g : grains) renderGrains (g, L, R, body, sr, lr);
 
     // grit: drive + bit crush
     const float gritAll = juce::jlimit (0.0f, 1.0f, juce::jmax (crush * 0.6f, rc.grit));

@@ -14,7 +14,13 @@ cat_add_synth_plugin(FxCat
         Source/FxSynth.cpp
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp)
+# the texture bank: real recordings, already chopped into grains, smeared and re-pitched past recognition
+juce_add_binary_data(FxCatBank HEADER_NAME FxCatBank.h NAMESPACE FxCatBank SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/Resources/voice.raw ${CMAKE_CURRENT_SOURCE_DIR}/Resources/purr.raw
+    ${CMAKE_CURRENT_SOURCE_DIR}/Resources/hit.raw ${CMAKE_CURRENT_SOURCE_DIR}/Resources/rhythm.raw
+    ${CMAKE_CURRENT_SOURCE_DIR}/Resources/odd.raw)
+set_target_properties(FxCatBank PROPERTIES POSITION_INDEPENDENT_CODE ON)
 cat_plugin_targets(_targets FxCat)
 foreach(_t IN LISTS _targets)
-    target_link_libraries(${_t} PRIVATE juce::juce_audio_formats)
+    target_link_libraries(${_t} PRIVATE juce::juce_audio_formats FxCatBank)
 endforeach()
