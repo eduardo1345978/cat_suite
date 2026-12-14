@@ -20,7 +20,11 @@ juce_add_binary_data(BruteBank HEADER_NAME BruteBank.h NAMESPACE BruteBank SOURC
     ${_res}/real_kick.raw ${_res}/real_gabber.raw ${_res}/real_hooves.raw ${_res}/real_voice.raw ${_res}/real_cat.raw
     ${_res}/real_pig.raw ${_res}/real_elephant.raw ${_res}/real_dog.raw ${_res}/real_grunt.raw ${_res}/real_purr.raw)
 set_target_properties(BruteBank PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# the REAL KIT: real drums from the CC0 Versilian Community Sample Library (tools/brutecat_kit.py makes these)
+file(GLOB _kit ${CMAKE_CURRENT_SOURCE_DIR}/Kit/*.raw)
+juce_add_binary_data(BruteKitData HEADER_NAME BruteKit.h NAMESPACE BruteKitData SOURCES ${_kit})
+set_target_properties(BruteKitData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 cat_plugin_targets(_targets BruteCat)
 foreach(_t IN LISTS _targets)
-    target_link_libraries(${_t} PRIVATE juce::juce_audio_formats BruteBank)
+    target_link_libraries(${_t} PRIVATE juce::juce_audio_formats BruteBank BruteKitData)
 endforeach()

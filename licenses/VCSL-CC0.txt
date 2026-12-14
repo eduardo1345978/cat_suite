@@ -1,0 +1,5 @@
+Brute-Cat REAL KIT
+==================
+The real drum recordings in Brute-Cat (instruments/BruteCat/Kit) come from the Versilian Community Sample Library
+(VCSL) by Versilian Studios LLC, https://github.com/sgossner/VCSL - released under CC0 1.0 (public domain).
+They were trimmed, made mono and resampled by tools/brutecat_kit.py. Thank you, Versilian Studios.

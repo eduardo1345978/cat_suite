@@ -260,7 +260,7 @@ void BruteCatProcessor::makeSound (int v, int style, Random& r)
     setParam (vid (v, "tone"), vary (k.tone, 0.2f));
     setParam (vid (v, "char"), vary (k.ch, 0.2f));
     setParam (vid (v, "blend"), k.blend > 0 ? vary (k.blend, 0.15f) : 0.0f);
-    setParam (vid (v, "smp"), (float) k.smp);
+    setParam (vid (v, "smp"), (float) (numKit + k.smp));   // the roles name the odd samples (after the kit)
     setParam (vid (v, "smode"), (float) k.smode);
     setParam (vid (v, "start"), 0);
     setParam (vid (v, "filter"), (float) k.filter);
@@ -273,6 +273,27 @@ void BruteCatProcessor::makeSound (int v, int style, Random& r)
     setParam (vid (v, "dly"), k.dly);
     setParam (vid (v, "rev"), k.rev);
     setParam (vid (v, "choke"), (float) k.choke);
+
+    // REAL KIT: where a real recorded drum suits the voice, it plays it (the synth stays underneath for punch)
+    const bool electronicKick = style == Hardstyle || style == Gabber || style == Industrial || style == HyperDrill || style == Trap || style == Phonk;
+    if (const int kit = kitFor (k.engine, r.nextInt (6)); kit >= 0)
+    {
+        float blend = 0.85f;
+        if (kit == 0) blend = electronicKick ? 0.0f : 0.35f;                      // acoustic kick: a layer under clean/lo-fi/drill kicks
+        else if (k.engine == Clap || k.engine == Snap) blend = 0.75f;
+        else if (k.engine == Snare) blend = electronicKick ? 0.65f : 0.9f;
+        else if (k.engine == Cowbell && style == Phonk) blend = 0.0f;           // phonk wants the 808 cowbell
+        else if (k.engine == Pipe) blend = 0.6f;
+        if (blend > 0.0f)
+        {
+            setParam (vid (v, "smp"), (float) kit);
+            setParam (vid (v, "smode"), 0);
+            setParam (vid (v, "blend"), blend);
+            if (blend >= 0.6f) setParam (vid (v, "pitch"), jlimit (-3.0f, 3.0f, k.pitch * 0.25f + (float) (r.nextInt (3) - 1) * 0.5f));   // real drums barely retuned
+            if (k.engine == HatOpen || k.engine == Crash || k.engine == Ride) setParam (vid (v, "decay"), jmax (0.6f, k.decay + 0.25f));
+            else setParam (vid (v, "decay"), jmax (0.45f, k.decay + 0.12f));     // let the recording ring out
+        }
+    }
 }
 
 void BruteCatProcessor::makeKit (int style, Random& r)
@@ -589,7 +610,13 @@ void BruteCatProcessor::triggerVoice (int v, float vel, float pitch)
             if (o != v && roundToInt (p (vid (o, "choke"))) == s.choke) voices[(size_t) o].choke();
     const Sample* smp = nullptr;
     const int si = roundToInt (p (vid (v, "smp")));
-    if (si < numBuiltIn) smp = &builtInSample (si);
+    if (si < numBuiltIn)
+    {
+        // a real kit: pick the take by how hard it's hit, then alternate between neighbours (round robin)
+        const int n = numTakes (si);
+        const int t = jlimit (0, n - 1, roundToInt (vel * (float) (n - 1)) - (rng.nextBool() ? 1 : 0));
+        smp = &builtInSample (si, t);
+    }
     else { const SpinLock::ScopedTryLockType sl (sampleLock); if (sl.isLocked()) smp = userSamples[(size_t) v].get(); }
     voices[(size_t) v].trigger (s, vel, pitch, smp, ++hitSeed * 2654435761u);
     if (v == 0) pumpEnv = 1.0f;   // the sidechain follows voice 1 (the kick)

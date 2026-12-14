@@ -1,5 +1,6 @@
 #include "BruteVoice.h"
 #include "BruteBank.h"
+#include "KitData.h"
 #include <cmath>
 
 namespace brute
@@ -63,31 +64,81 @@ Flavour flavour (int engine, int i)
 juce::StringArray sampleModeNames() { return { "Classic", "Phase Warp", "Granular", "Cloner" }; }
 juce::StringArray driveNames()      { return { "Tube", "Tape", "Fold", "Bit Crush", "Rate Crush", "Hard Clip", "Phase" }; }
 juce::StringArray filterNames()     { return { "Off", "Low-pass", "High-pass", "Band-pass" }; }
-juce::StringArray sampleNames()     { return { "Hardstyle Kick", "Gabber Loop", "Hooves", "Voice", "Cat", "Pig", "Elephant", "Dog", "Grunt", "Purr", "Your Sample" }; }
-
-const Sample& builtInSample (int i)
+juce::StringArray sampleNames()
 {
-    static Sample samples[numBuiltIn];
+    auto n = kitdata::groupNames();
+    n.addArray (juce::StringArray { "Hardstyle Kick", "Gabber Loop", "Hooves", "Voice", "Cat", "Pig", "Elephant", "Dog", "Grunt", "Purr", "Your Sample" });
+    return n;
+}
+
+int numTakes (int i) { return i < numKit ? (int) kitdata::groups()[(size_t) juce::jlimit (0, numKit - 1, i)].size() : 1; }
+
+const Sample& builtInSample (int i, int take)
+{
+    static std::vector<std::vector<Sample>> kit;
+    static Sample odd[numOdd];
     static bool loaded = false;
     if (! loaded)
     {
+        for (auto& g : kitdata::groups())
+        {
+            kit.emplace_back();
+            for (auto& t : g)
+            {
+                Sample smp; smp.rate = 32000.0;
+                const auto* d = reinterpret_cast<const int16_t*> (t.data);
+                smp.data.resize ((size_t) t.bytes / 2);
+                for (size_t k = 0; k < smp.data.size(); ++k) smp.data[k] = (float) d[k] / 32768.0f;
+                kit.back().push_back (std::move (smp));
+            }
+        }
         struct C { const char* d; int n; };
-        const C clips[numBuiltIn] {
+        const C clips[numOdd] {
             { BruteBank::real_kick_raw, BruteBank::real_kick_rawSize }, { BruteBank::real_gabber_raw, BruteBank::real_gabber_rawSize },
             { BruteBank::real_hooves_raw, BruteBank::real_hooves_rawSize }, { BruteBank::real_voice_raw, BruteBank::real_voice_rawSize },
             { BruteBank::real_cat_raw, BruteBank::real_cat_rawSize }, { BruteBank::real_pig_raw, BruteBank::real_pig_rawSize },
             { BruteBank::real_elephant_raw, BruteBank::real_elephant_rawSize }, { BruteBank::real_dog_raw, BruteBank::real_dog_rawSize },
             { BruteBank::real_grunt_raw, BruteBank::real_grunt_rawSize }, { BruteBank::real_purr_raw, BruteBank::real_purr_rawSize } };
-        for (int k = 0; k < numBuiltIn; ++k)
+        for (int k = 0; k < numOdd; ++k)
         {
             const auto* d = reinterpret_cast<const int16_t*> (clips[k].d);
-            samples[k].data.resize ((size_t) clips[k].n / 2);
-            for (size_t j = 0; j < samples[k].data.size(); ++j) samples[k].data[j] = (float) d[j] / 32768.0f;
-            samples[k].rate = 22050.0;
+            odd[k].data.resize ((size_t) clips[k].n / 2);
+            for (size_t j = 0; j < odd[k].data.size(); ++j) odd[k].data[j] = (float) d[j] / 32768.0f;
+            odd[k].rate = 22050.0;
         }
         loaded = true;
     }
-    return samples[juce::jlimit (0, numBuiltIn - 1, i)];
+    if (i < numKit)
+    {
+        const auto& g = kit[(size_t) juce::jlimit (0, (int) kit.size() - 1, i)];
+        return g[(size_t) juce::jlimit (0, (int) g.size() - 1, take)];
+    }
+    return odd[juce::jlimit (0, numOdd - 1, i - numKit)];
+}
+
+int kitFor (int e, int variant)
+{
+    switch (e)
+    {
+        case Kick808: case Kick909: case SoftKick: return 0;                 // Acoustic Kick (as a layer)
+        case Snare: return 1 + (variant % 3);                                // Snare Bright / Fat / Tight
+        case Rim: return variant & 1 ? 6 : 5;                                // Cross Stick / Rimshot
+        case Brush: return 7;                                                // Snare Ghost
+        case HatClosed: return 8;
+        case HatOpen: return 9;
+        case Clap: case Snap: return 11;
+        case Crash: return 12;
+        case Ride: return 13;
+        case Tom: return variant & 1 ? 16 : 15;
+        case Conga: return 17;
+        case Bongo: return 19;
+        case Cowbell: return 22;
+        case Clave: return 23;
+        case Woodblock: return 24;
+        case Shaker: return 26;
+        case Pipe: return 30;                                                // Brake Drum
+        default: return -1;
+    }
 }
 
 //==============================================================================

@@ -34,11 +34,15 @@ namespace brute
 
     juce::StringArray filterNames();     // Off, LP, HP, BP
 
-    /** The built-in samples (plus slot numBuiltIn = the user's own). */
+    /** The built-in samples: first the REAL KIT (real drums, several takes each), then the odd ones; numBuiltIn = the user's own. */
     juce::StringArray sampleNames();
-    constexpr int numBuiltIn = 10;
+    constexpr int numKit = 34, numOdd = 10, numBuiltIn = numKit + numOdd;
     struct Sample { std::vector<float> data; double rate = 22050.0; };
-    const Sample& builtInSample (int i);
+    int numTakes (int sample);
+    /** A take of a built-in sample. For kit sounds the takes go from soft to hard (and alternate), pick by velocity. */
+    const Sample& builtInSample (int sample, int take = 0);
+    /** Which kit sound suits an engine best (-1 = none). */
+    int kitFor (int engine, int variant = 0);
 
     struct VoiceSettings
     {
