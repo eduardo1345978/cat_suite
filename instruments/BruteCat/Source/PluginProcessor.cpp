@@ -285,7 +285,7 @@ void BruteCatProcessor::makeKit (int style, Random& r)
     setParam ("swing", style == Trap || style == Phonk ? 0.15f : style == LoFi ? 0.3f + r.nextFloat() * 0.15f : style == Aphex ? r.nextFloat() * 0.3f : 0.0f);
     setParam ("human", style == LoFi ? 0.75f : style == Aphex || style == DrillBass ? 0.25f : style == CleanIDM ? 0.18f : 0.45f);
     if (style == CleanIDM) { setParam ("revsize", 0.25f); setParam ("dlyfb", 0.3f); }
-    if (style == HyperDrill) setParam ("human", 0.2f);
+    if (style == HyperDrill) setParam ("human", 0.06f);
     for (int v = 0; v < numVoices; ++v) { setParam (vid (v, "mute"), 0); setParam (vid (v, "solo"), 0); }
 }
 
@@ -299,29 +299,26 @@ void BruteCatProcessor::makeLane (Track& t, int v, int style, Random& r)
     auto on = [&t] (int i, float vel = 0.85f, float prob = 1.0f, int rat = 1, float pitch = 0) { auto& s = t.steps[(size_t) (i % maxSteps)]; s.on = true; s.vel = vel; s.prob = prob; s.ratchet = rat; s.pitch = pitch; };
     if (style == HyperDrill)
     {
-        // a solid break underneath (it repeats, the ear can hold on to it); the madness only in the fills at the end of the bar
-        t.rate = 0; t.length = 32;
-        static const int kicks[3][6] { { 0, 10, 20, 22, -1, -1 }, { 0, 6, 18, 20, -1, -1 }, { 0, 10, 14, 20, 28, -1 } };
+        // two bars that repeat exactly: a solid break, every hit always plays (no dice per step), one fill at the very end
+        t.rate = 0; t.length = 64;
+        static const int kicks[3][5] { { 0, 10, 20, 22, -1 }, { 0, 6, 18, 20, -1 }, { 0, 10, 14, 20, 28 } };
         const int b = r.nextInt (3);
         switch (v)
         {
-            case 0: for (int i : kicks[b]) if (i >= 0) on (i, 1.0f); break;
+            case 0: for (int bar = 0; bar < 2; ++bar) for (int i : kicks[b]) if (i >= 0) on (bar * 32 + i, 1.0f); break;
             case 1:
             {
-                on (8, 1.0f); on (24, 1.0f);
-                on (r.nextBool() ? 14 : 18, 0.3f, 0.8f);               // a ghost note or two
-                on (r.nextBool() ? 30 : 4, 0.25f, 0.6f);
-                // the fill: the last few steps roll, getting louder and climbing a little
-                const int len = 3 + r.nextInt (4);
-                for (int j = 0; j < len; ++j) on (31 - len + 1 + j, 0.55f + 0.45f * (float) j / (float) len, 0.9f, j >= len - 2 ? 3 : 2, (float) j * 0.75f);
+                const int ghost = r.nextBool() ? 14 : 18;
+                for (int bar = 0; bar < 2; ++bar) { on (bar * 32 + 8, 1.0f); on (bar * 32 + 24, 1.0f); on (bar * 32 + ghost, 0.3f); }
+                const int len = 4 + r.nextInt (3);                      // the fill, only at the end of bar 2
+                for (int k = 0; k < len; ++k) on (63 - len + 1 + k, 0.55f + 0.45f * (float) k / (float) len, 1.0f, k >= len - 2 ? 3 : 2, (float) k * 0.5f);
                 break;
             }
-            case 2: t.rate = 1; t.length = 16; for (int i = 0; i < 16; ++i) on (i, i % 2 ? 0.4f : 0.65f, 0.95f, i == 15 && r.nextBool() ? 3 : 1); break;   // steady hats
-            case 6: for (int i : { 0, 20 }) on (i, 0.7f); break;                                                                                   // a hard kick doubling the main ones
-            default:  // the dirty layers: a couple of hits a bar, in time
-                t.length = v == 7 ? 16 : 32;
-                for (int i = 0; i < 1 + r.nextInt (2); ++i) on (2 * r.nextInt (t.length / 2), 0.55f, 0.6f, r.nextFloat() < 0.3f ? 2 : 1);
-                break;
+            case 2: t.rate = 1; t.length = 16; for (int i = 0; i < 16; ++i) on (i, i % 2 ? 0.4f : 0.65f); break;   // even hats
+            case 3: for (int bar = 0; bar < 2; ++bar) { on (bar * 32 + 8, 0.6f); on (bar * 32 + 24, 0.6f); } break;   // the snap doubles the snare: a fatter backbeat
+            case 6: on (0, 0.75f); on (32, 0.75f); break;                                                         // the hard kick on the one
+            case 7: on (0, 0.6f); break;                                                                          // a crash of noise every two bars
+            default: t.rate = 1; t.length = 32; for (int i = 2; i < 32; i += 4) on (i, 0.35f); break;             // dirt on the off-beats, quiet and even
         }
         return;
     }
