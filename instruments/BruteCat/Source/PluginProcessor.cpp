@@ -1,0 +1,785 @@
+#include "ProEditor.h"
+#include "PluginProcessor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
+#include "PluginEditor.h"
+#include "ScaledEditor.h"
+
+using namespace juce;
+using namespace brute;
+
+StringArray BruteCatProcessor::styleNames() { return { "Hardstyle", "Gabber", "Industrial", "Trap", "Phonk", "Breakcore", "Aphex" }; }
+StringArray BruteCatProcessor::perfNames()  { return { "STUTTER 1/4", "STUTTER 1/8", "STUTTER 1/16", "STUTTER 1/32", "TAPE STOP", "SWEEP", "REVERSE", "BRUTALIZE" }; }
+
+//==============================================================================
+AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
+{
+    AudioProcessorValueTreeState::ParameterLayout layout;
+    auto pct = [] (float v, int) { return String (roundToInt (v * 100)) + " %"; };
+    auto fl = [&layout] (const String& id, const String& name, float lo, float hi, float def, std::function<String (float, int)> txt)
+    { layout.add (std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, NormalisableRange<float> (lo, hi), def, AudioParameterFloatAttributes().withStringFromValueFunction (txt))); };
+    auto ch = [&layout] (const String& id, const String& name, const StringArray& items, int def)
+    { layout.add (std::make_unique<AudioParameterChoice> (ParameterID { id, 1 }, name, items, def)); };
+
+    for (int v = 0; v < numVoices; ++v)
+    {
+        const String n = "Voice " + String (v + 1) + " ";
+        ch (vid (v, "engine"), n + "Engine", engineNames(), v % numEngines);
+        fl (vid (v, "pitch"), n + "Pitch", -24, 24, 0, [] (float x, int) { return (x > 0 ? "+" : "") + String (x, 1) + " st"; });
+        fl (vid (v, "decay"), n + "Decay", 0, 1, 0.5f, [] (float x, int) { const float s = 0.025f * std::pow (240.0f, x); return s < 1 ? String (roundToInt (s * 1000)) + " ms" : String (s, 2) + " s"; });
+        fl (vid (v, "tone"), n + "Tone", 0, 1, 0.5f, pct);
+        fl (vid (v, "char"), n + "Character", 0, 1, 0.5f, pct);
+        fl (vid (v, "blend"), n + "Synth/Sample", 0, 1, 0, [] (float x, int) { return String (roundToInt ((1 - x) * 100)) + " / " + String (roundToInt (x * 100)); });
+        ch (vid (v, "smp"), n + "Sample", sampleNames(), v % numBuiltIn);
+        ch (vid (v, "smode"), n + "Sample Mode", sampleModeNames(), 0);
+        fl (vid (v, "start"), n + "Sample Start", 0, 1, 0, pct);
+        ch (vid (v, "filter"), n + "Filter", filterNames(), 0);
+        fl (vid (v, "cut"), n + "Cutoff", 0, 1, 1, [] (float x, int) { const float hz = 20.0f * std::pow (1000.0f, x); return hz >= 1000 ? String (hz / 1000, 1) + " kHz" : String (roundToInt (hz)) + " Hz"; });
+        fl (vid (v, "reso"), n + "Resonance", 0, 0.95f, 0.1f, pct);
+        ch (vid (v, "drv"), n + "Drive Type", driveNames(), 0);
+        fl (vid (v, "drvamt"), n + "Drive", 0, 1, 0, pct);
+        fl (vid (v, "pan"), n + "Pan", -1, 1, 0, [] (float x, int) { return std::abs (x) < 0.01f ? String ("C") : (x < 0 ? "L" : "R") + String (roundToInt (std::abs (x) * 100)); });
+        fl (vid (v, "level"), n + "Level", 0, 1, 0.8f, pct);
+        fl (vid (v, "dly"), n + "Delay Send", 0, 1, 0, pct);
+        fl (vid (v, "rev"), n + "Reverb Send", 0, 1, 0, pct);
+        ch (vid (v, "choke"), n + "Choke Group", StringArray { "none", "1", "2", "3", "4" }, 0);
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { vid (v, "mute"), 1 }, n + "Mute", false));
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { vid (v, "solo"), 1 }, n + "Solo", false));
+    }
+    ch ("style", "Style", styleNames(), 0);
+    fl ("swing", "Swing", 0, 0.75f, 0, pct);
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "play", 1 }, "Play (own clock)", false));
+    fl ("tempo", "Tempo (own clock)", 60, 240, 150, [] (float x, int) { return String (roundToInt (x)) + " BPM"; });
+    fl ("brutal", "Brutal", 0, 1, 0.35f, pct);
+    fl ("human", "Human", 0, 1, 0.45f, pct);
+    ch ("clip", "Clip Mode", StringArray { "Soft", "Hard", "Fold" }, 0);
+    fl ("pump", "Pump", 0, 1, 0, pct);
+    ch ("dlytime", "Delay Time", StringArray { "1/16", "1/8", "1/8 dotted", "1/4", "1/8 triplet" }, 1);
+    fl ("dlyfb", "Delay Feedback", 0, 0.95f, 0.45f, pct);
+    fl ("revsize", "Reverb Size", 0, 1, 0.5f, pct);
+    fl ("volume", "Volume", -30, 6, -3, [] (float x, int) { return String (x, 1) + " dB"; });
+    return layout;
+}
+
+//==============================================================================
+const std::vector<BruteCatProcessor::Preset>& BruteCatProcessor::presets()
+{
+    static const std::vector<Preset> list {
+        { "Raw Anthem",          "HARDSTYLE",  Hardstyle,  11, 150 },
+        { "Reverse Bass Rave",   "HARDSTYLE",  Hardstyle,  23, 155 },
+        { "Rotterdam Terror",    "GABBER",     Gabber,     31, 190 },
+        { "Thunderdome",         "GABBER",     Gabber,     47, 175 },
+        { "Warehouse 4AM",       "INDUSTRIAL", Industrial, 53, 132 },
+        { "Rust and Rumble",     "INDUSTRIAL", Industrial, 61, 138 },
+        { "Atlanta Night",       "TRAP",       Trap,       71, 140 },
+        { "Drill Bounce",        "TRAP",       Trap,       79, 144 },
+        { "Drift Phonk",         "PHONK",      Phonk,      83, 135 },
+        { "Cowbell Cult",        "PHONK",      Phonk,      97, 128 },
+        { "Amen Shredder",       "BREAKCORE",  Breakcore, 101, 180 },
+        { "Pills and Breaks",    "BREAKCORE",  Breakcore, 113, 172 },
+        { "Drukqs Machine",      "APHEX",      Aphex,     127, 160 },
+        { "Ventolin Hands",      "APHEX",      Aphex,     131, 128 },
+        { "Polymeter Garden",    "APHEX",      Aphex,     149, 110 },
+    };
+    return list;
+}
+int BruteCatProcessor::getNumPrograms() { return (int) presets().size(); }
+const String BruteCatProcessor::getProgramName (int i) { return isPositiveAndBelow (i, getNumPrograms()) ? String (presets()[(size_t) i].name) : String(); }
+
+void BruteCatProcessor::setParam (const String& id, float value)
+{
+    if (auto* r = apvts.getParameter (id)) r->setValueNotifyingHost (r->convertTo0to1 (value));
+}
+
+void BruteCatProcessor::applyPreset (int index)
+{
+    if (! isPositiveAndBelow (index, getNumPrograms())) return;
+    const auto& pr = presets()[(size_t) index];
+    Random r (pr.seed);
+    setParam ("style", (float) pr.style);
+    setParam ("tempo", pr.tempo);
+    makeKit (pr.style, r);
+    for (int pat = 0; pat < numPatterns; ++pat)
+        for (int v = 0; v < numVoices; ++v)
+        {
+            Random lr (pr.seed * 1000 + pat * 17 + v);
+            makeLane (patterns[(size_t) pat].tracks[(size_t) v], v, pr.style, lr);
+        }
+    currentPreset = index;
+}
+
+//==============================================================================
+// ---- the styles: which engine plays which role, and how ----
+namespace
+{
+    struct Role { int engine; float pitch, decay, tone, ch, blend; int smp, smode; int drv; float drvamt, cut; int filter; float pan, level, dly, rev; int choke; };
+    // a kit is 8 roles; values are a starting point, the random generator varies them
+    Role roleFor (int style, int v)
+    {
+        switch (style)
+        {
+            case BruteCatProcessor::Hardstyle: { static const Role k[8] {
+                { HardKick,  -2, 0.55f, 0.55f, 0.55f, 0.25f, 0, 0, Tube, 0.5f, 1, 0, 0, 1.0f, 0, 0.05f, 0 },
+                { Clap,       0, 0.45f, 0.5f,  0.5f,  0,    3, 0, Tape, 0.3f, 1, 0, 0, 0.75f, 0, 0.35f, 0 },
+                { HatClosed,  0, 0.15f, 0.6f,  0.4f,  0,    0, 0, Tube, 0.1f, 1, 0, -0.25f, 0.45f, 0, 0.1f, 1 },
+                { HatOpen,    0, 0.4f,  0.6f,  0.4f,  0,    0, 0, Tube, 0.1f, 1, 0, 0.25f, 0.45f, 0, 0.15f, 1 },
+                { Snare,      0, 0.35f, 0.6f,  0.6f,  0,    3, 0, Tape, 0.3f, 1, 0, 0, 0.6f, 0.1f, 0.3f, 0 },
+                { Screech,    0, 0.6f,  0.6f,  0.6f,  0,    0, 0, Fold, 0.4f, 0.75f, 1, 0, 0.5f, 0.3f, 0.3f, 0 },
+                { NoiseHit,  12, 0.7f,  0.5f,  0.7f,  0,    0, 0, Tube, 0.2f, 1, 0, 0, 0.35f, 0.2f, 0.5f, 0 },
+                { Zap,        0, 0.3f,  0.6f,  0.5f,  0,    0, 0, Tube, 0.2f, 1, 0, 0.4f, 0.4f, 0.4f, 0.2f, 0 } }; return k[v]; }
+            case BruteCatProcessor::Gabber: { static const Role k[8] {
+                { HardKick,  -1, 0.45f, 0.7f,  0.9f,  0.2f, 1, 0, Fold, 0.6f, 1, 0, 0, 1.0f, 0, 0.0f, 0 },
+                { HatClosed,  0, 0.12f, 0.7f,  0.6f,  0,    0, 0, Crush, 0.3f, 1, 0, -0.3f, 0.4f, 0, 0.1f, 1 },
+                { Clap,       0, 0.4f,  0.6f,  0.7f,  0,    3, 0, HardClip, 0.5f, 1, 0, 0, 0.7f, 0, 0.3f, 0 },
+                { HatOpen,    0, 0.35f, 0.7f,  0.5f,  0,    0, 0, Crush, 0.3f, 1, 0, 0.3f, 0.4f, 0, 0.1f, 1 },
+                { Snare,      0, 0.3f,  0.7f,  0.7f,  0,    3, 0, HardClip, 0.5f, 1, 0, 0, 0.6f, 0, 0.2f, 0 },
+                { Metal,      0, 0.4f,  0.5f,  0.8f,  0,    0, 0, Fold, 0.5f, 1, 0, 0.2f, 0.45f, 0.3f, 0.2f, 0 },
+                { Glitch,    12, 0.25f, 0.4f,  0.7f,  0.3f, 3, 2, RateCrush, 0.5f, 1, 0, -0.2f, 0.4f, 0.2f, 0, 0 },
+                { NoiseHit,   0, 0.6f,  0.6f,  0.8f,  0,    0, 0, Tube, 0.4f, 1, 0, 0, 0.35f, 0.2f, 0.4f, 0 } }; return k[v]; }
+            case BruteCatProcessor::Industrial: { static const Role k[8] {
+                { RumbleKick, -3, 0.6f, 0.45f, 0.6f,  0,    2, 0, Tape, 0.5f, 1, 0, 0, 1.0f, 0, 0.15f, 0 },
+                { Metal,      -5, 0.35f, 0.4f, 0.7f,  0.3f, 2, 2, Tube, 0.4f, 0.8f, 3, -0.3f, 0.55f, 0.35f, 0.4f, 0 },
+                { HatClosed,  0, 0.15f, 0.4f,  0.7f,  0,    0, 0, Tape, 0.3f, 1, 0, 0.3f, 0.4f, 0, 0.2f, 1 },
+                { Clap,       -3, 0.5f, 0.35f, 0.5f,  0,    3, 0, Tape, 0.4f, 1, 0, 0, 0.6f, 0.2f, 0.6f, 0 },
+                { NoiseHit,   -5, 0.4f, 0.3f,  0.6f,  0.4f, 8, 3, Crush, 0.3f, 1, 0, 0.2f, 0.45f, 0.3f, 0.3f, 0 },
+                { FmPerc,     0, 0.3f,  0.3f,  0.6f,  0,    0, 0, Tube, 0.3f, 1, 0, -0.4f, 0.45f, 0.4f, 0.3f, 0 },
+                { Tom,        -7, 0.5f, 0.3f,  0.5f,  0,    0, 0, Tape, 0.5f, 1, 0, 0.3f, 0.5f, 0.2f, 0.4f, 0 },
+                { HatOpen,    -2, 0.5f, 0.35f, 0.7f,  0,    0, 0, Tape, 0.3f, 1, 0, -0.2f, 0.35f, 0, 0.3f, 1 } }; return k[v]; }
+            case BruteCatProcessor::Trap: { static const Role k[8] {
+                { Bass808,    -7, 0.75f, 0.4f, 0.5f,  0,    0, 0, Tube, 0.35f, 1, 0, 0, 1.0f, 0, 0, 0 },
+                { Snare,      2, 0.35f, 0.7f,  0.6f,  0,    3, 0, Tape, 0.25f, 1, 0, 0, 0.75f, 0, 0.25f, 0 },
+                { Clap,       0, 0.4f,  0.6f,  0.4f,  0,    3, 0, Tape, 0.2f, 1, 0, 0, 0.6f, 0, 0.3f, 0 },
+                { HatClosed,  3, 0.1f,  0.8f,  0.3f,  0,    0, 0, Tube, 0.0f, 1, 0, 0.15f, 0.4f, 0, 0.05f, 1 },
+                { HatOpen,    3, 0.35f, 0.8f,  0.3f,  0,    0, 0, Tube, 0.0f, 1, 0, -0.2f, 0.35f, 0, 0.1f, 1 },
+                { Rim,        0, 0.2f,  0.5f,  0.5f,  0,    0, 0, Tube, 0.1f, 1, 0, 0.3f, 0.4f, 0.3f, 0.2f, 0 },
+                { Kick808,    0, 0.3f,  0.6f,  0.5f,  0,    0, 0, Tube, 0.3f, 1, 0, 0, 0.8f, 0, 0, 0 },
+                { FmPerc,     12, 0.25f, 0.5f, 0.4f,  0,    0, 0, Tube, 0.1f, 1, 0, -0.4f, 0.35f, 0.5f, 0.3f, 0 } }; return k[v]; }
+            case BruteCatProcessor::Phonk: { static const Role k[8] {
+                { Kick808,    -2, 0.45f, 0.6f, 0.6f,  0,    0, 0, Tube, 0.4f, 1, 0, 0, 1.0f, 0, 0, 0 },
+                { Bass808,    -5, 0.65f, 0.6f, 0.6f,  0,    0, 0, Tube, 0.5f, 1, 0, 0, 0.85f, 0, 0, 0 },
+                { Cowbell,    0, 0.45f, 0.5f,  0.4f,  0,    0, 0, Tape, 0.4f, 0.75f, 1, 0.2f, 0.6f, 0.3f, 0.25f, 0 },
+                { Snare,      0, 0.35f, 0.6f,  0.7f,  0,    3, 0, Tape, 0.35f, 1, 0, 0, 0.7f, 0, 0.3f, 0 },
+                { HatClosed,  0, 0.12f, 0.6f,  0.4f,  0,    0, 0, Crush, 0.2f, 1, 0, 0.2f, 0.4f, 0, 0.1f, 1 },
+                { Clap,       0, 0.4f,  0.5f,  0.5f,  0,    3, 0, Tape, 0.3f, 1, 0, 0, 0.55f, 0, 0.3f, 0 },
+                { Stab,       0, 0.4f,  0.5f,  0.3f,  0.3f, 3, 3, Tape, 0.4f, 0.7f, 1, -0.2f, 0.4f, 0.3f, 0.35f, 0 },
+                { HatOpen,    0, 0.35f, 0.6f,  0.4f,  0,    0, 0, Crush, 0.2f, 1, 0, -0.2f, 0.35f, 0, 0.1f, 1 } }; return k[v]; }
+            case BruteCatProcessor::Breakcore: { static const Role k[8] {
+                { Kick808,    0, 0.3f,  0.6f,  0.4f,  0,    0, 0, Tube, 0.4f, 1, 0, 0, 0.95f, 0, 0.05f, 0 },
+                { Snare,      2, 0.3f,  0.7f,  0.5f,  0,    3, 0, HardClip, 0.4f, 1, 0, 0, 0.8f, 0, 0.2f, 0 },
+                { HatClosed,  0, 0.1f,  0.7f,  0.5f,  0,    0, 0, Crush, 0.2f, 1, 0, 0.3f, 0.4f, 0, 0.05f, 1 },
+                { Glitch,     0, 0.25f, 0.4f,  0.8f,  0.4f, 3, 2, RateCrush, 0.4f, 1, 0, -0.3f, 0.45f, 0.2f, 0.1f, 0 },
+                { HardKick,   0, 0.35f, 0.6f,  0.7f,  0,    0, 0, Fold, 0.5f, 1, 0, 0, 0.7f, 0, 0, 0 },
+                { Clap,       0, 0.35f, 0.6f,  0.6f,  0,    3, 0, Tape, 0.3f, 1, 0, 0, 0.55f, 0.2f, 0.4f, 0 },
+                { Zap,        0, 0.2f,  0.7f,  0.4f,  0,    0, 0, Tube, 0.3f, 1, 0, 0.4f, 0.4f, 0.4f, 0.2f, 0 },
+                { NoiseHit,   0, 0.3f,  0.6f,  0.6f,  0.5f, 1, 1, Crush, 0.5f, 1, 0, -0.2f, 0.4f, 0, 0.3f, 0 } }; return k[v]; }
+            default: { static const Role k[8] {   // Aphex: clean little machines going wrong in beautiful ways
+                { Kick808,    0, 0.35f, 0.4f,  0.4f,  0,    0, 0, Tape, 0.2f, 1, 0, 0, 0.9f, 0, 0.1f, 0 },
+                { Snare,      4, 0.25f, 0.8f,  0.4f,  0,    3, 0, Tape, 0.2f, 1, 0, 0.1f, 0.7f, 0.1f, 0.25f, 0 },
+                { Glitch,     0, 0.2f,  0.5f,  0.6f,  0,    0, 0, Crush, 0.2f, 1, 0, -0.4f, 0.45f, 0.3f, 0.2f, 0 },
+                { FmPerc,     7, 0.2f,  0.6f,  0.5f,  0,    0, 0, Tube, 0.1f, 1, 0, 0.4f, 0.45f, 0.35f, 0.3f, 0 },
+                { HatClosed,  5, 0.08f, 0.8f,  0.3f,  0,    0, 0, Tube, 0.0f, 1, 0, 0.2f, 0.35f, 0, 0.15f, 1 },
+                { Rim,        0, 0.15f, 0.6f,  0.5f,  0,    0, 0, Tube, 0.1f, 1, 0, -0.3f, 0.4f, 0.4f, 0.3f, 0 },
+                { Stab,       0, 0.3f,  0.5f,  0.6f,  0,    0, 0, Tape, 0.2f, 0.8f, 1, 0, 0.35f, 0.4f, 0.45f, 0 },
+                { Zap,        12, 0.15f, 0.5f, 0.6f,  0,    0, 0, Tube, 0.1f, 1, 0, 0.3f, 0.3f, 0.5f, 0.3f, 0 } }; return k[v]; }
+        }
+    }
+}
+
+void BruteCatProcessor::makeSound (int v, int style, Random& r)
+{
+    const auto k = roleFor (style, v);
+    auto vary = [&r] (float x, float amt) { return jlimit (0.0f, 1.0f, x + (r.nextFloat() * 2 - 1) * amt); };
+    setParam (vid (v, "engine"), (float) k.engine);
+    setParam (vid (v, "pitch"), k.pitch + (float) (r.nextInt (5) - 2));
+    setParam (vid (v, "decay"), vary (k.decay, 0.08f));
+    setParam (vid (v, "tone"), vary (k.tone, 0.2f));
+    setParam (vid (v, "char"), vary (k.ch, 0.2f));
+    setParam (vid (v, "blend"), k.blend > 0 ? vary (k.blend, 0.15f) : 0.0f);
+    setParam (vid (v, "smp"), (float) k.smp);
+    setParam (vid (v, "smode"), (float) k.smode);
+    setParam (vid (v, "start"), 0);
+    setParam (vid (v, "filter"), (float) k.filter);
+    setParam (vid (v, "cut"), k.filter ? vary (k.cut, 0.1f) : 1.0f);
+    setParam (vid (v, "reso"), k.filter ? vary (0.3f, 0.2f) : 0.1f);
+    setParam (vid (v, "drv"), (float) k.drv);
+    setParam (vid (v, "drvamt"), vary (k.drvamt, 0.12f));
+    setParam (vid (v, "pan"), k.pan);
+    setParam (vid (v, "level"), k.level);
+    setParam (vid (v, "dly"), k.dly);
+    setParam (vid (v, "rev"), k.rev);
+    setParam (vid (v, "choke"), (float) k.choke);
+}
+
+void BruteCatProcessor::makeKit (int style, Random& r)
+{
+    for (int v = 0; v < numVoices; ++v) makeSound (v, style, r);
+    const float brutal[numStyles] { 0.55f, 0.8f, 0.5f, 0.3f, 0.45f, 0.6f, 0.25f };
+    const float pump[numStyles]   { 0.35f, 0.2f, 0.4f, 0.0f, 0.15f, 0.0f, 0.0f };
+    const int clip[numStyles]     { 1, 2, 0, 0, 0, 1, 0 };
+    setParam ("brutal", brutal[style]); setParam ("pump", pump[style]); setParam ("clip", (float) clip[style]);
+    setParam ("swing", style == Trap || style == Phonk ? 0.15f : style == Aphex ? r.nextFloat() * 0.3f : 0.0f);
+    for (int v = 0; v < numVoices; ++v) { setParam (vid (v, "mute"), 0); setParam (vid (v, "solo"), 0); }
+}
+
+void BruteCatProcessor::makeLane (Track& t, int v, int style, Random& r)
+{
+    for (auto& s : t.steps) s = Step();
+    t.length = 16; t.rate = 1;
+    const auto k = roleFor (style, v);
+    auto on = [&t] (int i, float vel = 0.85f, float prob = 1.0f, int rat = 1, float pitch = 0) { auto& s = t.steps[(size_t) (i % maxSteps)]; s.on = true; s.vel = vel; s.prob = prob; s.ratchet = rat; s.pitch = pitch; };
+    const bool fourFloor = style == Hardstyle || style == Gabber || style == Industrial;
+    const int e = k.engine;
+    if (e == HardKick || e == RumbleKick || (e == Kick808 && fourFloor))
+    {
+        if (fourFloor) { for (int i = 0; i < 16; i += 4) on (i, 1.0f); if (style == Gabber && r.nextBool()) on (14, 0.8f); if (style == Industrial && r.nextBool()) on (r.nextBool() ? 7 : 11, 0.6f, 0.7f); }
+        else if (style == Breakcore) { t.length = 32; t.rate = 0; static const int amen[] { 0, 4, 10, 18, 20, 26 }; for (int i : amen) on (i, 1.0f); for (int i = 0; i < 4; ++i) on (r.nextInt (32), 0.8f, 0.5f, 1 + r.nextInt (3)); }
+        else { on (0, 1.0f); on (r.nextBool() ? 10 : 7, 0.85f); if (r.nextBool()) on (13, 0.7f, 0.6f); }
+    }
+    else if (e == Kick808)   // trap/phonk/aphex kick
+    {
+        on (0, 1.0f); on (r.nextBool() ? 6 : 7, 0.8f); if (r.nextBool()) on (10, 0.9f);
+        if (style == Aphex) { t.length = 15 + r.nextInt (3); t.rate = r.nextBool() ? 0 : 1; for (int i = 0; i < 3; ++i) on (r.nextInt (t.length), 0.7f, 0.6f, 1 + r.nextInt (2)); }
+    }
+    else if (e == Bass808)
+    {
+        static const float notes[] { 0, 0, 3, 5, 7, -2, 0, 10 };
+        on (0, 1.0f, 1, 1, 0); on (r.nextBool() ? 6 : 7, 0.9f, 1, 1, notes[r.nextInt (8)]); on (10, 0.9f, 1, 1, notes[r.nextInt (8)]);
+        if (r.nextBool()) on (14, 0.7f, 0.7f, 1, notes[r.nextInt (8)]);
+    }
+    else if (e == Snare || e == Clap)
+    {
+        if (style == Trap || style == Phonk) { t.length = 16; on (8, 1.0f); if (e == Clap && r.nextBool()) on (8, 0.8f); if (r.nextBool()) on (15, 0.5f, 0.5f); }
+        else if (style == Breakcore) { t.length = 32; t.rate = 0; static const int amen[] { 8, 14, 24, 30 }; for (int i : amen) on (i, 1.0f); for (int i = 0; i < 6; ++i) on (r.nextInt (32), 0.6f + r.nextFloat() * 0.3f, 0.6f, 1 + r.nextInt (4)); }
+        else if (style == Aphex) { t.length = 16; on (4, 0.9f); on (12, 0.9f); for (int i = 0; i < 5; ++i) on (r.nextInt (16), 0.5f, 0.5f, 2 + r.nextInt (3), (float) (r.nextInt (13) - 6)); t.rate = 0; t.length = 32; }
+        else { on (4, 1.0f); on (12, 1.0f); if (style == Gabber || r.nextBool()) on (r.nextBool() ? 15 : 7, 0.6f, 0.6f, r.nextBool() ? 2 : 1); }
+    }
+    else if (e == HatClosed)
+    {
+        if (style == Trap || style == Phonk)
+        {
+            for (int i = 0; i < 16; i += 2) on (i, 0.6f + (i % 4 == 0 ? 0.2f : 0.0f));
+            for (int i = 0; i < 3; ++i) on (r.nextInt (16), 0.55f, 1, 2 + r.nextInt (3));   // the rolls
+        }
+        else if (style == Aphex || style == Breakcore) { t.rate = 0; t.length = 32; for (int i = 0; i < 32; ++i) if (r.nextFloat() < 0.55f) on (i, 0.4f + r.nextFloat() * 0.4f, 0.8f, r.nextFloat() < 0.15f ? 2 : 1); }
+        else { for (int i = 2; i < 16; i += 4) on (i, 0.85f); if (style == Industrial) for (int i = 0; i < 16; ++i) if (! t.steps[(size_t) i].on && r.nextFloat() < 0.4f) on (i, 0.4f, 0.8f); }
+    }
+    else if (e == HatOpen)
+    {
+        if (fourFloor) { for (int i = 2; i < 16; i += 4) if (r.nextFloat() < 0.5f) on (i, 0.7f); }
+        else { on (r.nextBool() ? 6 : 14, 0.7f); }
+    }
+    else if (e == Cowbell)
+    {
+        static const float mel[] { 0, 0, 3, 7, 5, 10, 12, -2 };
+        for (int i = 0; i < 16; ++i) if (r.nextFloat() < 0.45f) on (i, 0.8f, 1, 1, mel[r.nextInt (8)]);
+    }
+    else if (e == Screech || e == Stab)
+    {
+        static const float riff[] { 0, 0, 3, 5, 7, -2, 12 };
+        if (style == Hardstyle) { for (int i : { 2, 6, 10, 14 }) on (i, 0.9f, 1, 1, riff[r.nextInt (7)]); }   // the off-beat screech
+        else { t.length = r.nextBool() ? 12 : 16; for (int i = 0; i < 3 + r.nextInt (3); ++i) on (r.nextInt (t.length), 0.7f, 0.8f, 1, riff[r.nextInt (7)]); }
+    }
+    else   // perc, metal, glitch, zap, rim, noise, tom: sparse, odd and alive
+    {
+        const bool chaos = style == Breakcore || style == Aphex;
+        if (chaos) { t.length = 5 + r.nextInt (12); t.rate = r.nextInt (3) == 0 ? 0 : 1; }
+        else t.length = r.nextBool() ? 16 : 32;
+        const int hits = 1 + r.nextInt (chaos ? 6 : 4);
+        for (int i = 0; i < hits; ++i) on (r.nextInt (t.length), 0.5f + r.nextFloat() * 0.4f, chaos ? 0.7f : 0.85f, chaos && r.nextBool() ? 2 + r.nextInt (3) : 1,
+                                           chaos ? (float) (r.nextInt (25) - 12) : 0.0f);
+    }
+}
+
+void BruteCatProcessor::diceSound (int v)  { Random r; makeSound (v, roundToInt (p ("style")), r); currentPreset = -1; }
+void BruteCatProcessor::diceRhythm (int v) { Random r; makeLane (track (v), v, roundToInt (p ("style")), r); currentPreset = -1; }
+void BruteCatProcessor::diceBeat()
+{
+    Random r;
+    const int style = roundToInt (p ("style"));
+    makeKit (style, r);
+    for (int v = 0; v < numVoices; ++v) makeLane (track (v), v, style, r);
+    static const float lo[numStyles] { 145, 170, 126, 130, 125, 165, 95 }, hi[numStyles] { 158, 200, 142, 150, 145, 190, 175 };
+    setParam ("tempo", lo[style] + r.nextFloat() * (hi[style] - lo[style]));
+    currentPreset = -1;
+}
+
+void BruteCatProcessor::euclid (int v, int hits, int rotate)
+{
+    auto& t = track (v);
+    const int n = t.length;
+    hits = jlimit (0, n, hits);
+    for (int i = 0; i < n; ++i)
+    {
+        const bool on = hits > 0 && ((i * hits) % n) < hits;    // Bresenham: hits spread as evenly as possible
+        auto& s = t.steps[(size_t) ((i + rotate) % n)];
+        s.on = on; if (on && s.vel <= 0.01f) s.vel = 0.8f;
+    }
+    currentPreset = -1;
+}
+
+void BruteCatProcessor::clearLane (int v) { for (auto& s : track (v).steps) s = Step(); }
+
+bool BruteCatProcessor::loadUserSample (int v, const File& f)
+{
+    AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<AudioFormatReader> reader (fm.createReaderFor (f));
+    if (reader == nullptr || reader->lengthInSamples < 64) return false;
+    const int len = (int) jmin<int64> (reader->lengthInSamples, (int64) (reader->sampleRate * 20.0));
+    AudioBuffer<float> buf ((int) jmin (2u, reader->numChannels), len);
+    reader->read (&buf, 0, len, 0, true, buf.getNumChannels() > 1);
+    auto smp = std::make_shared<Sample>();
+    smp->rate = reader->sampleRate;
+    smp->data.assign ((size_t) len, 0.0f);
+    for (int ch = 0; ch < buf.getNumChannels(); ++ch) for (int i = 0; i < len; ++i) smp->data[(size_t) i] += buf.getSample (ch, i) / (float) buf.getNumChannels();
+    { const SpinLock::ScopedLockType sl (sampleLock); userSamples[(size_t) v] = smp; }
+    userSamplePath[(size_t) v] = f.getFullPathName();
+    setParam (vid (v, "smp"), (float) numBuiltIn);
+    if (p (vid (v, "blend")) < 0.5f) setParam (vid (v, "blend"), 1.0f);
+    return true;
+}
+
+//==============================================================================
+BruteCatProcessor::BruteCatProcessor()
+    : AudioProcessor (BusesProperties().withOutput ("Output", AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "PARAMS", createLayout())
+{
+    for (auto& s : playStep) s = -1;
+    for (auto& m : voiceMeter) m = 0.0f;
+    for (auto& h : perfHeld) h = false;
+    applyPreset (0);
+}
+
+bool BruteCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    if (! layouts.getMainInputChannelSet().isDisabled()) return false;
+    return layouts.getMainOutputChannelSet() == AudioChannelSet::stereo();
+}
+
+void BruteCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    sr = sampleRate;
+    for (auto& v : voices) v.prepare (sampleRate);
+    delayBus.setSize (2, samplesPerBlock, false, true, true);
+    reverbBus.setSize (2, samplesPerBlock, false, true, true);
+    dlyL.assign ((size_t) (sr * 2.5), 0.0f); dlyR.assign (dlyL.size(), 0.0f); dlyPos = 0;
+    static const float ms[fdnLines] { 31.3f, 37.1f, 41.9f, 47.3f, 53.9f, 59.1f, 67.3f, 73.7f };
+    for (int i = 0; i < fdnLines; ++i) { fdn[i].assign ((size_t) (ms[i] * 0.001f * 2.4f * sr) + 4, 0.0f); fdnPos[i] = 0; fdnLP[i] = 0; }
+    ringL.assign ((size_t) (sr * 4.0), 0.0f); ringR.assign (ringL.size(), 0.0f); ringPos = 0;
+    limiter.prepare (sampleRate);
+    lastPpq = -1; internalPpq = 0;
+}
+
+VoiceSettings BruteCatProcessor::settingsFor (int v) const
+{
+    VoiceSettings s;
+    s.engine = roundToInt (p (vid (v, "engine"))); s.pitch = p (vid (v, "pitch")); s.decay = p (vid (v, "decay"));
+    s.tone = p (vid (v, "tone")); s.character = p (vid (v, "char")); s.blend = p (vid (v, "blend"));
+    s.sampleMode = roundToInt (p (vid (v, "smode"))); s.sampleStart = p (vid (v, "start"));
+    s.filter = roundToInt (p (vid (v, "filter"))); s.cutoff = p (vid (v, "cut")); s.reso = p (vid (v, "reso"));
+    s.drive = roundToInt (p (vid (v, "drv"))); s.driveAmt = p (vid (v, "drvamt"));
+    s.pan = p (vid (v, "pan")); s.level = p (vid (v, "level")); s.delaySend = p (vid (v, "dly")); s.reverbSend = p (vid (v, "rev"));
+    s.choke = roundToInt (p (vid (v, "choke")));
+    return s;
+}
+
+void BruteCatProcessor::triggerVoice (int v, float vel, float pitch)
+{
+    auto s = settingsFor (v);
+    // HUMAN: no two hits are the same - like a drummer, or an old machine with warm, drifting parts
+    const float hu = p ("human");
+    if (hu > 0.001f)
+    {
+        auto wob = [this] { float x = 0; for (int i = 0; i < 3; ++i) x += rng.nextFloat(); return (x - 1.5f) / 1.5f; };   // soft, mostly small
+        pitch   += wob() * hu * 0.25f;                        // up to a quarter semitone
+        s.decay  = jlimit (0.0f, 1.0f, s.decay + wob() * hu * 0.04f);
+        s.tone   = jlimit (0.0f, 1.0f, s.tone + wob() * hu * 0.06f);
+        s.character = jlimit (0.0f, 1.0f, s.character + wob() * hu * 0.05f);
+        s.cutoff = jlimit (0.0f, 1.0f, s.cutoff + wob() * hu * 0.03f);
+        s.pan    = jlimit (-1.0f, 1.0f, s.pan + wob() * hu * 0.06f);
+        s.sampleStart = jlimit (0.0f, 1.0f, s.sampleStart + std::abs (wob()) * hu * 0.004f);
+        vel      = jlimit (0.05f, 1.0f, vel * (1.0f + wob() * hu * 0.12f));
+    }
+    if (s.choke > 0)
+        for (int o = 0; o < numVoices; ++o)
+            if (o != v && roundToInt (p (vid (o, "choke"))) == s.choke) voices[(size_t) o].choke();
+    const Sample* smp = nullptr;
+    const int si = roundToInt (p (vid (v, "smp")));
+    if (si < numBuiltIn) smp = &builtInSample (si);
+    else { const SpinLock::ScopedTryLockType sl (sampleLock); if (sl.isLocked()) smp = userSamples[(size_t) v].get(); }
+    voices[(size_t) v].trigger (s, vel, pitch, smp, ++hitSeed * 2654435761u);
+    if (v == 0) pumpEnv = 1.0f;   // the sidechain follows voice 1 (the kick)
+}
+
+//==============================================================================
+void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
+{
+    ScopedNoDenormals noDenormals;
+    modWheel.process (midi);
+    mergeComputerKeyboard (midi, buffer.getNumSamples());
+    midiLearn.processMidi (midi);
+    const int n = buffer.getNumSamples();
+    buffer.clear();
+    if (delayBus.getNumSamples() < n) { delayBus.setSize (2, n, false, false, true); reverbBus.setSize (2, n, false, false, true); }
+    delayBus.clear(); reverbBus.clear();
+
+    // ---- the clock: the host's when it plays, else our own PLAY button ----
+    double bpm = p ("tempo"), ppqStart = 0; bool playing = false;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+        {
+            if (pos->getIsPlaying()) { playing = true; ppqStart = pos->getPpqPosition().orFallback (0.0); if (auto b = pos->getBpm()) bpm = *b; }
+        }
+    if (! playing && p ("play") > 0.5f) { playing = true; ppqStart = internalPpq; }
+    const double ppqPerSample = bpm / 60.0 / sr;
+    const double ppqEnd = ppqStart + ppqPerSample * n;
+    if (playing) internalPpq = ppqEnd; else internalPpq = 0;
+    if (playing && (! wasPlaying || std::abs (ppqStart - lastPpq) > 0.01)) { /* jumped: nothing special, the grid is absolute */ }
+    wasPlaying = playing; lastPpq = ppqEnd;
+
+    // pattern switches happen on the bar
+    if (const int q = queuedPattern.load(); q >= 0 && playing)
+        if (std::floor (ppqStart / 4.0) != std::floor (ppqEnd / 4.0) || ! wasPlaying) { playPattern = q; queuedPattern = -1; }
+    if (! playing && queuedPattern.load() >= 0) { playPattern = queuedPattern.load(); queuedPattern = -1; }
+
+    // ---- what happens in this block, sample-accurately ----
+    struct Ev { int at; int voice; float vel, pitch; };
+    std::vector<Ev> events; events.reserve (64);
+    bool anySolo = false;
+    for (int v = 0; v < numVoices; ++v) anySolo |= p (vid (v, "solo")) > 0.5f;
+    if (playing)
+    {
+        const auto& pat = patterns[(size_t) playPattern.load()];
+        const float swing = p ("swing");
+        static const double rates[5] { 0.125, 0.25, 0.5, 1.0 / 6.0, 1.0 / 3.0 };
+        for (int v = 0; v < numVoices; ++v)
+        {
+            const auto& tr = pat.tracks[(size_t) v];
+            const double len = rates[jlimit (0, 4, tr.rate)];
+            const int L = jlimit (1, maxSteps, tr.length);
+            const bool audible = ! (p (vid (v, "mute")) > 0.5f) && (! anySolo || p (vid (v, "solo")) > 0.5f);
+            const int64 k0 = (int64) std::floor (ppqStart / len) - 1, k1 = (int64) std::floor (ppqEnd / len) + 1;
+            for (int64 k = k0; k <= k1; ++k)
+            {
+                if (k < 0) continue;
+                const auto& st = tr.steps[(size_t) (k % L)];
+                if (! st.on) continue;
+                const double base = (double) k * len + ((k & 1) ? swing * len * 0.5 : 0.0) + st.nudge * len * 0.5;
+                const int rat = jlimit (1, 4, st.ratchet);
+                for (int j = 0; j < rat; ++j)
+                {
+                    const double at = base + len * j / rat;
+                    if (at < ppqStart || at >= ppqEnd) continue;
+                    if (j == 0 && rng.nextFloat() > st.prob) break;     // the dice decide this step (all its ratchets)
+                    // HUMAN timing: a few milliseconds early or late (never before the block starts)
+                    const int jitter = (int) ((rng.nextFloat() * 2.0f - 1.0f) * p ("human") * 0.006 * sr);
+                    if (audible) events.push_back ({ jlimit (0, n - 1, (int) ((at - ppqStart) / ppqPerSample) + jmax (0, jitter)), v, st.vel * (j == 0 ? 1.0f : 0.62f + rng.nextFloat() * 0.2f), st.pitch });
+                }
+            }
+            playStep[(size_t) v] = (int) ((int64) std::floor (ppqStart / len) % L);
+        }
+    }
+    else for (auto& s : playStep) s = -1;
+
+    // live: MIDI and the pads
+    for (const auto meta : midi)
+    {
+        const auto m = meta.getMessage();
+        const int note = m.getNoteNumber();
+        if (m.isNoteOn() && note >= 36 && note < 36 + numVoices) events.push_back ({ meta.samplePosition, note - 36, m.getFloatVelocity(), 0.0f });
+        else if (note >= 48 && note < 48 + numPerf)
+        {
+            if (m.isNoteOn()) perfHeld[(size_t) (note - 48)] = true;
+            else if (m.isNoteOff()) perfHeld[(size_t) (note - 48)] = false;
+        }
+    }
+    {
+        const SpinLock::ScopedTryLockType sl (padLock);
+        if (sl.isLocked()) { for (auto& h : padHits) events.push_back ({ 0, h.first, h.second, 0.0f }); padHits.clear(); }
+    }
+    std::sort (events.begin(), events.end(), [] (const Ev& a, const Ev& b) { return a.at < b.at; });
+
+    // ---- render the voices between the events ----
+    float* L = buffer.getWritePointer (0); float* R = buffer.getWritePointer (1);
+    float* dL = delayBus.getWritePointer (0); float* dR = delayBus.getWritePointer (1);
+    float* rL = reverbBus.getWritePointer (0); float* rR = reverbBus.getWritePointer (1);
+    int pos = 0; size_t ei = 0;
+    while (pos < n)
+    {
+        const int next = ei < events.size() ? jmax (pos, events[ei].at) : n;
+        if (next > pos) for (auto& v : voices) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, next - pos);
+        pos = next;
+        while (ei < events.size() && events[ei].at <= pos) { triggerVoice (events[ei].voice, events[ei].vel, events[ei].pitch); ++ei; }
+        if (ei >= events.size() && pos < n) { for (auto& v : voices) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, n - pos); pos = n; }
+    }
+    for (int v = 0; v < numVoices; ++v) voiceMeter[(size_t) v] = voices[(size_t) v].meter;
+
+    master (buffer, n, bpm);
+}
+
+//==============================================================================
+void BruteCatProcessor::master (AudioBuffer<float>& buffer, int n, double bpm)
+{
+    float* L = buffer.getWritePointer (0); float* R = buffer.getWritePointer (1);
+    const double beat = 60.0 / bpm * sr;
+
+    // ---- delay bus: tempo-synced ping-pong ----
+    {
+        static const double mult[5] { 0.25, 0.5, 0.75, 1.0, 1.0 / 3.0 };
+        const int d = jlimit (1, (int) dlyL.size() - 1, (int) (beat * mult[jlimit (0, 4, roundToInt (p ("dlytime")))]));
+        const float fb = p ("dlyfb");
+        const int len = (int) dlyL.size();
+        const float* iL = delayBus.getReadPointer (0); const float* iR = delayBus.getReadPointer (1);
+        for (int i = 0; i < n; ++i)
+        {
+            const int rp = (dlyPos - d + len) % len;
+            const float oL = dlyL[(size_t) rp], oR = dlyR[(size_t) rp];
+            dlyL[(size_t) dlyPos] = std::tanh (iL[i] + oR * fb);   // cross-feedback: ping-pong, a little warm
+            dlyR[(size_t) dlyPos] = std::tanh (iR[i] + oL * fb);
+            if (++dlyPos >= len) dlyPos = 0;
+            L[i] += oL; R[i] += oR;
+        }
+    }
+    // ---- reverb bus: an 8-line FDN ----
+    {
+        const float size = p ("revsize");
+        const float rt = 0.6f + size * 5.0f;
+        const float* iL = reverbBus.getReadPointer (0); const float* iR = reverbBus.getReadPointer (1);
+        int lenN[fdnLines]; float gn[fdnLines];
+        for (int k = 0; k < fdnLines; ++k)
+        {
+            lenN[k] = jlimit (8, (int) fdn[k].size() - 1, (int) ((float) (fdn[k].size() - 4) * (0.45f + 0.55f * size)));
+            gn[k] = std::pow (10.0f, -3.0f * (float) lenN[k] / (rt * (float) sr));
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            float o[fdnLines];
+            for (int k = 0; k < fdnLines; ++k)
+            {
+                const int len = (int) fdn[k].size();
+                o[k] = fdn[k][(size_t) ((fdnPos[k] - lenN[k] + len) % len)];
+                fdnLP[k] += (o[k] - fdnLP[k]) * 0.6f;
+                o[k] = fdnLP[k] * gn[k];
+            }
+            for (int h = 1; h < fdnLines; h <<= 1)
+                for (int a = 0; a < fdnLines; a += h << 1)
+                    for (int b = a; b < a + h; ++b) { const float x = o[b], y = o[b + h]; o[b] = x + y; o[b + h] = x - y; }
+            float wl = 0, wr = 0;
+            for (int k = 0; k < fdnLines; ++k)
+            {
+                const float y = o[k] * 0.35355f;
+                const int len = (int) fdn[k].size();
+                fdn[k][(size_t) fdnPos[k]] = y + ((k & 1) ? iR[i] : iL[i]) * 0.4f;
+                if (++fdnPos[k] >= len) fdnPos[k] = 0;
+                if (k & 1) wr += y; else wl += y;
+            }
+            L[i] += wl * 0.5f; R[i] += wr * 0.5f;
+        }
+    }
+
+    // ---- performance effects: they play with the last 4 seconds ----
+    {
+        int want = -1;
+        for (int k = 0; k < numPerf; ++k) if (perfHeld[(size_t) k].load()) { want = k; break; }
+        const int rlen = (int) ringL.size();
+        for (int i = 0; i < n; ++i) { ringL[(size_t) ringPos] = L[i]; ringR[(size_t) ringPos] = R[i]; if (++ringPos >= rlen) ringPos = 0; }
+        if (want != perfActive)
+        {
+            perfActive = want;
+            perfStart = (ringPos - n + rlen) % rlen;     // where this block began
+            perfRead = 0; perfRate = 1; perfCount = 0;
+            if (want < 0) sweepCut = 1.0f;
+        }
+        if (perfActive >= 0 && perfActive <= 3)          // stutter: loop a slice of what just played
+        {
+            const int sliceLen = jmax (64, (int) (beat * (1.0 / (1 << perfActive))));
+            const int origin = (perfStart - sliceLen + rlen) % rlen;
+            for (int i = 0; i < n; ++i)
+            {
+                const int k = perfCount % sliceLen;
+                const float fade = jmin (1.0f, (float) jmin (k, sliceLen - k) / 64.0f);
+                L[i] = ringL[(size_t) ((origin + k) % rlen)] * fade; R[i] = ringR[(size_t) ((origin + k) % rlen)] * fade;
+                ++perfCount;
+            }
+        }
+        else if (perfActive == 4)                         // tape stop: everything slows down to nothing over a beat
+        {
+            for (int i = 0; i < n; ++i)
+            {
+                perfRate = jmax (0.0, perfRate - 1.0 / beat);
+                const double rp = (double) perfStart + perfRead;
+                const int i0 = (int) std::floor (rp); const float f = (float) (rp - i0);
+                const int a = ((i0 % rlen) + rlen) % rlen, b = (a + 1) % rlen;
+                L[i] = (ringL[(size_t) a] + (ringL[(size_t) b] - ringL[(size_t) a]) * f) * (float) jmin (1.0, perfRate * 4.0);
+                R[i] = (ringR[(size_t) a] + (ringR[(size_t) b] - ringR[(size_t) a]) * f) * (float) jmin (1.0, perfRate * 4.0);
+                perfRead += perfRate;
+            }
+        }
+        else if (perfActive == 6)                         // reverse: play the last beat backwards
+        {
+            const int sliceLen = (int) beat;
+            for (int i = 0; i < n; ++i)
+            {
+                const int k = perfCount % sliceLen;
+                const int idx = ((perfStart - k) % rlen + rlen) % rlen;
+                const float fade = jmin (1.0f, (float) jmin (k, sliceLen - k) / 64.0f);
+                L[i] = ringL[(size_t) idx] * fade; R[i] = ringR[(size_t) idx] * fade;
+                ++perfCount;
+            }
+        }
+        if (perfActive == 5) sweepCut = jmax (0.0f, sweepCut - (float) n / (float) (beat * 2.0));
+        if (sweepCut < 0.999f)                           // sweep: a low-pass closing over two beats
+        {
+            const float hz = 120.0f * std::pow (160.0f, sweepCut);
+            const float g = std::tan (MathConstants<float>::pi * jmin (hz, (float) sr * 0.45f) / (float) sr), k = 0.6f;
+            for (int c = 0; c < 2; ++c)
+            {
+                float* x = c ? R : L; float& s1 = sweepState[c][0]; float& s2 = sweepState[c][1];
+                for (int i = 0; i < n; ++i)
+                {
+                    const float a1 = 1.0f / (1.0f + g * (g + k)), v3 = x[i] - s2, v1 = a1 * s1 + g * a1 * v3, v2 = s2 + g * v1;
+                    s1 = 2 * v1 - s1; s2 = 2 * v2 - s2; x[i] = v2;
+                }
+            }
+        }
+    }
+
+    // ---- pump: duck everything with voice 1 (the kick) ----
+    const float pump = p ("pump");
+    const float pumpRel = (float) (1.0 / (beat * 0.45));
+    // ---- BRUTAL: 3 bands squashed up and down (like OTT), saturated, then clipped ----
+    const float brutal = jmin (1.0f, p ("brutal") + (perfActive == 7 ? 0.6f : 0.0f));
+    const int clipMode = roundToInt (p ("clip"));
+    const float gLo = std::tan (MathConstants<float>::pi * 150.0f / (float) sr), gHi = std::tan (MathConstants<float>::pi * 2500.0f / (float) sr);
+    const float att = std::exp (-1.0f / (0.003f * (float) sr)), rel = std::exp (-1.0f / (0.08f * (float) sr));
+    const float vol = Decibels::decibelsToGain (p ("volume"));
+    const float humanNoise = p ("human") * 0.0004f;
+    for (int i = 0; i < n; ++i)
+    {
+        const float duck = 1.0f - pump * 0.85f * pumpEnv * pumpEnv;
+        pumpEnv = jmax (0.0f, pumpEnv - pumpRel);
+        float x[2] { L[i] * duck, R[i] * duck };
+        if (brutal > 0.001f)
+        {
+            // split into low / mid / high with two one-pole pairs (simple and phase-friendly enough for a crusher)
+            float lo[2], mid[2], hi[2];
+            for (int c = 0; c < 2; ++c)
+            {
+                xo[c][0] += gLo / (1 + gLo) * 2.0f * (x[c] - xo[c][0]); lo[c] = xo[c][0];
+                xo[c][1] += gHi / (1 + gHi) * 2.0f * (x[c] - xo[c][1]); hi[c] = x[c] - xo[c][1];
+                mid[c] = x[c] - lo[c] - hi[c];
+            }
+            float* bands[3] { lo, mid, hi };
+            float out[2] { 0, 0 };
+            const float target[3] { 0.35f, 0.22f, 0.14f };
+            for (int b = 0; b < 3; ++b)
+            {
+                const float level = jmax (std::abs (bands[b][0]), std::abs (bands[b][1]));
+                bandEnv[b] = level > bandEnv[b] ? att * bandEnv[b] + (1 - att) * level : rel * bandEnv[b] + (1 - rel) * level;
+                // up AND down towards the target: quiet tails come up, peaks come down
+                const float gain = std::pow (target[b] / jmax (0.002f, bandEnv[b]), brutal * 0.7f);
+                for (int c = 0; c < 2; ++c) out[c] += bands[b][c] * jmin (gain, 1.0f + brutal * 15.0f);
+            }
+            const float drive = 1.0f + brutal * 3.0f;
+            for (int c = 0; c < 2; ++c) x[c] = x[c] * (1.0f - brutal) + std::tanh (out[c] * drive) * brutal * 1.1f;
+        }
+        if (humanNoise > 0) for (int c = 0; c < 2; ++c) x[c] += (rng.nextFloat() * 2 - 1) * humanNoise;   // the hiss of a real machine
+        for (int c = 0; c < 2; ++c)
+        {
+            float v = x[c] * vol;
+            if (clipMode == 0)      v = std::tanh (v * 1.2f) / std::tanh (1.2f);
+            else if (clipMode == 1) v = jlimit (-0.95f, 0.95f, v * 1.1f);
+            else                    v = std::sin (jlimit (-3.0f, 3.0f, v * 1.3f) * MathConstants<float>::halfPi) * 0.95f;   // fold: past the top it comes back down
+            x[c] = v;
+        }
+        L[i] = x[0]; R[i] = x[1];
+    }
+    limiter.process (L, R, n);
+}
+
+//==============================================================================
+void BruteCatProcessor::getStateInformation (MemoryBlock& destData)
+{
+    ValueTree root ("BRUTECAT");
+    root.setProperty ("preset", currentPreset.load(), nullptr);
+    root.setProperty ("pattern", playPattern.load(), nullptr);
+    root.appendChild (apvts.copyState(), nullptr);
+    root.appendChild (midiLearn.toValueTree(), nullptr);
+    ValueTree pats ("PATTERNS");
+    for (auto& pat : patterns)
+    {
+        ValueTree pt ("P");
+        for (auto& tr : pat.tracks)
+        {
+            ValueTree tt ("T");
+            tt.setProperty ("len", tr.length, nullptr); tt.setProperty ("rate", tr.rate, nullptr);
+            String steps;
+            for (int i = 0; i < maxSteps; ++i)
+            {
+                const auto& s = tr.steps[(size_t) i];
+                if (! s.on) continue;
+                steps << i << ":" << String (s.vel, 2) << ":" << String (s.prob, 2) << ":" << s.ratchet << ":" << String (s.pitch, 1) << ":" << String (s.nudge, 2) << ";";
+            }
+            tt.setProperty ("steps", steps, nullptr);
+            pt.appendChild (tt, nullptr);
+        }
+        pats.appendChild (pt, nullptr);
+    }
+    root.appendChild (pats, nullptr);
+    ValueTree us ("SAMPLES");
+    for (int v = 0; v < numVoices; ++v) us.setProperty ("v" + String (v), userSamplePath[(size_t) v], nullptr);
+    root.appendChild (us, nullptr);
+    if (auto xml = root.createXml()) copyXmlToBinary (*xml, destData);
+}
+
+void BruteCatProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr) return;
+    const auto root = ValueTree::fromXml (*xml);
+    if (! root.hasType ("BRUTECAT")) return;
+    currentPreset = (int) root.getProperty ("preset", -1);
+    playPattern = editPattern = jlimit (0, numPatterns - 1, (int) root.getProperty ("pattern", 0));
+    const auto params = root.getChildWithName (apvts.state.getType());
+    if (params.isValid()) apvts.replaceState (params);
+    const auto learn = root.getChildWithName (cat::MidiLearnManager::treeId);
+    if (learn.isValid()) midiLearn.fromValueTree (learn);
+    const auto pats = root.getChildWithName ("PATTERNS");
+    for (int pi = 0; pi < jmin (numPatterns, pats.getNumChildren()); ++pi)
+        for (int v = 0; v < jmin (numVoices, pats.getChild (pi).getNumChildren()); ++v)
+        {
+            const auto tt = pats.getChild (pi).getChild (v);
+            auto& tr = patterns[(size_t) pi].tracks[(size_t) v];
+            for (auto& s : tr.steps) s = Step();
+            tr.length = jlimit (1, maxSteps, (int) tt.getProperty ("len", 16)); tr.rate = jlimit (0, 4, (int) tt.getProperty ("rate", 1));
+            for (auto& tok : StringArray::fromTokens (tt.getProperty ("steps").toString(), ";", ""))
+            {
+                auto f = StringArray::fromTokens (tok, ":", "");
+                if (f.size() < 6) continue;
+                const int i = f[0].getIntValue();
+                if (! isPositiveAndBelow (i, maxSteps)) continue;
+                auto& s = tr.steps[(size_t) i];
+                s.on = true; s.vel = f[1].getFloatValue(); s.prob = f[2].getFloatValue(); s.ratchet = jlimit (1, 4, f[3].getIntValue());
+                s.pitch = f[4].getFloatValue(); s.nudge = f[5].getFloatValue();
+            }
+        }
+    const auto us = root.getChildWithName ("SAMPLES");
+    for (int v = 0; v < numVoices; ++v)
+    {
+        userSamplePath[(size_t) v] = us.getProperty ("v" + String (v), "").toString();
+        if (userSamplePath[(size_t) v].isNotEmpty())
+        {
+            const float keepBlend = p (vid (v, "blend")); const float keepSmp = p (vid (v, "smp"));
+            if (! loadUserSample (v, File (userSamplePath[(size_t) v]))) userSamplePath[(size_t) v] = {};
+            setParam (vid (v, "blend"), keepBlend); setParam (vid (v, "smp"), keepSmp);
+        }
+    }
+}
+
+AudioProcessorEditor* BruteCatProcessor::createEditor()
+{
+    return new cat::ScaledEditor (*this, std::make_unique<BruteCatEditor> (*this), "Brute-Cat");
+}
+
+AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return cat::makePlugin<BruteCatProcessor>();
+}

@@ -1,0 +1,62 @@
+#pragma once
+
+#include "PluginProcessor.h"
+#include "CatLookAndFeel.h"
+#include "CatWidgets.h"
+#include "PresetBar.h"
+
+/** The 8 lanes: a label strip (name, mute, solo, length, rate, dice) and the step grid. One component, painted by hand. */
+class LaneGrid : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    enum Mode { Trig, Velocity, Probability, Ratchet, Pitch, Nudge };
+    LaneGrid (BruteCatProcessor&, std::function<void (int)> onSelect);
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    int mode = Trig, page = 0, selected = 0;
+    static constexpr int labelW = 250;
+private:
+    struct Hit { int lane = -1, step = -1, button = -1; };
+    Hit hitTest (juce::Point<int>) const;
+    juce::Rectangle<int> laneRect (int lane) const;
+    juce::Rectangle<int> stepRect (int lane, int step) const;
+    juce::Rectangle<int> button (int lane, int b) const;     // 0 play, 1 M, 2 S, 3 len-, 4 len+, 5 rate, 6 dice
+    void setFromY (int lane, int step, int y);
+    BruteCatProcessor& processor;
+    std::function<void (int)> onSelect;
+    bool dragPaint = false, dragValue = false; int dragLane = -1;
+};
+
+class BruteCatEditor : public juce::Component, private juce::Timer
+{
+public:
+    explicit BruteCatEditor (BruteCatProcessor&);
+    ~BruteCatEditor() override;
+    void paint (juce::Graphics&) override;
+    void resized() override;
+private:
+    void timerCallback() override;
+    void selectVoice (int v);
+    BruteCatProcessor& processor;
+    cat::CatLookAndFeel laf;
+    cat::PresetBar presetBar { processor.presetManager, "" };
+    LaneGrid grid;
+    std::unique_ptr<cat::ParamCombo> style;
+    std::unique_ptr<cat::ParamToggle> play;
+    juce::TextButton diceBeat { "DICE BEAT" };
+    juce::OwnedArray<juce::TextButton> patternButtons, modeButtons, pageButtons, perfButtons;
+    juce::TextButton copyButton { "COPY >" };
+    // master
+    juce::OwnedArray<cat::Knob> masterKnobs;
+    std::unique_ptr<cat::ParamCombo> clipMode, delayTime;
+    // the selected voice
+    juce::OwnedArray<cat::Knob> voiceKnobs;
+    juce::OwnedArray<cat::ParamCombo> voiceCombos;
+    juce::TextButton loadSample { "LOAD SAMPLE" }, diceSound { "DICE SOUND" }, euclidButton { "EUCLID" }, clearButton { "CLEAR" };
+    juce::Slider euclidHits, euclidRot;
+    std::unique_ptr<juce::FileChooser> chooser;
+    int voice = 0;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BruteCatEditor)
+};

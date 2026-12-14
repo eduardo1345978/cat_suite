@@ -1,0 +1,126 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "ComputerKeyboard.h"
+#include "SafetyLimiter.h"
+#include "PresetBar.h"
+#include "MidiLearn.h"
+#include "ModWheel.h"
+#include "BruteVoice.h"
+#include <array>
+
+/*  Brute-Cat: an 8-voice drum machine. Every voice = a synth engine blended with a sampler, drive, filter, sends.
+    A step sequencer with velocity, probability, ratchets, pitch per step, nudge, per-lane length and rate, swing,
+    8 patterns, euclid and DICE. A BRUTAL master (3-band OTT-style squash + saturation + clipper, sidechain pump),
+    delay and reverb buses, and performance effects (stutter, tape stop, filter sweep, reverse, brutalize).
+    MIDI: C1..G1 (36..43) play the voices, C2..G2 (48..55) hold the performance effects.
+*/
+class BruteCatProcessor : public juce::AudioProcessor, public cat::ComputerKeyboardTarget
+{
+public:
+    static constexpr int numVoices = 8, maxSteps = 64, numPatterns = 8, numPerf = 8;
+    cat::ModWheel modWheel { *this, "brutal", 0.0f, 1.0f };   // MOD WHEEL (CC 1) and aftertouch -> BRUTAL
+
+    struct Step { bool on = false; float vel = 0.8f, prob = 1.0f; int ratchet = 1; float pitch = 0.0f, nudge = 0.0f; };
+    struct Track { std::array<Step, maxSteps> steps; int length = 16; int rate = 1; };   // rate: 0 1/32, 1 1/16, 2 1/8, 3 1/16T, 4 1/8T
+    struct Pattern { std::array<Track, numVoices> tracks; };
+    enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, numStyles };
+    static juce::StringArray styleNames();
+    static juce::StringArray perfNames();
+
+    BruteCatProcessor();
+    ~BruteCatProcessor() override = default;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout&) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlock;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "Brute-Cat"; }
+    bool acceptsMidi() const override  { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 4.0; }
+
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return juce::jmax (0, currentPreset.load()); }
+    void setCurrentProgram (int i) override { applyPreset (i); }
+    const juce::String getProgramName (int i) override;
+    void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    // ---- presets: a style and a seed make a whole kit and beat ----
+    struct Preset { const char* name; const char* category; int style; int seed; float tempo; };
+    static const std::vector<Preset>& presets();
+    void applyPreset (int index);
+    std::atomic<int> currentPreset { 0 };
+
+    // ---- message thread: editing ----
+    Pattern& pattern (int i) { return patterns[(size_t) juce::jlimit (0, numPatterns - 1, i)]; }
+    Track& track (int voice) { return pattern (editPattern.load()).tracks[(size_t) juce::jlimit (0, numVoices - 1, voice)]; }
+    void diceSound (int voice);                       // a new sound for one voice, in the current style
+    void diceRhythm (int voice);                      // a new rhythm for one lane
+    void diceBeat();                                  // everything new: kit, every lane, tempo
+    void euclid (int voice, int hits, int rotate);
+    void clearLane (int voice);
+    void copyPattern (int from, int to) { pattern (to) = pattern (from); }
+    bool loadUserSample (int voice, const juce::File&);
+    void hit (int voice, float vel = 0.9f) { const juce::SpinLock::ScopedLockType sl (padLock); padHits.push_back ({ voice, vel }); }
+    void setPerf (int i, bool on) { perfHeld[(size_t) juce::jlimit (0, numPerf - 1, i)] = on; }
+
+    std::atomic<int> playPattern { 0 }, editPattern { 0 }, queuedPattern { -1 };
+    std::array<std::atomic<int>, numVoices> playStep {};   // the step each lane is on (for the UI), -1 stopped
+    std::array<std::atomic<float>, numVoices> voiceMeter {};
+    std::array<std::atomic<bool>, numPerf> perfHeld {};
+    std::array<juce::String, numVoices> userSamplePath;
+
+    juce::AudioProcessorValueTreeState apvts;
+    cat::MidiLearnManager midiLearn { *this };
+    juce::MidiKeyboardState& keyboard = keyboardState;
+    cat::PresetManager presetManager { *this, "Brute-Cat",
+        { [] { juce::StringArray n; for (auto& p : presets()) n.add (p.name); return n; },
+          [this] (int i) { applyPreset (i); }, [this] { return currentPreset.load(); } } };
+
+    static juce::String vid (int v, const char* name) { return "v" + juce::String (v + 1) + "_" + name; }
+    float p (const juce::String& id) const { return apvts.getRawParameterValue (id)->load(); }
+
+private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    void setParam (const juce::String& id, float value);
+    void makeKit (int style, juce::Random&);
+    void makeSound (int voice, int style, juce::Random&);
+    void makeLane (Track&, int voice, int style, juce::Random&);
+    brute::VoiceSettings settingsFor (int v) const;
+    void triggerVoice (int v, float vel, float pitch);
+    void master (juce::AudioBuffer<float>&, int n, double bpm);
+
+    std::array<Pattern, numPatterns> patterns;
+    std::array<brute::Voice, numVoices> voices;
+    std::array<std::shared_ptr<brute::Sample>, numVoices> userSamples;
+    juce::SpinLock padLock, sampleLock;
+    std::vector<std::pair<int, float>> padHits;
+    juce::Random rng;
+    double sr = 44100.0, internalPpq = 0.0, lastPpq = -1.0;
+    bool wasPlaying = false;
+    uint32_t hitSeed = 1;
+
+    // buses and master
+    juce::AudioBuffer<float> delayBus, reverbBus;
+    std::vector<float> dlyL, dlyR; int dlyPos = 0;
+    static constexpr int fdnLines = 8;
+    std::vector<float> fdn[fdnLines]; int fdnPos[fdnLines] {}; float fdnLP[fdnLines] {};
+    float pumpEnv = 0;
+    struct Band { float env = 0; };
+    float xo[2][4] {};                 // crossover filter states
+    float bandEnv[3] {};
+    // performance
+    std::vector<float> ringL, ringR; int ringPos = 0;
+    int perfActive = -1; int perfStart = 0; double perfRead = 0, perfRate = 1; int perfCount = 0;
+    float sweepState[2][2] {}, sweepCut = 1.0f;
+    cat::SafetyLimiter limiter;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BruteCatProcessor)
+};
