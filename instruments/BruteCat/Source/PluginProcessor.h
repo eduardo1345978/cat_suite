@@ -24,7 +24,7 @@ public:
     struct Step { bool on = false; float vel = 0.8f, prob = 1.0f; int ratchet = 1; float pitch = 0.0f, nudge = 0.0f; };
     struct Track { std::array<Step, maxSteps> steps; int length = 16; int rate = 1; };   // rate: 0 1/32, 1 1/16, 2 1/8, 3 1/16T, 4 1/8T
     struct Pattern { std::array<Track, numVoices> tracks; };
-    enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, LoFi, DrillBass, numStyles };
+    enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, LoFi, DrillBass, CleanIDM, numStyles };
     static juce::StringArray styleNames();
     static juce::StringArray perfNames();
 
