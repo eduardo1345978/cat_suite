@@ -57,6 +57,7 @@ private:
     juce::TextButton loadSample { "LOAD SAMPLE" }, diceSound { "DICE SOUND" }, euclidButton { "EUCLID" }, clearButton { "CLEAR" };
     juce::Slider euclidHits, euclidRot;
     juce::ComboBox library;
+    std::vector<std::pair<int, juce::String>> sectionLabels;
     std::unique_ptr<juce::FileChooser> chooser;
     int voice = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BruteCatEditor)

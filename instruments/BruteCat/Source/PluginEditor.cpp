@@ -4,7 +4,7 @@ using namespace juce;
 
 namespace
 {
-    constexpr int W = 1320, H = 860;
+    constexpr int W = 1400, H = 1000; constexpr int LH = 68;   // lane height
     const Colour bg      (0xff0c0c0e);
     const Colour surface (0xff151519);
     const Colour line    (0xff2a2a31);
@@ -15,7 +15,7 @@ namespace
     const Colour laneCol[8] { Colour (0xffff3b2f), Colour (0xffff8a2f), Colour (0xffffd23f), Colour (0xff9be35a),
                               Colour (0xff3fd0c9), Colour (0xff5aa2ff), Colour (0xffb07bff), Colour (0xffff5fb0) };
     const char* rateNames[5] { "1/32", "1/16", "1/8", "1/16T", "1/8T" };
-    const Rectangle<int> gridArea (16, 120, 900, 8 * 54), voiceArea (930, 120, 374, 432), masterArea (16, 566, 1288, 150), perfArea (16, 726, 1288, 118);
+    const Rectangle<int> gridArea (16, 108, 956, 8 * LH), voiceArea (984, 108, 400, 8 * LH - 4), masterArea (16, 664, 1368, 150), perfArea (16, 824, 1368, 160);
 }
 
 //==============================================================================
@@ -25,31 +25,31 @@ LaneGrid::LaneGrid (BruteCatProcessor& p, std::function<void (int)> sel) : proce
                 "The left strip: play the voice, Mute, Solo, lane length, step rate and DICE for a new rhythm.");
 }
 
-Rectangle<int> LaneGrid::laneRect (int lane) const { return { 0, lane * 54, getWidth(), 50 }; }
+Rectangle<int> LaneGrid::laneRect (int lane) const { return { 0, lane * LH, getWidth(), LH - 4 }; }
 Rectangle<int> LaneGrid::stepRect (int lane, int step) const
 {
-    const int x0 = labelW + 8, w = (getWidth() - x0) / 16;
-    return { x0 + step * w + (step / 4) * 0, lane * 54 + 2, w - 3, 46 };
+    const int x0 = labelW + 10, gap = 8, w = (getWidth() - x0 - 3 * gap) / 16;   // a little gap after every beat
+    return { x0 + step * w + (step / 4) * gap, lane * LH + 2, w - 3, LH - 8 };
 }
 Rectangle<int> LaneGrid::button (int lane, int b) const
 {
-    const int y = lane * 54 + 26;
+    const int y = lane * LH + 26;
     switch (b)
     {
-        case 0: return { 6, lane * 54 + 6, 38, 38 };
+        case 0: return { 6, lane * LH + 6, 38, 38 };
         case 1: return { 112, y, 22, 20 };
         case 2: return { 136, y, 22, 20 };
         case 3: return { 162, y, 16, 20 };
         case 4: return { 202, y, 16, 20 };
-        case 5: return { 162, lane * 54 + 4, 56, 18 };
-        default: return { 222, lane * 54 + 6, 24, 38 };
+        case 5: return { 162, lane * LH + 4, 56, 18 };
+        default: return { 222, lane * LH + 6, 24, 38 };
     }
 }
 
 LaneGrid::Hit LaneGrid::hitTest (Point<int> p) const
 {
     Hit h;
-    h.lane = jlimit (0, 7, p.y / 54);
+    h.lane = jlimit (0, 7, p.y / LH);
     if (p.x < labelW)
     {
         for (int b = 0; b < 7; ++b) if (button (h.lane, b).contains (p)) { h.button = b; return h; }
@@ -72,15 +72,17 @@ void LaneGrid::paint (Graphics& g)
         // play pad with a meter
         auto pb = button (lane, 0).toFloat();
         const float m = jmin (1.0f, processor.voiceMeter[(size_t) lane].load());
-        g.setColour (c.withAlpha (0.25f + 0.75f * m)); g.fillRoundedRectangle (pb, 6.0f);
+        g.setColour (c.withAlpha (0.18f)); g.fillRoundedRectangle (pb, 6.0f);
+        g.setColour (c.withAlpha (0.6f + 0.4f * m)); g.fillRoundedRectangle (pb.withTrimmedTop (pb.getHeight() * (1.0f - jmax (0.12f, m))), 6.0f);
+        g.setColour (Colours::black.withAlpha (0.6f)); g.setFont (FontOptions (16.0f, Font::bold)); g.drawText (String (lane + 1), pb, Justification::centred);
         // name
         g.setColour (text); g.setFont (FontOptions (13.0f, Font::bold));
         const int eng = roundToInt (processor.p (BruteCatProcessor::vid (lane, "engine")));
-        g.drawText (brute::engineNames()[eng], 52, lane * 54 + 4, 108, 18, Justification::left);
+        g.drawText (brute::engineNames()[eng], 52, lane * LH + 4, 108, 18, Justification::left);
         g.setColour (dim); g.setFont (FontOptions (10.5f));
         const float blend = processor.p (BruteCatProcessor::vid (lane, "blend"));
         g.drawText (blend > 0.02f ? brute::sampleNames()[roundToInt (processor.p (BruteCatProcessor::vid (lane, "smp")))] + " " + String (roundToInt (blend * 100)) + "%" : String ("synth"),
-                    52, lane * 54 + 26, 60, 20, Justification::left);
+                    52, lane * LH + 26, 60, 20, Justification::left);
         auto smallBtn = [&g] (Rectangle<int> r, const String& t, bool on, Colour oc)
         {
             g.setColour (on ? oc : line); g.fillRoundedRectangle (r.toFloat(), 4.0f);
@@ -90,7 +92,7 @@ void LaneGrid::paint (Graphics& g)
         smallBtn (button (lane, 2), "S", processor.p (BruteCatProcessor::vid (lane, "solo")) > 0.5f, Colour (0xff4fd1ff));
         smallBtn (button (lane, 3), "-", false, c); smallBtn (button (lane, 4), "+", false, c);
         g.setColour (text); g.setFont (FontOptions (11.0f, Font::bold));
-        g.drawText (String (tr.length), 178, lane * 54 + 26, 24, 20, Justification::centred);
+        g.drawText (String (tr.length), 178, lane * LH + 26, 24, 20, Justification::centred);
         smallBtn (button (lane, 5), rateNames[jlimit (0, 4, tr.rate)], false, c);
         smallBtn (button (lane, 6), "?", false, c);
 
@@ -118,7 +120,11 @@ void LaneGrid::paint (Graphics& g)
                     default:          fill = 0.35f + 0.65f * st.vel; break;
                 }
                 const Colour sc = c.withAlpha (mode == Trig ? 0.35f + 0.65f * st.prob : 1.0f);
-                if (mode == Trig) { g.setColour (sc); g.fillRoundedRectangle (r.reduced (2.0f), 3.0f); }
+                if (mode == Trig)
+                {
+                    g.setColour (c.withAlpha (0.18f)); g.fillRoundedRectangle (r.reduced (2.0f), 3.0f);
+                    g.setColour (sc); g.fillRoundedRectangle (r.reduced (2.0f).withTrimmedTop ((r.getHeight() - 4.0f) * (1.0f - (0.35f + 0.65f * st.vel))), 3.0f);
+                }
                 else
                 {
                     g.setColour (c.withAlpha (0.25f)); g.fillRoundedRectangle (r.reduced (2.0f), 3.0f);
@@ -131,7 +137,7 @@ void LaneGrid::paint (Graphics& g)
                 if (st.prob < 0.99f && mode == Trig) tag << (tag.isEmpty() ? "" : " ") << roundToInt (st.prob * 100) << "%";
                 if (tag.isNotEmpty()) g.drawText (tag, r.reduced (2.0f), Justification::centredBottom);
             }
-            if (idx == cur) { g.setColour (Colours::white.withAlpha (0.9f)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 2.0f); }
+            if (idx == cur) { g.setColour (Colours::white.withAlpha (0.12f)); g.fillRoundedRectangle (r, 4.0f); g.setColour (Colours::white.withAlpha (0.85f)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 2.0f); }
         }
     }
 }
@@ -194,8 +200,8 @@ void LaneGrid::mouseDown (const MouseEvent& e)
 void LaneGrid::mouseDrag (const MouseEvent& e)
 {
     if (dragLane < 0) return;
-    const int x0 = labelW + 8, w = (getWidth() - x0) / 16;
-    const int s = jlimit (0, 15, (e.x - x0) / jmax (1, w)) + page * 16;
+    int s = page * 16;
+    for (int k = 0; k < 16; ++k) if (e.x >= stepRect (dragLane, k).getX() - 4) s = k + page * 16;
     if (s >= processor.track (dragLane).length) return;
     if (dragValue) setFromY (dragLane, s, e.y);
     else if (mode == Trig && e.x > labelW) { auto& st = processor.track (dragLane).steps[(size_t) s]; st.on = dragPaint; if (st.on && st.vel < 0.05f) st.vel = 0.8f; }
@@ -250,7 +256,13 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     {
         auto* b = perfButtons.add (new TextButton (BruteCatProcessor::perfNames()[i]));
         b->setTooltip ("Hold it. (MIDI: keys C2 to G2 do the same.)");
-        b->onStateChange = [this, i, b] { processor.setPerf (i, b->isDown()); };
+        b->onStateChange = [this, i, b]
+        {
+            processor.setPerf (i, b->isDown());
+            b->setColour (TextButton::buttonColourId, b->isDown() ? (i >= 7 ? blood : steel) : surface.brighter (i >= 7 ? 0.18f : 0.1f));
+            b->setColour (TextButton::textColourOffId, b->isDown() ? Colours::black : (i >= 7 ? blood.brighter (0.3f) : text));
+        };
+        if (i >= 7) b->setColour (TextButton::textColourOffId, blood.brighter (0.3f));
         b->setColour (TextButton::buttonColourId, surface.brighter (0.1f));
         addAndMakeVisible (b);
     }
@@ -374,9 +386,16 @@ void BruteCatEditor::timerCallback()
 void BruteCatEditor::paint (Graphics& g)
 {
     g.fillAll (bg);
+    g.setGradientFill (ColourGradient (blood.withAlpha (0.10f), 0, 0, Colours::transparentBlack, 0, 100, false));
+    g.fillRect (0, 0, W, 100);
     g.setColour (blood);
-    g.setFont (FontOptions (15.0f, Font::bold).withKerningFactor (0.3f));
-    g.drawText ("BRUTE-CAT", 24, 18, 160, 24, Justification::left);
+    g.setFont (FontOptions (22.0f, Font::bold).withKerningFactor (0.18f));
+    g.drawText ("BRUTE-CAT", 22, 14, 190, 32, Justification::left);
+    g.setColour (text);
+    g.setFont (FontOptions (26.0f, Font::bold));
+    g.drawText (String (roundToInt (processor.p ("tempo"))), 600, 12, 70, 34, Justification::right);
+    g.setColour (dim); g.setFont (FontOptions (11.0f, Font::bold));
+    g.drawText ("BPM", 674, 24, 40, 18, Justification::left);
     auto panel = [&g] (Rectangle<int> r, const String& t, Colour c)
     {
         g.setColour (surface); g.fillRoundedRectangle (r.toFloat(), 10.0f);
@@ -385,46 +404,65 @@ void BruteCatEditor::paint (Graphics& g)
         g.drawText (t, r.reduced (14, 7).withHeight (14), Justification::left);
     };
     panel (voiceArea, "VOICE " + String (voice + 1) + "  " + brute::engineNames()[roundToInt (processor.p (BruteCatProcessor::vid (voice, "engine")))].toUpperCase(), laneCol[voice]);
+    g.setFont (FontOptions (9.5f, Font::bold).withKerningFactor (0.15f));
+    for (auto& [y, t] : sectionLabels) { g.setColour (line); g.drawHorizontalLine (y + 6, (float) voiceArea.getX() + 70, (float) voiceArea.getRight() - 14);
+                                          g.setColour (dim); g.drawText (t, voiceArea.getX() + 14, y, 56, 12, Justification::left); }
     panel (masterArea, "MASTER", blood);
     panel (perfArea, "PERFORM  (hold)", steel);
 }
 
 void BruteCatEditor::resized()
 {
-    presetBar.setBounds (W - 24 - 400, 14, 400, 30);
-    style->setBounds (200, 14, 150, 30);
-    diceBeat.setBounds (358, 14, 120, 30);
-    play->setBounds (486, 14, 90, 30);
+    presetBar.setBounds (W - 24 - 420, 14, 420, 32);
+    style->setBounds (220, 14, 160, 32);
+    diceBeat.setBounds (388, 14, 120, 32);
+    play->setBounds (516, 14, 80, 32);
     // patterns, modes, pages
-    for (int i = 0; i < patternButtons.size(); ++i) patternButtons[i]->setBounds (16 + i * 40, 62, 36, 30);
-    copyButton.setBounds (16 + 8 * 40, 62, 70, 30);
-    for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setBounds (430 + i * 92, 62, 88, 30);
-    for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setBounds (W - 16 - (4 - i) * 64, 62, 60, 30);
+    for (int i = 0; i < patternButtons.size(); ++i) patternButtons[i]->setBounds (16 + i * 40, 62, 36, 32);
+    copyButton.setBounds (16 + 8 * 40, 62, 70, 32);
+    for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setBounds (420 + i * 96, 62, 92, 32);
+    for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setBounds (W - 16 - (4 - i) * 66, 62, 62, 32);
     grid.setBounds (gridArea);
 
-    // the voice panel
+    // the voice panel: SOURCE / SHAPE / COLOUR / MIX
+    sectionLabels.clear();
     auto r = voiceArea.reduced (14).withTrimmedTop (18);
-    auto comboRow = [&r] (Component* a, Component* b) { auto row = r.removeFromTop (30); a->setBounds (row.removeFromLeft (row.getWidth() / 2).reduced (2, 0)); b->setBounds (row.reduced (2, 0)); r.removeFromTop (6); };
-    library.setBounds (r.removeFromTop (30).reduced (2, 0)); r.removeFromTop (6);
-    if (voiceCombos.size() >= 6)
+    library.setBounds (r.removeFromTop (28)); r.removeFromTop (6);
+    auto label = [this, &r] (const char* t) { sectionLabels.push_back ({ r.getY(), t }); r.removeFromTop (13); };
+    auto knobRow = [this, &r] (std::initializer_list<int> idx, int h, Component* extra = nullptr)
     {
-        comboRow (voiceCombos[0], voiceCombos[1]);
-        comboRow (voiceCombos[2], voiceCombos[3]);
-        comboRow (voiceCombos[4], voiceCombos[5]);
+        auto row = r.removeFromTop (h);
+        const int n = (int) idx.size() + (extra ? 1 : 0);
+        const int kw = row.getWidth() / n;
+        for (int k : idx) if (k < voiceKnobs.size()) voiceKnobs[k]->setBounds (row.removeFromLeft (kw));
+        if (extra) extra->setBounds (row.withSizeKeepingCentre (kw - 4, 28));
+        r.removeFromTop (2);
+    };
+    if (voiceCombos.size() >= 6 && voiceKnobs.size() >= 13)
+    {
+        label ("SOURCE");
+        { auto row = r.removeFromTop (28); voiceCombos[0]->setBounds (row.removeFromLeft (row.getWidth() / 2).reduced (2, 0)); voiceCombos[1]->setBounds (row.reduced (2, 0)); r.removeFromTop (4); }
+        knobRow ({ 4, 5 }, 70, voiceCombos[2]);                    // blend, start + sample mode
+        label ("SHAPE");
+        knobRow ({ 0, 1, 2, 3 }, 70);                             // pitch, decay, tone, character
+        label ("COLOUR");
+        { auto row = r.removeFromTop (28); voiceCombos[3]->setBounds (row.removeFromLeft (row.getWidth() / 2).reduced (2, 0)); voiceCombos[4]->setBounds (row.reduced (2, 0)); r.removeFromTop (2); }
+        knobRow ({ 6, 7, 8 }, 70);                                // cutoff, reso, drive
+        label ("MIX");
+        knobRow ({ 9, 10, 11, 12 }, 70, voiceCombos[5]);
+        r.removeFromTop (6);          // pan, level, delay, reverb + choke
     }
-    const int kw = r.getWidth() / 5, kh = 62;
-    for (int i = 0; i < voiceKnobs.size(); ++i)
-        voiceKnobs[i]->setBounds (r.getX() + (i % 5) * kw, r.getY() + (i / 5) * kh, kw, kh);
-    auto bottom = Rectangle<int> (voiceArea.getX() + 14, voiceArea.getBottom() - 70, voiceArea.getWidth() - 28, 60);
+    auto bottom = r;
     auto b1 = bottom.removeFromTop (28);
     loadSample.setBounds (b1.removeFromLeft (b1.getWidth() / 2).reduced (2, 0)); diceSound.setBounds (b1.reduced (2, 0));
     bottom.removeFromTop (4);
-    euclidHits.setBounds (bottom.removeFromLeft (90)); euclidRot.setBounds (bottom.removeFromLeft (90));
-    euclidButton.setBounds (bottom.removeFromLeft (90).reduced (2, 0)); clearButton.setBounds (bottom.reduced (2, 0));
+    auto b2 = bottom.removeFromTop (30);
+    euclidHits.setBounds (b2.removeFromLeft (84)); euclidRot.setBounds (b2.removeFromLeft (84));
+    euclidButton.setBounds (b2.removeFromLeft (100).reduced (2, 0)); clearButton.setBounds (b2.reduced (2, 0));
 
     // master
     auto m = masterArea.reduced (14).withTrimmedTop (16);
-    for (auto* k : masterKnobs) k->setBounds (m.removeFromLeft (108));
+    for (int i = 0; i < masterKnobs.size(); ++i) masterKnobs[i]->setBounds (m.removeFromLeft (i == 0 ? 150 : 118));
     m.removeFromLeft (20);
     clipMode->setBounds (m.removeFromLeft (180).withSizeKeepingCentre (170, 30));
     delayTime->setBounds (m.removeFromLeft (180).withSizeKeepingCentre (170, 30));
