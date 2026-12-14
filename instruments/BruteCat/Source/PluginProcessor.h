@@ -18,13 +18,13 @@
 class BruteCatProcessor : public juce::AudioProcessor, public cat::ComputerKeyboardTarget
 {
 public:
-    static constexpr int numVoices = 8, maxSteps = 64, numPatterns = 8, numPerf = 8;
+    static constexpr int numVoices = 8, maxSteps = 64, numPatterns = 8, numPerf = 9;
     cat::ModWheel modWheel { *this, "brutal", 0.0f, 1.0f };   // MOD WHEEL (CC 1) and aftertouch -> BRUTAL
 
     struct Step { bool on = false; float vel = 0.8f, prob = 1.0f; int ratchet = 1; float pitch = 0.0f, nudge = 0.0f; };
     struct Track { std::array<Step, maxSteps> steps; int length = 16; int rate = 1; };   // rate: 0 1/32, 1 1/16, 2 1/8, 3 1/16T, 4 1/8T
     struct Pattern { std::array<Track, numVoices> tracks; };
-    enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, numStyles };
+    enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, LoFi, numStyles };
     static juce::StringArray styleNames();
     static juce::StringArray perfNames();
 
@@ -69,6 +69,7 @@ public:
     void clearLane (int voice);
     void copyPattern (int from, int to) { pattern (to) = pattern (from); }
     bool loadUserSample (int voice, const juce::File&);
+    void applyFlavour (int voice, int engine, int flavour);
     void hit (int voice, float vel = 0.9f) { const juce::SpinLock::ScopedLockType sl (padLock); padHits.push_back ({ voice, vel }); }
     void setPerf (int i, bool on) { perfHeld[(size_t) juce::jlimit (0, numPerf - 1, i)] = on; }
 
@@ -121,6 +122,7 @@ private:
     std::vector<float> ringL, ringR; int ringPos = 0;
     int perfActive = -1; int perfStart = 0; double perfRead = 0, perfRate = 1; int perfCount = 0;
     float sweepState[2][2] {}, sweepCut = 1.0f;
+    float destroyLast[2] {}, destroyFlip[2] { 1.0f, 1.0f };
     cat::SafetyLimiter limiter;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BruteCatProcessor)
 };

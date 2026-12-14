@@ -45,7 +45,7 @@ What is inside (folder VST3):
     Drift-Cat - an ambient machine: loops of different lengths that never repeat, drones, smear, shimmer, tape and a long room
     Pad-Cat - a pad synth with soul: warm, glass, dark and dreamy pads that are never quite the same twice
     FX-Cat - a sound-effects generator: risers, impacts, lasers, coins, wind, drones, meows and impossible noises, one per key; drag them out as WAV
-    Brute-Cat - a brutal drum machine: 8 voices (18 synth engines + a sampler), a deep step sequencer, DICE in 7 styles, a crushing master, live stutters
+    Brute-Cat - a brutal (and soft) drum machine: 8 voices (44 synth engines, 660 library sounds + a sampler), a deep step sequencer, DICE in 7 styles, a crushing master, live stutters
                  glide up forever (a Shepard spiral), or filters sweep through it; in time with the song, its own endless tone
     Negative   - a photo you can hear: a photo becomes sound (its spectrogram shows the photo),
                  exact / musical / texture, paint and write text on it, hide it in a song; an instrument, and a program (Negative.exe)

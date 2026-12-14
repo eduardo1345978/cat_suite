@@ -56,6 +56,7 @@ private:
     juce::OwnedArray<cat::ParamCombo> voiceCombos;
     juce::TextButton loadSample { "LOAD SAMPLE" }, diceSound { "DICE SOUND" }, euclidButton { "EUCLID" }, clearButton { "CLEAR" };
     juce::Slider euclidHits, euclidRot;
+    juce::ComboBox library;
     std::unique_ptr<juce::FileChooser> chooser;
     int voice = 0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BruteCatEditor)

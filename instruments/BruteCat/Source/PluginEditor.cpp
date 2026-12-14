@@ -296,6 +296,28 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     euclidRot.setRange (0, 15, 1); euclidRot.setValue (0);
     for (auto* b : { &loadSample, &diceSound, &euclidButton, &clearButton }) addAndMakeVisible (b);
 
+    // the sound library: every engine in 15 flavours, from Soft to Monster
+    library.setTextWhenNothingSelected ("SOUND LIBRARY (" + String (brute::numEngines * brute::flavours) + " sounds)");
+    library.setTooltip ("SOUND LIBRARY: every engine in 15 flavours - from Soft, Warm and Lo-fi to Rusty, Nuclear and Monster.");
+    {
+        auto engines = brute::engineNames(); auto fl = brute::flavourNames();
+        for (int e = 0; e < brute::numEngines; ++e)
+        {
+            library.addSectionHeading (engines[e]);
+            for (int f = 0; f < brute::flavours; ++f) library.addItem (engines[e] + " / " + fl[f], 1 + e * brute::flavours + f);
+        }
+    }
+    library.onChange = [this]
+    {
+        const int id = library.getSelectedId() - 1;
+        if (id < 0) return;
+        processor.applyFlavour (voice, id / brute::flavours, id % brute::flavours);
+        processor.hit (voice);
+        library.setSelectedId (0, dontSendNotification);
+        grid.repaint(); repaint();
+    };
+    addAndMakeVisible (library);
+
     setSize (W, H);
     selectVoice (0);
     startTimerHz (24);
@@ -383,13 +405,14 @@ void BruteCatEditor::resized()
     // the voice panel
     auto r = voiceArea.reduced (14).withTrimmedTop (18);
     auto comboRow = [&r] (Component* a, Component* b) { auto row = r.removeFromTop (30); a->setBounds (row.removeFromLeft (row.getWidth() / 2).reduced (2, 0)); b->setBounds (row.reduced (2, 0)); r.removeFromTop (6); };
+    library.setBounds (r.removeFromTop (30).reduced (2, 0)); r.removeFromTop (6);
     if (voiceCombos.size() >= 6)
     {
         comboRow (voiceCombos[0], voiceCombos[1]);
         comboRow (voiceCombos[2], voiceCombos[3]);
         comboRow (voiceCombos[4], voiceCombos[5]);
     }
-    const int kw = r.getWidth() / 5, kh = 70;
+    const int kw = r.getWidth() / 5, kh = 62;
     for (int i = 0; i < voiceKnobs.size(); ++i)
         voiceKnobs[i]->setBounds (r.getX() + (i % 5) * kw, r.getY() + (i / 5) * kh, kw, kh);
     auto bottom = Rectangle<int> (voiceArea.getX() + 14, voiceArea.getBottom() - 70, voiceArea.getWidth() - 28, 60);

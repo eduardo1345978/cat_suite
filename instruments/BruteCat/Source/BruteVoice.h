@@ -13,9 +13,18 @@ namespace brute
     {
         Kick808, HardKick, RumbleKick, Snare, Clap, HatClosed, HatOpen, Tom, Cowbell, Rim,
         FmPerc, Metal, Zap, NoiseHit, Glitch, Bass808, Stab, Screech,
+        Kick909, Uptempo, Zaag, Snap, Crash, Ride, Shaker, Conga, Clave, Pipe,
+        VoxChop, Hoover, Reese, Siren, Laser, Pluck, Crusher, Boom,
+        SoftKick, Brush, Kalimba, Marimba, Bongo, Tick, Woodblock, Bell,
         numEngines
     };
     juce::StringArray engineNames();
+
+    /** The sound library: every engine in 10 flavours. */
+    constexpr int flavours = 15;
+    juce::StringArray flavourNames();
+    struct Flavour { float tone, character, decay, driveAmt; int drive; int filter; float cutoff, reso, pitch; };
+    Flavour flavour (int engine, int index);
 
     enum SampleMode { Classic, PhaseWarp, Granular, Cloner };
     juce::StringArray sampleModeNames();
@@ -67,6 +76,7 @@ namespace brute
         bool active = false;
         float vel = 1, t = 0, dt = 0, baseHz = 50, env = 0, decaySec = 0.5f;
         double ph[6] {}, fmPh = 0, sPos = 0, sStep = 1;
+        float formS[2][2] {};
         float noiseLP = 0, nState1 = 0, nState2 = 0, bp1[2] {}, bp2[2] {}, hp1[2] {};
         float f1[2] {}, f2[2] {};                         // the voice filter (stereo)
         float crushHold = 0; int crushCount = 0;
