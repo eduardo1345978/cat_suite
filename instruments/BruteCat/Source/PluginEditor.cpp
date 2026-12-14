@@ -221,6 +221,9 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     play = std::make_unique<cat::ParamToggle> (processor.apvts, "play", "PLAY", &processor.midiLearn);
     play->setTooltip ("PLAY: run Brute-Cat on its own clock (in a DAW it follows the song by itself).");
     addAndMakeVisible (*style); addAndMakeVisible (*play);
+    drumsOnly = std::make_unique<cat::ParamToggle> (processor.apvts, "drumsonly", "DRUMS ONLY", &processor.midiLearn);
+    drumsOnly->setTooltip ("DRUMS ONLY: DICE and the presets leave out everything with notes (bass, bells, plucks, stabs...) - a beat that fits any song, in any key.");
+    addAndMakeVisible (*drumsOnly);
     diceBeat.setColour (TextButton::buttonColourId, blood);
     diceBeat.setColour (TextButton::textColourOffId, Colours::black);
     diceBeat.setTooltip ("DICE BEAT: a whole new kit, beat and tempo in the chosen style.");
@@ -416,7 +419,8 @@ void BruteCatEditor::resized()
     presetBar.setBounds (W - 24 - 420, 14, 420, 32);
     style->setBounds (220, 14, 160, 32);
     diceBeat.setBounds (388, 14, 120, 32);
-    play->setBounds (516, 14, 80, 32);
+    play->setBounds (516, 14, 70, 32);
+    drumsOnly->setBounds (730, 14, 120, 32);
     // patterns, modes, pages
     for (int i = 0; i < patternButtons.size(); ++i) patternButtons[i]->setBounds (16 + i * 40, 62, 36, 32);
     copyButton.setBounds (16 + 8 * 40, 62, 70, 32);

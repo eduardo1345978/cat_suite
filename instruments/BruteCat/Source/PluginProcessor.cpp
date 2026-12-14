@@ -48,6 +48,7 @@ AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
     ch ("style", "Style", styleNames(), 0);
     fl ("swing", "Swing", 0, 0.75f, 0, pct);
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "play", 1 }, "Play (own clock)", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "drumsonly", 1 }, "Drums Only", false));
     fl ("tempo", "Tempo (own clock)", 60, 240, 150, [] (float x, int) { return String (roundToInt (x)) + " BPM"; });
     fl ("brutal", "Brutal", 0, 1, 0.35f, pct);
     fl ("human", "Human", 0, 1, 0.45f, pct);
@@ -207,9 +208,27 @@ namespace
     }
 }
 
+namespace
+{
+    bool isMelodic (int e) { return e == Bass808 || e == Stab || e == Screech || e == Hoover || e == Reese || e == Siren || e == Pluck
+                                   || e == VoxChop || e == Kalimba || e == Marimba || e == Bell; }
+    /** DRUMS ONLY: a melodic role becomes a drum that fits the style. */
+    Role drumOnly (Role k, int style, int v)
+    {
+        if (! isMelodic (k.engine)) return k;
+        static const int sub[BruteCatProcessor::numStyles][2] {
+            { Crash, Tom }, { Metal, NoiseHit }, { Pipe, Shaker }, { Kick808, Snap }, { Kick808, Shaker }, { Ride, Snap }, { Clave, Tick }, { Shaker, Bongo }, { Ride, Shaker } };
+        k.engine = sub[juce::jlimit (0, BruteCatProcessor::numStyles - 1, style)][v & 1];
+        k.pitch = 0; k.blend = 0; k.filter = 0; k.cut = 1;
+        if (k.engine == Kick808) { k.decay = 0.35f; k.level = 0.85f; }
+        return k;
+    }
+}
+
 void BruteCatProcessor::makeSound (int v, int style, Random& r)
 {
-    const auto k = roleFor (style, v);
+    auto k = roleFor (style, v);
+    if (p ("drumsonly") > 0.5f) k = drumOnly (k, style, v);
     auto vary = [&r] (float x, float amt) { return jlimit (0.0f, 1.0f, x + (r.nextFloat() * 2 - 1) * amt); };
     setParam (vid (v, "engine"), (float) k.engine);
     setParam (vid (v, "pitch"), k.pitch + (float) (r.nextInt (5) - 2));
@@ -248,9 +267,11 @@ void BruteCatProcessor::makeLane (Track& t, int v, int style, Random& r)
 {
     for (auto& s : t.steps) s = Step();
     t.length = 16; t.rate = 1;
-    const auto k = roleFor (style, v);
+    auto k = roleFor (style, v);
+    const bool drumsOnly = p ("drumsonly") > 0.5f;
+    if (drumsOnly) k = drumOnly (k, style, v);
     auto on = [&t] (int i, float vel = 0.85f, float prob = 1.0f, int rat = 1, float pitch = 0) { auto& s = t.steps[(size_t) (i % maxSteps)]; s.on = true; s.vel = vel; s.prob = prob; s.ratchet = rat; s.pitch = pitch; };
-    if (style == DrillBass)
+    if (style == DrillBass && ! (drumsOnly && (v == 4 || v == 5 || v == 6)))
     {
         t.rate = 0; t.length = 32;    // 1/32 steps: room for the fast edits
         static const float pent[] { 0, 3, 5, 7, 10, 12, 15, 17 };
@@ -284,6 +305,15 @@ void BruteCatProcessor::makeLane (Track& t, int v, int style, Random& r)
         return;
     }
     const bool fourFloor = style == Hardstyle || style == Gabber || style == Industrial;
+    if (drumsOnly && ! isMelodic (roleFor (style, v).engine)) {}   // a drum role: as usual below
+    else if (drumsOnly)   // the role was melodic: a percussion lane, no pitch
+    {
+        t.length = 16; t.rate = style == DrillBass || style == Breakcore ? 0 : 1;
+        if (k.engine == Crash || k.engine == Ride) { on (0, 0.8f); if (k.engine == Ride) for (int i = 2; i < 16; i += 4) on (i, 0.55f, 0.9f); }
+        else if (k.engine == Shaker) for (int i = 1; i < 16; i += 2) on (i, 0.4f, 0.85f);
+        else for (int i = 0; i < 3 + r.nextInt (4); ++i) on (r.nextInt (16), 0.5f + r.nextFloat() * 0.35f, 0.8f, r.nextFloat() < 0.2f ? 2 : 1);
+        return;
+    }
     const int e = k.engine;
     if (e == HardKick || e == RumbleKick || (e == Kick808 && fourFloor))
     {

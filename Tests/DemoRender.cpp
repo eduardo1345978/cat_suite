@@ -155,6 +155,8 @@ int main (int argc, char** argv)
         AudioBuffer<float> w (jmax (2, jmax (p->getTotalNumInputChannels(), p->getTotalNumOutputChannels())), bs); MidiBuffer off;
         off.addEvent (MidiMessage::allSoundOff (1), 0); off.addEvent (MidiMessage::allNotesOff (1), 0);
         for (int k = 0; k < 40; ++k) { w.clear(); p->processBlock (w, off); off.clear(); } }
+    // DEMO_REPRESET=1: load the preset again after DEMO_SET (for plug-ins whose presets depend on a switch, e.g. Brute-Cat's DRUMS ONLY)
+    if (SystemStats::getEnvironmentVariable ("DEMO_REPRESET", "") == "1") p->setCurrentProgram (p->getCurrentProgram());
     std::vector<std::pair<AudioProcessorParameter*, StringArray>> bars;
     for (auto kv : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_BARS", ""), ";", ""))
         if (auto* q = findParam (kv.upToFirstOccurrenceOf ("=", false, false).trim())) bars.push_back ({ q, StringArray::fromTokens (kv.fromFirstOccurrenceOf ("=", false, false), "|", "") });
