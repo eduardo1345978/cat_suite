@@ -1,0 +1,9 @@
+Brute-Cat REAL KIT - extra sample packs (added December 2026)
+
+All of these are public domain / CC0 - free to use in your music, no credit needed. Only the audio was taken (converted to mono 32 kHz 16-bit).
+
+- drum_sklad  https://github.com/psemiletov/drum_sklad  -  public domain (Unlicense-style dedication, see its README)
+- uzu-drumkit  https://github.com/tidalcycles/uzu-drumkit  -  public domain (Unlicense)
+- meadowlark-factory-library  https://github.com/BillyDM/meadowlark-factory-library  -  CC0 1.0
+- stargate-sample-pack  https://github.com/stargatedaw/stargate-sample-pack  -  CC0 1.0 (karoryfer, fugue-state-audio and microlag folders)
+- supercontinent  https://github.com/dktr0/supercontinent  -  CC0 1.0
