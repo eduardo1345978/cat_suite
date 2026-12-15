@@ -27,6 +27,10 @@ private:
     BruteCatProcessor& processor;
     std::function<void (int)> onSelect;
     bool dragPaint = false, dragValue = false; int dragLane = -1;
+public:
+    void tick();                                             // 60 times a second: glows fade, meters glide
+private:
+    float glow[8][64] {}, meter[8] {}; int lastStep[8] { -1, -1, -1, -1, -1, -1, -1, -1 };
 };
 
 class BruteCatEditor : public juce::Component, private juce::Timer
@@ -45,7 +49,7 @@ private:
     LaneGrid grid;
     std::unique_ptr<cat::ParamCombo> style;
     std::unique_ptr<cat::ParamToggle> play, drumsOnly, buzz;
-    juce::TextButton diceBeat { "DICE BEAT" };
+    juce::TextButton diceBeat { "DICE BEAT" }, mutateButton { "MUTATE" };
     juce::OwnedArray<juce::TextButton> patternButtons, modeButtons, pageButtons, perfButtons;
     juce::TextButton copyButton { "COPY >" };
     // master

@@ -67,6 +67,7 @@ public:
     void diceBeat();                                  // everything new: kit, every lane, tempo
     void euclid (int voice, int hits, int rotate);
     void clearLane (int voice);
+    void mutate();                                    // the same beat, a few hits moved: a variation, not a new beat
     void copyPattern (int from, int to) { pattern (to) = pattern (from); }
     bool loadUserSample (int voice, const juce::File&);
     void applyFlavour (int voice, int engine, int flavour);

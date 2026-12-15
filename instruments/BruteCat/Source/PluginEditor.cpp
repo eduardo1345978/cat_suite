@@ -71,7 +71,7 @@ void LaneGrid::paint (Graphics& g)
         if (lane == selected) { g.setColour (c); g.drawRoundedRectangle (lr.withWidth ((float) labelW).reduced (0.5f), 8.0f, 1.5f); }
         // play pad with a meter
         auto pb = button (lane, 0).toFloat();
-        const float m = jmin (1.0f, processor.voiceMeter[(size_t) lane].load());
+        const float m = meter[lane];
         g.setColour (c.withAlpha (0.18f)); g.fillRoundedRectangle (pb, 6.0f);
         g.setColour (c.withAlpha (0.6f + 0.4f * m)); g.fillRoundedRectangle (pb.withTrimmedTop (pb.getHeight() * (1.0f - jmax (0.12f, m))), 6.0f);
         g.setColour (Colours::black.withAlpha (0.6f)); g.setFont (FontOptions (16.0f, Font::bold)); g.drawText (String (lane + 1), pb, Justification::centred);
@@ -137,7 +137,13 @@ void LaneGrid::paint (Graphics& g)
                 if (st.prob < 0.99f && mode == Trig) tag << (tag.isEmpty() ? "" : " ") << roundToInt (st.prob * 100) << "%";
                 if (tag.isNotEmpty()) g.drawText (tag, r.reduced (2.0f), Justification::centredBottom);
             }
-            if (idx == cur) { g.setColour (Colours::white.withAlpha (0.12f)); g.fillRoundedRectangle (r, 4.0f); g.setColour (Colours::white.withAlpha (0.85f)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 2.0f); }
+            // the playhead leaves a glow that fades away (a hit flashes in its lane's colour)
+            if (const float gl = glow[lane][idx]; gl > 0.01f)
+            {
+                const Colour gc = (inLane && st.on) ? c.brighter (0.6f) : Colours::white;
+                g.setColour (gc.withAlpha (0.22f * gl)); g.fillRoundedRectangle (r.expanded (2.0f * gl), 5.0f);
+                g.setColour (gc.withAlpha (0.8f * gl)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f + 1.2f * gl);
+            }
         }
     }
 }
@@ -232,6 +238,9 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     diceBeat.setTooltip ("DICE BEAT: a whole new kit, beat and tempo in the chosen style.");
     diceBeat.onClick = [this] { processor.diceBeat(); selectVoice (voice); grid.repaint(); };
     addAndMakeVisible (diceBeat);
+    mutateButton.setTooltip ("MUTATE: the same beat with a few hits moved or a ghost note added - a variation for the next 8 bars. Press again for more.");
+    mutateButton.onClick = [this] { processor.mutate(); grid.repaint(); };
+    addAndMakeVisible (mutateButton);
 
     for (int i = 0; i < BruteCatProcessor::numPatterns; ++i)
     {
@@ -286,6 +295,7 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     mk ("tempo", "TEMPO", "TEMPO for the own clock (in a DAW the song's tempo wins).");
     mk ("dlyfb", "DELAY FB", "DELAY FEEDBACK of the ping-pong delay (send it from each voice with DELAY).");
     mk ("revsize", "REVERB", "REVERB SIZE (send it from each voice with REVERB).");
+    mk ("buzzhz", "BUZZ SPEED", "BUZZ SPEED: how fast the BUZZ rolls go. Low = a roll you can still count, high = a buzzing tone.");
     mk ("volume", "VOLUME", "VOLUME after the clipper.");
     clipMode = std::make_unique<cat::ParamCombo> (processor.apvts, "clip", "CLIP", &processor.midiLearn, 0);
     delayTime = std::make_unique<cat::ParamCombo> (processor.apvts, "dlytime", "DELAY", &processor.midiLearn, 0);
@@ -338,7 +348,7 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
 
     setSize (W, H);
     selectVoice (0);
-    startTimerHz (24);
+    startTimerHz (60);
 }
 
 BruteCatEditor::~BruteCatEditor() { setLookAndFeel (nullptr); }
@@ -377,6 +387,22 @@ void BruteCatEditor::selectVoice (int v)
     repaint();
 }
 
+void LaneGrid::tick()
+{
+    bool dirty = false;
+    for (int lane = 0; lane < 8; ++lane)
+    {
+        const int cur = processor.playStep[(size_t) lane].load();
+        if (cur != lastStep[lane]) { lastStep[lane] = cur; if (cur >= 0 && cur < 64) glow[lane][cur] = 1.0f; dirty = true; }
+        for (auto& gl : glow[lane]) if (gl > 0.0f) { gl = gl < 0.01f ? 0.0f : gl * 0.86f; dirty = true; }
+        const float target = jmin (1.0f, processor.voiceMeter[(size_t) lane].load());
+        const float nm = target > meter[lane] ? meter[lane] + (target - meter[lane]) * 0.6f : meter[lane] * 0.9f;   // fast up, slow fall
+        if (std::abs (nm - meter[lane]) > 0.002f) dirty = true;
+        meter[lane] = nm;
+    }
+    if (dirty) repaint();
+}
+
 void BruteCatEditor::timerCallback()
 {
     for (int i = 0; i < patternButtons.size(); ++i)
@@ -386,7 +412,7 @@ void BruteCatEditor::timerCallback()
     }
     for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setColour (TextButton::buttonColourId, grid.mode == i ? steel.darker (0.3f) : surface.brighter (0.05f));
     for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setColour (TextButton::buttonColourId, grid.page == i ? steel.darker (0.3f) : surface.brighter (0.05f));
-    grid.repaint();
+    grid.tick();
 }
 
 void BruteCatEditor::paint (Graphics& g)
@@ -422,6 +448,7 @@ void BruteCatEditor::resized()
     presetBar.setBounds (W - 24 - 420, 14, 420, 32);
     style->setBounds (220, 14, 160, 32);
     diceBeat.setBounds (388, 14, 120, 32);
+    mutateButton.setBounds (1004, 62, 104, 32);
     play->setBounds (516, 14, 70, 32);
     drumsOnly->setBounds (730, 14, 120, 32);
     buzz->setBounds (858, 14, 80, 32);
@@ -470,10 +497,10 @@ void BruteCatEditor::resized()
 
     // master
     auto m = masterArea.reduced (14).withTrimmedTop (16);
-    for (int i = 0; i < masterKnobs.size(); ++i) masterKnobs[i]->setBounds (m.removeFromLeft (i == 0 ? 150 : 118));
+    for (int i = 0; i < masterKnobs.size(); ++i) masterKnobs[i]->setBounds (m.removeFromLeft (i == 0 ? 132 : 106));
     m.removeFromLeft (20);
-    clipMode->setBounds (m.removeFromLeft (180).withSizeKeepingCentre (170, 30));
-    delayTime->setBounds (m.removeFromLeft (180).withSizeKeepingCentre (170, 30));
+    clipMode->setBounds (m.removeFromLeft (165).withSizeKeepingCentre (155, 30));
+    delayTime->setBounds (m.removeFromLeft (165).withSizeKeepingCentre (155, 30));
 
     auto pr = perfArea.reduced (14).withTrimmedTop (18);
     const int pw = pr.getWidth() / BruteCatProcessor::numPerf;

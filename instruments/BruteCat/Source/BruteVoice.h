@@ -36,7 +36,7 @@ namespace brute
 
     /** The built-in samples: first the REAL KIT (real drums, several takes each), then the odd ones; numBuiltIn = the user's own. */
     juce::StringArray sampleNames();
-    constexpr int numKit = 34, numOdd = 10, numBuiltIn = numKit + numOdd;
+    constexpr int numKit = 49, numOdd = 10, numBuiltIn = numKit + numOdd;
     struct Sample { std::vector<float> data; double rate = 22050.0; };
     int numTakes (int sample);
     /** A take of a built-in sample. For kit sounds the takes go from soft to hard (and alternate), pick by velocity. */

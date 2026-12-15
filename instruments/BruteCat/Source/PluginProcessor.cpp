@@ -51,7 +51,7 @@ AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "drumsonly", 1 }, "Drums Only", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "buzz", 1 }, "Buzz Rolls", false));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "buzzhz", 1 }, "Buzz Speed", NormalisableRange<float> (12.0f, 80.0f, 0.0f, 0.6f), 38.0f,
-                                                       AudioParameterFloatAttributes().withLabel ("Hz")));
+                                                       AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " Hz"; })));
     fl ("tempo", "Tempo (own clock)", 60, 240, 150, [] (float x, int) { return String (roundToInt (x)) + " BPM"; });
     fl ("brutal", "Brutal", 0, 1, 0.35f, pct);
     fl ("human", "Human", 0, 1, 0.45f, pct);
@@ -646,6 +646,30 @@ void BruteCatProcessor::euclid (int v, int hits, int rotate)
 }
 
 void BruteCatProcessor::clearLane (int v) { for (auto& s : track (v).steps) s = Step(); }
+
+void BruteCatProcessor::mutate()
+{
+    Random r;
+    for (int v = 0; v < numVoices; ++v)
+    {
+        auto& t = track (v);
+        const int L = jlimit (1, maxSteps, t.length);
+        std::vector<int> hits; for (int i = 0; i < L; ++i) if (t.steps[(size_t) i].on) hits.push_back (i);
+        if (hits.empty()) continue;
+        for (int i : hits) t.steps[(size_t) i].vel = jlimit (0.15f, 1.0f, t.steps[(size_t) i].vel + (r.nextFloat() - 0.5f) * 0.15f);   // a touch of dynamics
+        if (v == 0 && r.nextFloat() < 0.6f) continue;      // the kick (the anchor) changes less often
+        const int moves = 1 + (r.nextFloat() < 0.3f ? 1 : 0);
+        for (int m = 0; m < moves; ++m)
+        {
+            const int from = hits[(size_t) r.nextInt ((int) hits.size())];
+            if (v != 0 && from % 4 == 0 && r.nextBool()) continue;          // keep the downbeats steady
+            const int to = (from + (r.nextBool() ? 1 : -1) + L) % L;
+            if (t.steps[(size_t) to].on) continue;
+            if (r.nextFloat() < 0.5f) std::swap (t.steps[(size_t) from], t.steps[(size_t) to]);      // shift a hit by one step
+            else { t.steps[(size_t) to] = t.steps[(size_t) from]; t.steps[(size_t) to].vel *= 0.55f; t.steps[(size_t) to].ratchet = 1; }   // or add a ghost next to it
+        }
+    }
+}
 
 bool BruteCatProcessor::loadUserSample (int v, const File& f)
 {

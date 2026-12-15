@@ -39,6 +39,21 @@ groups=[ # name, folder, include regex, max takes, max seconds
  ('Anvil', I+'Anvil/', r'\.wav', 3, 1.2),
  ('Darbuka', M+'Darbuka/', r'\.wav', 5, 0.6),
  ('Frame Drum', M+'Frame Drum/', r'\.wav', 4, 0.8),
+ ('Kick Deep', M+'Bass Drum 1/', r'BDrumNew_hit', 6, 0.9),
+ ('Kick Boomy', M+'Bass Drum 3 - Legacy/', r'bdrum\d_(f|ff|fff|mf|mp)', 5, 1.0),
+ ('Snare Rope', M+'Snare Drum, Rope Tension/', r'Hi/RopeSnare_hi_sn_Main', 6, 0.7),
+ ('Snare Vintage', M+'Legacy Snares/', r'OldSnare/snare_', 6, 0.7),
+ ('Tom Tenor', M+'Legacy Toms/', r'tenor_higher/', 5, 0.9),
+ ('Timpani', M+'Timpani 1/', r'Hit/Timpani1_Hit', 5, 1.6),
+ ('Tambourine Bright', I+'Tambourine 2/', r'Tamb2_Hit', 2, 0.6),
+ ('Shaker Big', I+'Shaker, Large/', r'LShaker_Hit', 3, 0.5),
+ ('Cabasa', I+'Cabasa/', r'Cabasa1_Hit', 3, 0.4),
+ ('Guiro', I+'Guiro/', r'Guiro_Hit', 3, 0.5),
+ ('Sleigh Bells', I+'Sleigh Bells/', r'Sleighbells_Hit', 3, 0.8),
+ ('Vibraslap', I+'Vibraslap/', r'vibraslap', 3, 1.2),
+ ('Slit Drum', I+'Slit Drum/', r'LogDrum', 5, 0.8),
+ ('Gong', I+'Gong 1/', r'gong', 3, 2.5),
+ ('Finger Cymbal', I+'Finger Cymbals/', r'\.wav', 1, 1.5),
 ]
 def vkey(f):
     m=re.search(r'_v(\d+)',f); d={'pp':1,'mp':2,'p':2,'mf':3,'f':4,'ff':5,'fff':6}
