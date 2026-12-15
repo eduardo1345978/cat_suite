@@ -167,6 +167,8 @@ private:
         int delaySamples = 0;
         double noteTime = 0.0, idleTime = 0.0;
         float vibPhase = 0.0f, driftValue = 0.0f, driftTarget = 0.0f, driftTimer = 0.0f;
+        // a living vibrato: its speed and depth wander a little, and the pitch has a tiny flutter (a sine is what sounds robotic)
+        float wanderTimer = 0.0f, vibRateW = 1.0f, vibRateWT = 1.0f, vibDepthW = 1.0f, vibDepthWT = 1.0f, flutter = 0.0f, flutterT = 0.0f;
         float randX = 0.5f, randY = 0.5f;
         int stepIndex = -1, stepAnchor = 0;
         float purrPhase = 0.0f;

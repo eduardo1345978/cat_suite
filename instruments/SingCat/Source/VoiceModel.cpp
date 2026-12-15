@@ -65,6 +65,7 @@ void Glottis::reset (uint32_t seed) noexcept
     phase = noise.uni();
     periodScale = ampScale = 1.0f;
     hp = lp = lastNoise = 0.0f;
+    tilt = tilt2 = noiseLp = 0.0f;
     newPeriod();
 }
 
@@ -121,15 +122,30 @@ float Glottis::process (float f0, float sampleRate) noexcept
         }
     }
 
-    // Aspiration: band-limited noise, pulsed by the glottal flow while voiced
+    // The folds don't snap shut: after the closure the flow eases off over a short "return phase" (Ta in the
+    // LF model). That acts like a gentle low-pass on the source - about -6 dB/octave more above f0 / (2 pi Ta) -
+    // and it is most of why a real voice isn't buzzy. Lax voices close slowly (darker), pressed ones fast (brighter).
+    {
+        const float taFrac = 0.05f + (0.011f - 0.05f) * std::clamp (tenseness, 0.0f, 1.0f);   // Ta as a part of the period
+        const float fc = std::min (0.45f * sampleRate, f0 / (2.0f * pi * taFrac));
+        const float a = 1.0f - std::exp (-2.0f * pi * fc / sampleRate);
+        tilt += a * (d - tilt);
+        // a second, much gentler pole high up: the soft tissue of the folds, so the very top doesn't fizz
+        const float a2 = 1.0f - std::exp (-2.0f * pi * std::min (0.45f * sampleRate, 5200.0f) / sampleRate);
+        tilt2 += a2 * (tilt - tilt2);
+        d = tilt2 * (1.0f + 0.6f * (1.0f - std::clamp (tenseness, 0.0f, 1.0f)));   // keep the loudness of lax voices
+    }
+
+    // Aspiration: band-limited noise, pulsed by the glottal flow while voiced (the air only rushes while the folds are open)
     const float white = noise.next();
     hp = 0.92f * (hp + white - lastNoise);
     lastNoise = white;
     lp += 0.55f * (hp - lp);
+    noiseLp += 0.45f * (lp - noiseLp);                 // a softer, breathier hiss (less 'sss', more 'hhh')
     const float v = std::min (1.0f, voicing);
-    const float mod = (1.0f - v) + v * (0.3f + 0.7f * flow);
+    const float mod = (1.0f - v) + v * (0.08f + 0.92f * flow * flow);
 
-    return 0.12f * d * ampScale * voicing + lp * mod * aspiration;
+    return 0.12f * d * ampScale * voicing + noiseLp * 1.3f * mod * aspiration;
 }
 
 //==============================================================================

@@ -796,9 +796,21 @@ void Engine::controlUpdate (Singer& s, int index, float dt)
 
     const float vibDepth = st.vibDepth * settings.vibrato * ti.vibDepth * s.vibDepthMul + modWheelValue * 60.0f;
     const float vibFade = juce::jlimit (0.0f, 1.0f, (t - st.vibDelay) / 0.5f);
-    s.vibPhase += twoPi * st.vibRate * ti.vibRate * s.vibRateMul * dt;
+    s.wanderTimer -= dt;
+    if (s.wanderTimer <= 0.0f)
+    {
+        s.wanderTimer = 0.18f + 0.25f * (0.5f + 0.5f * s.rnd.next());
+        s.vibRateWT = 1.0f + 0.09f * s.rnd.next();
+        s.vibDepthWT = 1.0f + 0.28f * s.rnd.next();
+        s.flutterT = 3.5f * s.rnd.next();
+    }
+    const float wk = juce::jmin (1.0f, dt * 4.0f);
+    s.vibRateW += (s.vibRateWT - s.vibRateW) * wk;
+    s.vibDepthW += (s.vibDepthWT - s.vibDepthW) * wk;
+    s.flutter += (s.flutterT - s.flutter) * juce::jmin (1.0f, dt * 7.0f);
+    s.vibPhase += twoPi * st.vibRate * ti.vibRate * s.vibRateMul * s.vibRateW * dt;
     if (s.vibPhase > twoPi) s.vibPhase -= twoPi;
-    float cents = s.detune + vibDepth * vibFade * std::sin (s.vibPhase);
+    float cents = s.detune + vibDepth * s.vibDepthW * vibFade * std::sin (s.vibPhase) + s.flutter * (st.drift > 0.0f ? 1.0f : 0.3f);
     if (ti.elder)   // a slow, uneven wobble on top
         cents += 6.0f * settings.vibrato * std::sin (s.vibPhase * 0.31f + s.wobble * twoPi);
 
@@ -1097,8 +1109,9 @@ void Engine::render (float* left, float* right, int numSamples)
                 }
 
                 s.glottis.voicing = s.voicing * s.env * purrMod * s.consVoice;
-                s.glottis.aspiration = s.aspiration * s.env * s.voicing * 0.5f * purrMod * (0.3f + 0.7f * s.consVoice) + inhaleNoise
-                                     + s.aspExtra * s.voicing * s.env * 0.6f;
+                // the breath follows how hard the air is pushed (fricGain), not the voiced part - so a whisper still has air
+                s.glottis.aspiration = s.aspiration * s.env * s.fricGain * 0.36f * purrMod * (0.3f + 0.7f * s.consVoice) + inhaleNoise
+                                     + s.aspExtra * s.fricGain * s.env * 0.6f;
 
                 float x = 0.0f;
                 for (int k = 0; k < stepsPerSample; ++k)

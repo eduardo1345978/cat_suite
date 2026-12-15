@@ -85,6 +85,8 @@ private:
     bool oddPeriod = false;
     float openQ = 0.6f;
     float hp = 0.0f, lp = 0.0f, lastNoise = 0.0f;
+    float tilt = 0.0f, tilt2 = 0.0f;   // the soft return phase of the vocal folds (a real voice gets darker towards the top)
+    float noiseLp = 0.0f;
 };
 
 //==============================================================================
