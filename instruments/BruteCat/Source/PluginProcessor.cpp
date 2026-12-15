@@ -8,7 +8,7 @@ using namespace juce;
 using namespace brute;
 
 StringArray BruteCatProcessor::styleNames() { return { "Hardstyle", "Gabber", "Industrial", "Trap", "Phonk", "Breakcore", "Aphex", "Lo-fi", "Drill'n'Bass", "Clean IDM", "Hyper Drill", "Acid IDM", "Glitch Funk", "Industrial Breaks", "Ambient Analog", "Footwork", "Jungle / DnB", "UK Garage", "Techno" }; }
-StringArray BruteCatProcessor::perfNames()  { return { "STUTTER 1/4", "STUTTER 1/8", "STUTTER 1/16", "STUTTER 1/32", "TAPE STOP", "SWEEP", "REVERSE", "BRUTALIZE", "NUKE" }; }
+StringArray BruteCatProcessor::perfNames()  { return { "STUT 1/4", "STUT 1/8", "STUT 1/16", "STUT 1/32", "TAPESTOP", "SWEEP", "REVERSE", "BRUTALIZE", "NUKE" }; }
 
 //==============================================================================
 AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
@@ -51,6 +51,11 @@ AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "drumsonly", 1 }, "Drums Only", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "buzz", 1 }, "Buzz Rolls", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "song", 1 }, "Song Mode", false));
+    fl ("xyx", "XY Filter", 0, 1, 0.5f, [] (float x, int) { return x < 0.47f ? "LP " + String (roundToInt ((0.47f - x) / 0.47f * 100)) + "%" : x > 0.53f ? "HP " + String (roundToInt ((x - 0.53f) / 0.47f * 100)) + "%" : String ("open"); });
+    fl ("xyy", "XY Heat", 0, 1, 0, pct);
+    fl ("mspace", "Macro Space", 0, 1, 0, pct);
+    fl ("mlength", "Macro Length", 0, 1, 0.5f, [] (float x, int) { return x < 0.49f ? "short " + String (roundToInt ((0.5f - x) * 200)) + "%" : x > 0.51f ? "long " + String (roundToInt ((x - 0.5f) * 200)) + "%" : String ("as set"); });
+    fl ("morph", "Scene Morph", 0, 1, 0, pct);
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "songbars", 1 }, "Song Bars", StringArray { "2 bars", "4 bars", "8 bars", "16 bars" }, 2));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "buzzhz", 1 }, "Buzz Speed", NormalisableRange<float> (12.0f, 80.0f, 0.0f, 0.6f), 38.0f,
                                                        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " Hz"; })));
@@ -811,6 +816,42 @@ File BruteCatProcessor::exportMidi (int pi)
     return f;
 }
 
+// what a scene holds: every sound and mix knob - not the transport, the style, the song switches or the scene knobs themselves
+static bool sceneParam (const String& id)
+{
+    static const StringArray skip { "play", "style", "song", "songbars", "morph", "drumsonly", "tempo" };
+    for (auto& s : skip) if (id == s || id.endsWith ("_" + s)) return false;
+    return true;
+}
+
+void BruteCatProcessor::storeScene (int i)
+{
+    auto& s = scenes[(size_t) jlimit (0, 3, i)]; s.clear();
+    for (auto* q : getParameters())
+        if (auto* rp = dynamic_cast<RangedAudioParameter*> (q); rp != nullptr && sceneParam (rp->paramID)) s[rp->paramID] = rp->getValue();
+}
+
+void BruteCatProcessor::recallScene (int i)
+{
+    for (auto& [id, val] : scenes[(size_t) jlimit (0, 3, i)])
+        if (auto* rp = apvts.getParameter (id)) rp->setValueNotifyingHost (val);
+}
+
+void BruteCatProcessor::morphScenes (float t)
+{
+    if (! hasScene (0) || ! hasScene (1)) return;
+    for (auto& [id, a] : scenes[0])
+    {
+        auto it = scenes[1].find (id);
+        if (it == scenes[1].end()) continue;
+        auto* rp = apvts.getParameter (id);
+        if (rp == nullptr) continue;
+        const bool stepped = dynamic_cast<AudioParameterChoice*> (rp) != nullptr || dynamic_cast<AudioParameterBool*> (rp) != nullptr;
+        const float v = stepped ? (t < 0.5f ? a : it->second) : a + (it->second - a) * t;     // switches flip halfway
+        if (std::abs (rp->getValue() - v) > 1e-4f) rp->setValueNotifyingHost (v);
+    }
+}
+
 void BruteCatProcessor::mutate()
 {
     Random r;
@@ -895,6 +936,10 @@ VoiceSettings BruteCatProcessor::settingsFor (int v) const
     s.drive = roundToInt (p (vid (v, "drv"))); s.driveAmt = p (vid (v, "drvamt"));
     s.pan = p (vid (v, "pan")); s.level = p (vid (v, "level")); s.delaySend = p (vid (v, "dly")); s.reverbSend = p (vid (v, "rev"));
     s.choke = roundToInt (p (vid (v, "choke")));
+    // the macros: LENGTH makes every sound shorter or longer, SPACE sends everything into the delay and reverb
+    s.decay = jlimit (0.0f, 1.0f, s.decay + (p ("mlength") - 0.5f) * 0.8f);
+    const float space = p ("mspace");
+    s.delaySend = jmin (1.0f, s.delaySend + space * 0.35f); s.reverbSend = jmin (1.0f, s.reverbSend + space * 0.6f);
     return s;
 }
 
@@ -1204,7 +1249,13 @@ void BruteCatProcessor::master (AudioBuffer<float>& buffer, int n, double bpm)
     const float pump = p ("pump");
     const float pumpRel = (float) (1.0 / (beat * 0.45));
     // ---- BRUTAL: 3 bands squashed up and down (like OTT), saturated, then clipped ----
-    const float brutal = jmin (1.0f, p ("brutal") + (perfActive == 7 || perfActive == 8 ? 0.6f : 0.0f));
+    const float brutal = jmin (1.0f, p ("brutal") + p ("xyy") * 0.7f + (perfActive == 7 || perfActive == 8 ? 0.6f : 0.0f));
+    // XY pad X: left closes a low-pass (down to 150 Hz), right opens a high-pass (up to 3 kHz), the middle is open
+    const float xyx = p ("xyx");
+    const float lpAmt = jlimit (0.0f, 1.0f, (0.47f - xyx) / 0.47f), hpAmt = jlimit (0.0f, 1.0f, (xyx - 0.53f) / 0.47f);
+    const float lpHz = 20000.0f * std::pow (150.0f / 20000.0f, lpAmt), hpHz = 20.0f * std::pow (3000.0f / 20.0f, hpAmt);
+    const float aLp = 1.0f - std::exp (-MathConstants<float>::twoPi * jmin (lpHz, (float) sr * 0.45f) / (float) sr);
+    const float aHp = 1.0f - std::exp (-MathConstants<float>::twoPi * hpHz / (float) sr);
     const int clipMode = perfActive == 8 ? 3 : roundToInt (p ("clip"));
     const float nuke = perfActive == 8 ? 1.0f : 0.0f;
     const float gLo = std::tan (MathConstants<float>::pi * 150.0f / (float) sr), gHi = std::tan (MathConstants<float>::pi * 2500.0f / (float) sr);
@@ -1241,6 +1292,15 @@ void BruteCatProcessor::master (AudioBuffer<float>& buffer, int n, double bpm)
             for (int c = 0; c < 2; ++c) x[c] = x[c] * (1.0f - brutal) + std::tanh (out[c] * drive) * brutal * 1.1f;
         }
         if (humanNoise > 0) for (int c = 0; c < 2; ++c) x[c] += (rng.nextFloat() * 2 - 1) * humanNoise;   // the hiss of a real machine
+        if (lpAmt > 0.0f || hpAmt > 0.0f)
+            for (int c = 0; c < 2; ++c)
+            {
+                if (lpAmt > 0.0f) { xyLp[c][0] += aLp * (x[c] - xyLp[c][0]); xyLp[c][1] += aLp * (xyLp[c][0] - xyLp[c][1]); x[c] = xyLp[c][1]; }
+                else { xyLp[c][0] = xyLp[c][1] = x[c]; }
+                if (hpAmt > 0.0f) { xyHp[c][0] += aHp * (x[c] - xyHp[c][0]); const float h1 = x[c] - xyHp[c][0]; xyHp[c][1] += aHp * (h1 - xyHp[c][1]); x[c] = h1 - xyHp[c][1]; }
+                else xyHp[c][0] = xyHp[c][1] = 0.0f;
+            }
+        else for (int c = 0; c < 2; ++c) { xyLp[c][0] = xyLp[c][1] = x[c]; xyHp[c][0] = xyHp[c][1] = 0.0f; }
         for (int c = 0; c < 2; ++c)
         {
             float v = x[c] * vol;
@@ -1296,6 +1356,14 @@ void BruteCatProcessor::getStateInformation (MemoryBlock& destData)
     ValueTree us ("SAMPLES");
     for (int v = 0; v < numVoices; ++v) us.setProperty ("v" + String (v), userSamplePath[(size_t) v], nullptr);
     root.appendChild (us, nullptr);
+    ValueTree sc ("SCENES");
+    for (int i = 0; i < 4; ++i)
+    {
+        ValueTree one ("S"); one.setProperty ("i", i, nullptr);
+        for (auto& [id, val] : scenes[(size_t) i]) one.setProperty (Identifier ("p_" + id), val, nullptr);
+        if (! scenes[(size_t) i].empty()) sc.appendChild (one, nullptr);
+    }
+    root.appendChild (sc, nullptr);
     if (auto xml = root.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -1330,6 +1398,13 @@ void BruteCatProcessor::setStateInformation (const void* data, int sizeInBytes)
                 s.pitch = f[4].getFloatValue(); s.nudge = f[5].getFloatValue();
             }
         }
+    for (auto& s : scenes) s.clear();
+    for (const auto one : root.getChildWithName ("SCENES"))
+    {
+        const int i = jlimit (0, 3, (int) one.getProperty ("i", 0));
+        for (int k = 0; k < one.getNumProperties(); ++k)
+            if (const auto nm = one.getPropertyName (k).toString(); nm.startsWith ("p_")) scenes[(size_t) i][nm.substring (2)] = (float) one.getProperty (one.getPropertyName (k));
+    }
     const auto us = root.getChildWithName ("SAMPLES");
     for (int v = 0; v < numVoices; ++v)
     {

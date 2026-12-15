@@ -69,7 +69,13 @@ public:
     void clearLane (int voice);
     void mutate();
     juce::File exportMidi (int pattern);              // the pattern as a .mid file (drums on GM notes) - drag it into the DAW
-    std::atomic<bool> fillHeld { false };            // FILL: while held, the snare and hats play a build-up                                    // the same beat, a few hits moved: a variation, not a new beat
+    std::atomic<bool> fillHeld { false };
+    // SCENES: 4 snapshots of every sound knob (not the patterns). MORPH glides from scene 1 to scene 2.
+    void storeScene (int i);
+    void recallScene (int i);
+    void morphScenes (float amount);                  // between scene 1 and 2, on the message thread
+    bool hasScene (int i) const { return scenes[(size_t) juce::jlimit (0, 3, i)].size() > 0; }
+    std::array<std::map<juce::String, float>, 4> scenes;            // FILL: while held, the snare and hats play a build-up                                    // the same beat, a few hits moved: a variation, not a new beat
     void copyPattern (int from, int to) { pattern (to) = pattern (from); }
     bool loadUserSample (int voice, const juce::File&);
     void applyFlavour (int voice, int engine, int flavour);
@@ -121,6 +127,7 @@ private:
     struct Band { float env = 0; };
     float xo[2][4] {};                 // crossover filter states
     float bandEnv[3] {};
+    float xyLp[2][2] {}, xyHp[2][2] {};          // the XY pad's master filter (2 one-poles per channel)
     // performance
     std::vector<float> ringL, ringR; int ringPos = 0;
     int perfActive = -1; int perfStart = 0; double perfRead = 0, perfRate = 1; int perfCount = 0;

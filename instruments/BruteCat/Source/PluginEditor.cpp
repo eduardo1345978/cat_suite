@@ -260,6 +260,26 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     fillButton.onStateChange = [this] { processor.fillHeld = fillButton.isDown(); fillButton.setColour (TextButton::buttonColourId, fillButton.isDown() ? blood : surface.brighter (0.18f)); };
     fillButton.setColour (TextButton::buttonColourId, surface.brighter (0.18f));
     addAndMakeVisible (fillButton);
+    xy.setTooltip ("XY PAD: drag. Left = low-pass (darker), right = high-pass (thinner), up = HEAT (more BRUTAL). Double-click = back to neutral.");
+    addAndMakeVisible (xy);
+    for (int i = 0; i < 4; ++i)
+    {
+        auto* b = sceneButtons.add (new TextButton ("SCENE " + String (i + 1)));
+        b->setTooltip ("SCENE: click = recall these sounds (empty = store). Right-click or Shift-click = store the current sounds here. MORPH glides from scene 1 to scene 2.");
+        b->onClick = [this, i, b]
+        {
+            const auto mods = ModifierKeys::getCurrentModifiers();
+            if (mods.isShiftDown() || mods.isPopupMenu() || ! processor.hasScene (i)) processor.storeScene (i);
+            else processor.recallScene (i);
+            b->setColour (TextButton::buttonColourId, steel.darker (0.3f));
+        };
+        addAndMakeVisible (b);
+    }
+    auto pk = [this] (const char* id, const char* cap, const char* tip)
+    { auto* k = playKnobs.add (new cat::Knob (processor.apvts, id, cap, &processor.midiLearn, steel)); k->getSlider().setTooltip (tip); addAndMakeVisible (k); };
+    pk ("mspace", "SPACE", "MACRO SPACE: every voice into the delay and reverb at once.");
+    pk ("mlength", "LENGTH", "MACRO LENGTH: every sound shorter (left) or longer (right) at once. Middle = as set.");
+    pk ("morph", "MORPH", "MORPH: glides every sound from SCENE 1 to SCENE 2 (store both first).");
 
     for (int i = 0; i < BruteCatProcessor::numPatterns; ++i)
     {
@@ -406,6 +426,36 @@ void BruteCatEditor::selectVoice (int v)
     repaint();
 }
 
+void XYPad::paint (Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (1.0f);
+    const float x = apvts.getRawParameterValue ("xyx")->load(), y = apvts.getRawParameterValue ("xyy")->load();
+    ColourGradient grad (Colour (0xff1d2a3a), r.getX(), r.getBottom(), Colour (0xff3a1414), r.getX(), r.getY(), false);
+    g.setGradientFill (grad); g.fillRoundedRectangle (r, 8.0f);
+    g.setColour (Colours::white.withAlpha (0.07f));
+    for (int i = 1; i < 4; ++i) { g.drawVerticalLine ((int) (r.getX() + r.getWidth() * i / 4), r.getY(), r.getBottom()); g.drawHorizontalLine ((int) (r.getY() + r.getHeight() * i / 4), r.getX(), r.getRight()); }
+    g.setColour (Colours::white.withAlpha (0.45f)); g.setFont (FontOptions (9.5f, Font::bold));
+    g.drawText ("LP", r.reduced (5).removeFromLeft (20), Justification::centredLeft);
+    g.drawText ("HP", r.reduced (5).removeFromRight (20), Justification::centredRight);
+    g.drawText ("HEAT", r.reduced (5).removeFromTop (12), Justification::centredTop);
+    const Point<float> dot (r.getX() + x * r.getWidth(), r.getBottom() - y * r.getHeight());
+    g.setColour (Colour (0xffff3b2f).withAlpha (0.25f)); g.fillEllipse (Rectangle<float> (26, 26).withCentre (dot));
+    g.setColour (Colour (0xffff3b2f)); g.fillEllipse (Rectangle<float> (12, 12).withCentre (dot));
+    g.setColour (Colours::white.withAlpha (0.2f)); g.drawRoundedRectangle (r, 8.0f, 1.0f);
+}
+void XYPad::set (Point<float> p)
+{
+    auto r = getLocalBounds().toFloat().reduced (1.0f);
+    apvts.getParameter ("xyx")->setValueNotifyingHost (jlimit (0.0f, 1.0f, (p.x - r.getX()) / r.getWidth()));
+    apvts.getParameter ("xyy")->setValueNotifyingHost (jlimit (0.0f, 1.0f, (r.getBottom() - p.y) / r.getHeight()));
+    repaint();
+}
+void XYPad::mouseDown (const MouseEvent& e) { apvts.getParameter ("xyx")->beginChangeGesture(); apvts.getParameter ("xyy")->beginChangeGesture(); set (e.position); }
+void XYPad::mouseDrag (const MouseEvent& e) { set (e.position); }
+void XYPad::mouseUp (const MouseEvent&) { apvts.getParameter ("xyx")->endChangeGesture(); apvts.getParameter ("xyy")->endChangeGesture(); }
+void XYPad::mouseDoubleClick (const MouseEvent&)   // back to neutral: filter open, no heat
+{ apvts.getParameter ("xyx")->setValueNotifyingHost (0.5f); apvts.getParameter ("xyy")->setValueNotifyingHost (0.0f); repaint(); }
+
 void LaneGrid::tick()
 {
     bool dirty = false;
@@ -443,6 +493,9 @@ void BruteCatEditor::timerCallback()
     for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setColour (TextButton::buttonColourId, grid.mode == i ? steel.darker (0.3f) : surface.brighter (0.05f));
     for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setColour (TextButton::buttonColourId, grid.page == i ? steel.darker (0.3f) : surface.brighter (0.05f));
     grid.tick();
+    xy.repaint();
+    for (int i = 0; i < sceneButtons.size(); ++i) sceneButtons[i]->setColour (TextButton::buttonColourId, processor.hasScene (i) ? steel.darker (0.45f) : surface.brighter (0.05f));
+    if (const float m = processor.p ("morph"); std::abs (m - lastMorph) > 1e-4f) { if (lastMorph >= 0.0f) processor.morphScenes (m); lastMorph = m; }
 }
 
 void BruteCatEditor::paint (Graphics& g)
@@ -536,6 +589,16 @@ void BruteCatEditor::resized()
     delayTime->setBounds (m.removeFromLeft (165).withSizeKeepingCentre (155, 30));
 
     auto pr = perfArea.reduced (14).withTrimmedTop (18);
+    {
+        auto side = pr.removeFromRight (556);
+        xy.setBounds (side.removeFromLeft (128).withSizeKeepingCentre (128, 120));
+        side.removeFromLeft (8);
+        for (int i = 0; i < 2; ++i) playKnobs[i]->setBounds (side.removeFromLeft (80));
+        auto sc = side.removeFromLeft (180).withSizeKeepingCentre (176, 116);
+        for (int i = 0; i < 4; ++i) sceneButtons[i]->setBounds (sc.getX() + (i % 2) * 90, sc.getY() + (i / 2) * 60, 86, 54);
+        playKnobs[2]->setBounds (side);
+        pr.removeFromRight (8);
+    }
     const int pw = pr.getWidth() / (BruteCatProcessor::numPerf + 1);
     for (auto* b : perfButtons) b->setBounds (pr.removeFromLeft (pw).reduced (4, 2));
     fillButton.setBounds (pr.reduced (4, 2));

@@ -33,6 +33,21 @@ private:
     float glow[8][64] {}, meter[8] {}; int lastStep[8] { -1, -1, -1, -1, -1, -1, -1, -1 };
 };
 
+// the XY pad: drag the dot - X is the master filter (low-pass left, high-pass right), Y is the heat (BRUTAL on top)
+class XYPad : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    XYPad (juce::AudioProcessorValueTreeState& s) : apvts (s) {}
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+private:
+    void set (juce::Point<float>);
+    juce::AudioProcessorValueTreeState& apvts;
+};
+
 class BruteCatEditor : public juce::Component, private juce::Timer
 {
 public:
@@ -52,6 +67,10 @@ private:
     juce::TextButton diceBeat { "DICE BEAT" }, mutateButton { "MUTATE" }, fillButton { "FILL" }, midiButton { "MIDI" };
     void mouseDrag (const juce::MouseEvent&) override;
     bool midiDragging = false;
+    XYPad xy { processor.apvts };
+    juce::OwnedArray<juce::TextButton> sceneButtons;
+    juce::OwnedArray<cat::Knob> playKnobs;            // SPACE, LENGTH, MORPH
+    float lastMorph = -1.0f;
     std::unique_ptr<cat::ParamToggle> songToggle; std::unique_ptr<cat::ParamCombo> songBars;
     juce::OwnedArray<juce::TextButton> patternButtons, modeButtons, pageButtons, perfButtons;
     juce::TextButton copyButton { "COPY >" };
