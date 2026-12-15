@@ -21,7 +21,7 @@ public:
     static constexpr int numVoices = 8, maxSteps = 64, numPatterns = 8, numPerf = 9;
     cat::ModWheel modWheel { *this, "brutal", 0.0f, 1.0f };   // MOD WHEEL (CC 1) and aftertouch -> BRUTAL
 
-    struct Step { bool on = false; float vel = 0.8f, prob = 1.0f; int ratchet = 1; float pitch = 0.0f, nudge = 0.0f; };
+    struct Step { bool on = false; float vel = 0.8f, prob = 1.0f; int ratchet = 1; float pitch = 0.0f, nudge = 0.0f, lockDecay = -1.0f, lockTone = -1.0f; };   // locks: -1 = use the knob
     struct Track { std::array<Step, maxSteps> steps; int length = 16; int rate = 1; };   // rate: 0 1/32, 1 1/16, 2 1/8, 3 1/16T, 4 1/8T
     struct Pattern { std::array<Track, numVoices> tracks; };
     enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, LoFi, DrillBass, CleanIDM, HyperDrill, AcidIDM, GlitchFunk, IndustrialBreaks, AmbientAnalog, Footwork, Jungle, UKGarage, Techno, numStyles };
@@ -41,7 +41,7 @@ public:
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "Brute-Cat"; }
     bool acceptsMidi() const override  { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 4.0; }
 
@@ -105,12 +105,24 @@ private:
     void makeSound (int voice, int style, juce::Random&);
     void makeLane (Track&, int voice, int style, juce::Random&);
     brute::VoiceSettings settingsFor (int v) const;
-    void triggerVoice (int v, float vel, float pitch);
+    void triggerVoice (int v, float vel, float pitch, float lockDecay = -1.0f, float lockTone = -1.0f);
+    bool isPitched (int v) const;
+    int midiNoteFor (int v, float stepPitch) const;
+    struct PendingOff { int chn, note; juce::int64 due; };
+    std::vector<PendingOff> pendingOffs;
     void master (juce::AudioBuffer<float>&, int n, double bpm);
 
     std::array<Pattern, numPatterns> patterns;
     std::array<brute::Voice, numVoices> voices, layers;   // layers: a second synth sound stacked on each voice
-    double eventPpq = 0;                                       // where the hit being triggered sits (for the LFO)
+    double eventPpq = 0;
+public:
+    // RESAMPLE: record 2 bars of the output, save it as a WAV and load it into a voice's sampler
+    void armResample (int voice) { resampleVoice = voice; resampleState = 1; }
+    std::atomic<int> resampleState { 0 };          // 0 idle, 1 waiting for the bar, 2 recording, 3 done (the editor installs it)
+    int resampleVoice = 0;
+    juce::File finishResample();                    // message thread: write the WAV, load it, return the file
+private:
+    juce::AudioBuffer<float> recBuf; int recPos = 0, recLen = 0;                                       // where the hit being triggered sits (for the LFO)
     std::array<std::shared_ptr<brute::Sample>, numVoices> userSamples;
     juce::SpinLock padLock, sampleLock;
     std::vector<std::pair<int, float>> padHits;

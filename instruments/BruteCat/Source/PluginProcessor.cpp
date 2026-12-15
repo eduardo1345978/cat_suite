@@ -60,6 +60,7 @@ AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "drumsonly", 1 }, "Drums Only", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "buzz", 1 }, "Buzz Rolls", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "song", 1 }, "Song Mode", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "midiout", 1 }, "MIDI Out", false));
     fl ("xyx", "XY Filter", 0, 1, 0.5f, [] (float x, int) { return x < 0.47f ? "LP " + String (roundToInt ((0.47f - x) / 0.47f * 100)) + "%" : x > 0.53f ? "HP " + String (roundToInt ((x - 0.53f) / 0.47f * 100)) + "%" : String ("open"); });
     fl ("xyy", "XY Heat", 0, 1, 0, pct);
     fl ("mspace", "Macro Space", 0, 1, 0, pct);
@@ -927,6 +928,7 @@ void BruteCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sr = sampleRate;
     for (auto& v : voices) v.prepare (sampleRate);
     for (auto& v : layers) v.prepare (sampleRate);
+    recBuf.setSize (2, (int) (sampleRate * 20.0)); recBuf.clear(); resampleState = 0; pendingOffs.clear(); pendingOffs.reserve (512);
     delayBus.setSize (2, samplesPerBlock, false, true, true);
     reverbBus.setSize (2, samplesPerBlock, false, true, true);
     dlyL.assign ((size_t) (sr * 2.5), 0.0f); dlyR.assign (dlyL.size(), 0.0f); dlyPos = 0;
@@ -955,9 +957,12 @@ VoiceSettings BruteCatProcessor::settingsFor (int v) const
     return s;
 }
 
-void BruteCatProcessor::triggerVoice (int v, float vel, float pitch)
+void BruteCatProcessor::triggerVoice (int v, float vel, float pitch, float lockDecay, float lockTone)
 {
     auto s = settingsFor (v);
+    // STEP LOCKS: this one step has its own decay or tone (like the parameter locks on an Elektron)
+    if (lockDecay >= 0.0f) s.decay = lockDecay;
+    if (lockTone >= 0.0f) s.tone = lockTone;
     // HUMAN: no two hits are the same - like a drummer, or an old machine with warm, drifting parts
     const float hu = p ("human");
     if (hu > 0.001f)
@@ -1066,7 +1071,7 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
     }
 
     // ---- what happens in this block, sample-accurately ----
-    struct Ev { int at; int voice; float vel, pitch; };
+    struct Ev { int at; int voice; float vel, pitch; float lockDecay = -1.0f, lockTone = -1.0f; };
     std::vector<Ev> events; events.reserve (64);
     bool anySolo = false;
     for (int v = 0; v < numVoices; ++v) anySolo |= p (vid (v, "solo")) > 0.5f;
@@ -1118,7 +1123,7 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
                     // HUMAN timing: a few milliseconds early or late (never before the block starts)
                     const int jitter = (int) ((rng.nextFloat() * 2.0f - 1.0f) * p ("human") * 0.006 * sr);
                     if (audible) events.push_back ({ jlimit (0, n - 1, (int) ((at - ppqStart) / ppqPerSample) + jmax (0, jitter)), v, st.vel * (buzzing ? 0.45f + 0.55f * (float) j / (float) rat   // the roll swells up into the next hit
-                                                                                                                                   : (j == 0 ? 1.0f : 0.62f + rng.nextFloat() * 0.2f)), st.pitch });
+                                                                                                                                   : (j == 0 ? 1.0f : 0.62f + rng.nextFloat() * 0.2f)), st.pitch, st.lockDecay, st.lockTone });
                 }
             }
             playStep[(size_t) v] = (int) ((int64) std::floor (ppqStart / len) % L);
@@ -1149,6 +1154,25 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
     float* L = buffer.getWritePointer (0); float* R = buffer.getWritePointer (1);
     float* dL = delayBus.getWritePointer (0); float* dR = delayBus.getWritePointer (1);
     float* rL = reverbBus.getWritePointer (0); float* rR = reverbBus.getWritePointer (1);
+    // MIDI OUT: every hit also goes out as a note - drums on channel 10 (GM), anything with a pitch on channel 1 (for a hardware synth like a Poly-D)
+    midi.clear();
+    if (p ("midiout") > 0.5f)
+    {
+        for (auto& e : events)
+        {
+            const int note = midiNoteFor (e.voice, e.pitch);
+            const int chn = note >= 0 ? (isPitched (e.voice) ? 1 : 10) : 0;
+            if (chn == 0) continue;
+            const auto vel = (uint8) jlimit (1, 127, roundToInt (e.vel * 127.0f));
+            midi.addEvent (MidiMessage::noteOn (chn, note, vel), e.at);
+            pendingOffs.push_back ({ chn, note, (int64) e.at + (int64) (isPitched (e.voice) ? sr * 0.18 : sr * 0.05) });
+        }
+    }
+    for (auto it = pendingOffs.begin(); it != pendingOffs.end();)
+    {
+        if (it->due < n) { midi.addEvent (MidiMessage::noteOff (it->chn, it->note), (int) jmax ((int64) 0, it->due)); it = pendingOffs.erase (it); }
+        else { it->due -= n; ++it; }
+    }
     int pos = 0; size_t ei = 0;
     const double evPpq0 = ppqStart, evPpqPerSample = ppqPerSample;
     while (pos < n)
@@ -1157,13 +1181,80 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         if (next > pos) { for (auto& v : voices) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, next - pos);
                           for (auto& v : layers) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, next - pos); }
         pos = next;
-        while (ei < events.size() && events[ei].at <= pos) { eventPpq = evPpq0 + events[ei].at * evPpqPerSample; triggerVoice (events[ei].voice, events[ei].vel, events[ei].pitch); ++ei; }
+        while (ei < events.size() && events[ei].at <= pos) { eventPpq = evPpq0 + events[ei].at * evPpqPerSample; triggerVoice (events[ei].voice, events[ei].vel, events[ei].pitch, events[ei].lockDecay, events[ei].lockTone); ++ei; }
         if (ei >= events.size() && pos < n) { for (auto& v : voices) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, n - pos);
                                               for (auto& v : layers) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, n - pos); pos = n; }
     }
     for (int v = 0; v < numVoices; ++v) voiceMeter[(size_t) v] = jmax (voices[(size_t) v].meter, layers[(size_t) v].meter);
 
     master (buffer, n, bpm);
+
+    // RESAMPLE: wait for the next bar, then record two bars of what you hear
+    if (const int rs = resampleState.load(); rs == 1 || rs == 2)
+    {
+        int from = 0;
+        if (rs == 1)
+        {
+            if (! playing) return;
+            const double nextBar = std::ceil (ppqStart / 4.0) * 4.0;
+            if (nextBar >= ppqEnd) return;
+            from = jlimit (0, n - 1, (int) ((nextBar - ppqStart) / ppqPerSample));
+            recLen = jmin (recBuf.getNumSamples(), (int) (8.0 / ppqPerSample)); recPos = 0;
+            resampleState = 2;
+        }
+        const int take = jmin (n - from, recLen - recPos);
+        for (int c = 0; c < 2; ++c) recBuf.copyFrom (c, recPos, buffer, jmin (c, buffer.getNumChannels() - 1), from, take);
+        recPos += take;
+        if (recPos >= recLen) resampleState = 3;
+    }
+}
+
+File BruteCatProcessor::finishResample()
+{
+    if (resampleState.load() != 3) return {};
+    auto dir = File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Brute-Cat Resamples");
+    dir.createDirectory();
+    auto f = dir.getNonexistentChildFile ("Resample " + Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S"), ".wav");
+    {
+        WavAudioFormat wav;
+        std::unique_ptr<OutputStream> os (f.createOutputStream());
+        if (os != nullptr)
+            if (auto w = std::unique_ptr<AudioFormatWriter> (wav.createWriterFor (os.get(), sr, 2, 24, {}, 0))) { os.release(); w->writeFromAudioSampleBuffer (recBuf, 0, recLen); }
+    }
+    resampleState = 0;
+    loadUserSample (resampleVoice, f);
+    setParam (vid (resampleVoice, "blend"), 1.0f);
+    return f;
+}
+
+bool BruteCatProcessor::isPitched (int v) const
+{
+    using namespace brute;
+    switch (roundToInt (p (vid (v, "engine"))))
+    {
+        case Bass808: case Stab: case Screech: case Hoover: case Reese: case Siren: case Pluck: case Kalimba: case Marimba: case Bell: case Pipe: return true;
+        default: return false;
+    }
+}
+
+int BruteCatProcessor::midiNoteFor (int v, float stepPitch) const
+{
+    if (isPitched (v)) return jlimit (0, 127, 36 + roundToInt (p (vid (v, "pitch")) + stepPitch) + 12);   // C2-ish base, the knob and the step move it
+    using namespace brute;
+    switch (roundToInt (p (vid (v, "engine"))))
+    {
+        case Kick808: case HardKick: case RumbleKick: case Kick909: case Uptempo: case Zaag: case Boom: case SoftKick: return 36;
+        case Snare: case Brush: return 38;
+        case Clap: case Snap: return 39;
+        case HatClosed: case Shaker: case Tick: return 42;
+        case HatOpen: return 46;
+        case Tom: case Conga: case Bongo: return 45;
+        case Cowbell: return 56;
+        case Rim: case Clave: case Woodblock: return 37;
+        case Crash: return 49;
+        case Ride: return 51;
+        default: return 60 + v;
+    }
 }
 
 //==============================================================================
@@ -1393,7 +1484,7 @@ void BruteCatProcessor::getStateInformation (MemoryBlock& destData)
             {
                 const auto& s = tr.steps[(size_t) i];
                 if (! s.on) continue;
-                steps << i << ":" << String (s.vel, 2) << ":" << String (s.prob, 2) << ":" << s.ratchet << ":" << String (s.pitch, 1) << ":" << String (s.nudge, 2) << ";";
+                steps << i << ":" << String (s.vel, 2) << ":" << String (s.prob, 2) << ":" << s.ratchet << ":" << String (s.pitch, 1) << ":" << String (s.nudge, 2) << ":" << String (s.lockDecay, 3) << ":" << String (s.lockTone, 3) << ";";
             }
             tt.setProperty ("steps", steps, nullptr);
             pt.appendChild (tt, nullptr);
@@ -1444,6 +1535,7 @@ void BruteCatProcessor::setStateInformation (const void* data, int sizeInBytes)
                 auto& s = tr.steps[(size_t) i];
                 s.on = true; s.vel = f[1].getFloatValue(); s.prob = f[2].getFloatValue(); s.ratchet = jlimit (1, 4, f[3].getIntValue());
                 s.pitch = f[4].getFloatValue(); s.nudge = f[5].getFloatValue();
+                if (f.size() >= 8) { s.lockDecay = f[6].getFloatValue(); s.lockTone = f[7].getFloatValue(); }
             }
         }
     for (auto& s : scenes) s.clear();

@@ -8,6 +8,7 @@ endif()
 # a deep step sequencer (velocity, probability, ratchets, pitch, nudge, per-lane length and rate, swing, 8 patterns, euclid,
 # DICE in 7 styles), a BRUTAL master (OTT-style squash, saturation, clipper, pump) and performance effects.
 cat_add_synth_plugin(BruteCat
+    MIDI_OUT
     PRODUCT_NAME "Brute-Cat"
     PLUGIN_CODE  Brt1
     DESCRIPTION  "A brutal drum machine: 8 voices of synth and sampler, a deep sequencer, DICE in 7 styles, a crushing master"

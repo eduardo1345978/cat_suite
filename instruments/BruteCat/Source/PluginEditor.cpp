@@ -117,6 +117,8 @@ void LaneGrid::paint (Graphics& g)
                     case Ratchet:     fill = (float) st.ratchet / 4.0f; break;
                     case Pitch:       fill = 0.5f + st.pitch / 48.0f; break;
                     case Nudge:       fill = 0.5f + st.nudge * 0.5f; break;
+                    case Decay:       fill = st.lockDecay < 0 ? 0.0f : st.lockDecay; break;
+                    case Tone:        fill = st.lockTone < 0 ? 0.0f : st.lockTone; break;
                     default:          fill = 0.35f + 0.65f * st.vel; break;
                 }
                 const Colour sc = c.withAlpha (mode == Trig ? 0.35f + 0.65f * st.prob : 1.0f);
@@ -161,6 +163,8 @@ void LaneGrid::setFromY (int lane, int step, int y)
         case Ratchet:     st.ratchet = jlimit (1, 4, 1 + (int) (v * 4.0f)); break;
         case Pitch:       st.pitch = (float) roundToInt ((v - 0.5f) * 48.0f); break;
         case Nudge:       st.nudge = jlimit (-1.0f, 1.0f, (v - 0.5f) * 2.0f); break;
+        case Decay:       st.lockDecay = v; break;
+        case Tone:        st.lockTone = v; break;
         default: break;
     }
     processor.currentPreset = -1;
@@ -192,6 +196,8 @@ void LaneGrid::mouseDown (const MouseEvent& e)
     }
     if (h.step >= processor.track (h.lane).length) return;
     auto& st = processor.track (h.lane).steps[(size_t) h.step];
+    if ((mode == Decay || mode == Tone) && e.mods.isAltDown())   // Alt-click: back to the knob's value
+    { (mode == Decay ? st.lockDecay : st.lockTone) = -1.0f; repaint(); return; }
     if (mode == Trig || ! st.on || e.mods.isRightButtonDown())
     {
         st.on = ! st.on;
@@ -272,6 +278,19 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     lfoRate = std::make_unique<cat::ParamCombo> (processor.apvts, "lforate", "", &processor.midiLearn, 0);
     lfoShape = std::make_unique<cat::ParamCombo> (processor.apvts, "lfoshape", "", &processor.midiLearn, 0);
     addChildComponent (*lfoRate); addChildComponent (*lfoShape);
+    midiOut = std::make_unique<cat::ParamToggle> (processor.apvts, "midiout", "MIDI OUT", &processor.midiLearn);
+    midiOut->setTooltip ("MIDI OUT: every hit also goes out as MIDI - drums on channel 10, bass/pluck/bell voices on channel 1. In Cubase, set a MIDI track's input to Brute-Cat and its output to your Poly-D.");
+    addAndMakeVisible (*midiOut);
+    resampleButton.setTooltip ("RESAMPLE: press, then PLAY - at the next bar it records 2 bars of everything you hear and loads it into this voice's sampler (saved in Music/Brute-Cat Resamples). Then chop it with START and the sample modes.");
+    resampleButton.onClick = [this] { processor.armResample (voice); resampleButton.setButtonText ("WAITING FOR THE BAR..."); };
+    addChildComponent (resampleButton);
+    for (int i = 0; i < modeButtons.size(); ++i)
+    {
+        static const char* tips[] { "TRIG: click steps on/off, drag to paint.", "VELOCITY: drag up/down - how hard each step hits.", "PROBABILITY: the chance each step plays.",
+                                    "RATCHET: 1-4 hits in one step (rolls). With BUZZ on they buzz.", "PITCH: tune each step.", "NUDGE: push a step early or late.",
+                                    "DECAY LOCK: this step's own length. Alt-click = back to the knob.", "TONE LOCK: this step's own tone. Alt-click = back to the knob." };
+        modeButtons[i]->setTooltip (tips[i]);
+    }
     for (int i = 0; i < 4; ++i)
     {
         auto* b = sceneButtons.add (new TextButton ("SCENE " + String (i + 1)));
@@ -303,8 +322,8 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     copyButton.onClick = [this] { const int f = processor.editPattern.load(); if (f < BruteCatProcessor::numPatterns - 1) processor.copyPattern (f, f + 1); };
     addAndMakeVisible (copyButton);
 
-    const char* modes[] { "TRIG", "VELOCITY", "PROBABILITY", "RATCHET", "PITCH", "NUDGE" };
-    for (int i = 0; i < 6; ++i)
+    const char* modes[] { "TRIG", "VEL", "PROB", "RATCHET", "PITCH", "NUDGE", "DECAY", "TONE" };
+    for (int i = 0; i < 8; ++i)
     {
         auto* b = modeButtons.add (new TextButton (modes[i]));
         b->onClick = [this, i] { grid.mode = i; grid.repaint(); };
@@ -509,6 +528,8 @@ void BruteCatEditor::timerCallback()
     for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setColour (TextButton::buttonColourId, grid.page == i ? steel.darker (0.3f) : surface.brighter (0.05f));
     grid.tick();
     xy.repaint();
+    if (processor.resampleState.load() == 2) resampleButton.setButtonText ("RECORDING...");
+    if (processor.resampleState.load() == 3) { processor.finishResample(); resampleButton.setButtonText ("RESAMPLE 2 BARS"); grid.repaint(); }
     for (int i = 0; i < sceneButtons.size(); ++i) sceneButtons[i]->setColour (TextButton::buttonColourId, processor.hasScene (i) ? steel.darker (0.45f) : surface.brighter (0.05f));
     if (const float m = processor.p ("morph"); std::abs (m - lastMorph) > 1e-4f) { if (lastMorph >= 0.0f) processor.morphScenes (m); lastMorph = m; }
 }
@@ -546,9 +567,9 @@ void BruteCatEditor::resized()
     presetBar.setBounds (W - 24 - 420, 14, 420, 32);
     style->setBounds (220, 14, 160, 32);
     diceBeat.setBounds (388, 14, 120, 32);
-    mutateButton.setBounds (906, 62, 86, 32);
-    songToggle->setBounds (998, 62, 60, 32);
-    midiButton.setBounds (1062, 62, 52, 32);
+    mutateButton.setBounds (918, 62, 80, 32);
+    songToggle->setBounds (1002, 62, 58, 32);
+    midiButton.setBounds (1064, 62, 52, 32);
 
     play->setBounds (516, 14, 70, 32);
     drumsOnly->setBounds (730, 14, 120, 32);
@@ -556,7 +577,7 @@ void BruteCatEditor::resized()
     // patterns, modes, pages
     for (int i = 0; i < patternButtons.size(); ++i) patternButtons[i]->setBounds (16 + i * 40, 62, 36, 32);
     copyButton.setBounds (16 + 8 * 40, 62, 70, 32);
-    for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setBounds (420 + i * 80, 62, 76, 32);
+    for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setBounds (420 + i * 62, 62, 58, 32);
     for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setBounds (W - 16 - (4 - i) * 66, 62, 62, 32);
     grid.setBounds (gridArea);
 
@@ -580,7 +601,7 @@ void BruteCatEditor::resized()
     extraTab.setColour (TextButton::buttonColourId, voicePage == 1 ? steel.darker (0.3f) : surface.brighter (0.05f));
     for (int i = 0; i < voiceKnobs.size(); ++i) voiceKnobs[i]->setVisible ((i < 13) == (voicePage == 0));
     for (int i = 0; i < voiceCombos.size(); ++i) voiceCombos[i]->setVisible ((i < 6) == (voicePage == 0));
-    lfoRate->setVisible (voicePage == 1); lfoShape->setVisible (voicePage == 1);
+    lfoRate->setVisible (voicePage == 1); lfoShape->setVisible (voicePage == 1); resampleButton.setVisible (voicePage == 1);
     if (voicePage == 1 && voiceCombos.size() >= 9 && voiceKnobs.size() >= 17)
     {
         label ("LAYER");
@@ -593,6 +614,8 @@ void BruteCatEditor::resized()
         label ("FX");
         voiceCombos[8]->setBounds (r.removeFromTop (28).reduced (2, 0)); r.removeFromTop (4);
         knobRow ({ 16 }, 70);
+        r.removeFromTop (6);
+        resampleButton.setBounds (r.removeFromTop (30).reduced (2, 0));
         r.removeFromTop (r.getHeight() - 62);
     }
     else if (voiceCombos.size() >= 6 && voiceKnobs.size() >= 13)
@@ -639,4 +662,5 @@ void BruteCatEditor::resized()
     for (auto* b : perfButtons) b->setBounds (pr.removeFromLeft (pw).reduced (4, 2));
     fillButton.setBounds (pr.reduced (4, 2));
     songBars->setBounds (perfArea.getRight() - 170, perfArea.getY() + 4, 156, 24);
+    midiOut->setBounds (perfArea.getRight() - 284, perfArea.getY() + 4, 106, 24);
 }

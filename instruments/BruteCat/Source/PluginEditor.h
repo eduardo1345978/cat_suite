@@ -9,7 +9,7 @@
 class LaneGrid : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    enum Mode { Trig, Velocity, Probability, Ratchet, Pitch, Nudge };
+    enum Mode { Trig, Velocity, Probability, Ratchet, Pitch, Nudge, Decay, Tone };
     LaneGrid (BruteCatProcessor&, std::function<void (int)> onSelect);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -74,6 +74,8 @@ private:
     int voicePage = 0;                                 // 0 MAIN (sound), 1 EXTRA (layer, LFO, FX)
     juce::TextButton mainTab { "MAIN" }, extraTab { "EXTRA" };
     std::unique_ptr<cat::ParamCombo> lfoRate, lfoShape;
+    std::unique_ptr<cat::ParamToggle> midiOut;
+    juce::TextButton resampleButton { "RESAMPLE 2 BARS" };
     std::unique_ptr<cat::ParamToggle> songToggle; std::unique_ptr<cat::ParamCombo> songBars;
     juce::OwnedArray<juce::TextButton> patternButtons, modeButtons, pageButtons, perfButtons;
     juce::TextButton copyButton { "COPY >" };
