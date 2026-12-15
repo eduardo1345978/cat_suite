@@ -44,7 +44,7 @@ private:
     cat::PresetBar presetBar { processor.presetManager, "" };
     LaneGrid grid;
     std::unique_ptr<cat::ParamCombo> style;
-    std::unique_ptr<cat::ParamToggle> play, drumsOnly;
+    std::unique_ptr<cat::ParamToggle> play, drumsOnly, buzz;
     juce::TextButton diceBeat { "DICE BEAT" };
     juce::OwnedArray<juce::TextButton> patternButtons, modeButtons, pageButtons, perfButtons;
     juce::TextButton copyButton { "COPY >" };

@@ -49,6 +49,9 @@ AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
     fl ("swing", "Swing", 0, 0.75f, 0, pct);
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "play", 1 }, "Play (own clock)", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "drumsonly", 1 }, "Drums Only", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "buzz", 1 }, "Buzz Rolls", false));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "buzzhz", 1 }, "Buzz Speed", NormalisableRange<float> (12.0f, 80.0f, 0.0f, 0.6f), 38.0f,
+                                                       AudioParameterFloatAttributes().withLabel ("Hz")));
     fl ("tempo", "Tempo (own clock)", 60, 240, 150, [] (float x, int) { return String (roundToInt (x)) + " BPM"; });
     fl ("brutal", "Brutal", 0, 1, 0.35f, pct);
     fl ("human", "Human", 0, 1, 0.45f, pct);
@@ -781,6 +784,8 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
     {
         const auto& pat = patterns[(size_t) playPattern.load()];
         const float swing = p ("swing");
+        const bool buzzOn = p ("buzz") > 0.5f;
+        const double buzzHz = (double) apvts.getRawParameterValue ("buzzhz")->load();
         static const double rates[5] { 0.125, 0.25, 0.5, 1.0 / 6.0, 1.0 / 3.0 };
         for (int v = 0; v < numVoices; ++v)
         {
@@ -795,7 +800,10 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
                 const auto& st = tr.steps[(size_t) (k % L)];
                 if (! st.on) continue;
                 const double base = (double) k * len + ((k & 1) ? swing * len * 0.5 : 0.0) + st.nudge * len * 0.5;
-                const int rat = jlimit (1, 4, st.ratchet);
+                int rat = jlimit (1, 4, st.ratchet);
+                // BUZZ: a step with a ratchet becomes a roll so fast it turns into a tone (only while BUZZ is on)
+                const bool buzzing = buzzOn && rat > 1;
+                if (buzzing) rat = jlimit (2, 96, (int) std::round (buzzHz * len / (ppqPerSample * sr)));
                 for (int j = 0; j < rat; ++j)
                 {
                     const double at = base + len * j / rat;
@@ -803,7 +811,8 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
                     if (j == 0 && rng.nextFloat() > st.prob) break;     // the dice decide this step (all its ratchets)
                     // HUMAN timing: a few milliseconds early or late (never before the block starts)
                     const int jitter = (int) ((rng.nextFloat() * 2.0f - 1.0f) * p ("human") * 0.006 * sr);
-                    if (audible) events.push_back ({ jlimit (0, n - 1, (int) ((at - ppqStart) / ppqPerSample) + jmax (0, jitter)), v, st.vel * (j == 0 ? 1.0f : 0.62f + rng.nextFloat() * 0.2f), st.pitch });
+                    if (audible) events.push_back ({ jlimit (0, n - 1, (int) ((at - ppqStart) / ppqPerSample) + jmax (0, jitter)), v, st.vel * (buzzing ? 0.45f + 0.55f * (float) j / (float) rat   // the roll swells up into the next hit
+                                                                                                                                   : (j == 0 ? 1.0f : 0.62f + rng.nextFloat() * 0.2f)), st.pitch });
                 }
             }
             playStep[(size_t) v] = (int) ((int64) std::floor (ppqStart / len) % L);
