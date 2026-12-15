@@ -49,7 +49,10 @@ private:
     LaneGrid grid;
     std::unique_ptr<cat::ParamCombo> style;
     std::unique_ptr<cat::ParamToggle> play, drumsOnly, buzz;
-    juce::TextButton diceBeat { "DICE BEAT" }, mutateButton { "MUTATE" };
+    juce::TextButton diceBeat { "DICE BEAT" }, mutateButton { "MUTATE" }, fillButton { "FILL" }, midiButton { "MIDI" };
+    void mouseDrag (const juce::MouseEvent&) override;
+    bool midiDragging = false;
+    std::unique_ptr<cat::ParamToggle> songToggle; std::unique_ptr<cat::ParamCombo> songBars;
     juce::OwnedArray<juce::TextButton> patternButtons, modeButtons, pageButtons, perfButtons;
     juce::TextButton copyButton { "COPY >" };
     // master

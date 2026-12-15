@@ -241,6 +241,25 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     mutateButton.setTooltip ("MUTATE: the same beat with a few hits moved or a ghost note added - a variation for the next 8 bars. Press again for more.");
     mutateButton.onClick = [this] { processor.mutate(); grid.repaint(); };
     addAndMakeVisible (mutateButton);
+    songToggle = std::make_unique<cat::ParamToggle> (processor.apvts, "song", "SONG", &processor.midiLearn);
+    songToggle->setTooltip ("SONG: plays your patterns one after another (A, B, C... only the ones with notes), every 'Song Bars'. Off = loop one pattern.");
+    addAndMakeVisible (*songToggle);
+    songBars = std::make_unique<cat::ParamCombo> (processor.apvts, "songbars", "", &processor.midiLearn, 0);
+    addAndMakeVisible (*songBars);
+    midiButton.setTooltip ("MIDI: click to save this pattern as a .mid file, or DRAG this button straight into Cubase - the beat as MIDI notes (GM drums: kick 36, snare 38, hats 42/46...).");
+    midiButton.addMouseListener (this, false);
+    midiButton.onClick = [this]
+    {
+        const auto f = processor.exportMidi (processor.editPattern.load());
+        chooser = std::make_unique<FileChooser> ("Save the pattern as MIDI", File::getSpecialLocation (File::userDesktopDirectory).getChildFile (f.getFileName()), "*.mid");
+        chooser->launchAsync (FileBrowserComponent::saveMode | FileBrowserComponent::warnAboutOverwriting, [f] (const FileChooser& fc)
+        { if (fc.getResult() != File()) f.copyFileTo (fc.getResult().withFileExtension ("mid")); });
+    };
+    addAndMakeVisible (midiButton);
+    fillButton.setTooltip ("FILL: hold it for a snare build-up at the end of a phrase (MIDI key A2).");
+    fillButton.onStateChange = [this] { processor.fillHeld = fillButton.isDown(); fillButton.setColour (TextButton::buttonColourId, fillButton.isDown() ? blood : surface.brighter (0.18f)); };
+    fillButton.setColour (TextButton::buttonColourId, surface.brighter (0.18f));
+    addAndMakeVisible (fillButton);
 
     for (int i = 0; i < BruteCatProcessor::numPatterns; ++i)
     {
@@ -403,6 +422,17 @@ void LaneGrid::tick()
     if (dirty) repaint();
 }
 
+void BruteCatEditor::mouseDrag (const MouseEvent& e)
+{
+    // drag the MIDI button out of the plug-in: the pattern lands in the DAW as a MIDI clip
+    if (e.eventComponent == &midiButton && e.getDistanceFromDragStart() > 8 && ! midiDragging)
+    {
+        midiDragging = true;
+        const auto f = processor.exportMidi (processor.editPattern.load());
+        DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, this, [this] { midiDragging = false; });
+    }
+}
+
 void BruteCatEditor::timerCallback()
 {
     for (int i = 0; i < patternButtons.size(); ++i)
@@ -448,14 +478,17 @@ void BruteCatEditor::resized()
     presetBar.setBounds (W - 24 - 420, 14, 420, 32);
     style->setBounds (220, 14, 160, 32);
     diceBeat.setBounds (388, 14, 120, 32);
-    mutateButton.setBounds (1004, 62, 104, 32);
+    mutateButton.setBounds (906, 62, 86, 32);
+    songToggle->setBounds (998, 62, 60, 32);
+    midiButton.setBounds (1062, 62, 52, 32);
+
     play->setBounds (516, 14, 70, 32);
     drumsOnly->setBounds (730, 14, 120, 32);
     buzz->setBounds (858, 14, 80, 32);
     // patterns, modes, pages
     for (int i = 0; i < patternButtons.size(); ++i) patternButtons[i]->setBounds (16 + i * 40, 62, 36, 32);
     copyButton.setBounds (16 + 8 * 40, 62, 70, 32);
-    for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setBounds (420 + i * 96, 62, 92, 32);
+    for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setBounds (420 + i * 80, 62, 76, 32);
     for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setBounds (W - 16 - (4 - i) * 66, 62, 62, 32);
     grid.setBounds (gridArea);
 
@@ -503,6 +536,8 @@ void BruteCatEditor::resized()
     delayTime->setBounds (m.removeFromLeft (165).withSizeKeepingCentre (155, 30));
 
     auto pr = perfArea.reduced (14).withTrimmedTop (18);
-    const int pw = pr.getWidth() / BruteCatProcessor::numPerf;
+    const int pw = pr.getWidth() / (BruteCatProcessor::numPerf + 1);
     for (auto* b : perfButtons) b->setBounds (pr.removeFromLeft (pw).reduced (4, 2));
+    fillButton.setBounds (pr.reduced (4, 2));
+    songBars->setBounds (perfArea.getRight() - 170, perfArea.getY() + 4, 156, 24);
 }

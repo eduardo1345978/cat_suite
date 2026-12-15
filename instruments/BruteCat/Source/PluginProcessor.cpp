@@ -7,7 +7,7 @@
 using namespace juce;
 using namespace brute;
 
-StringArray BruteCatProcessor::styleNames() { return { "Hardstyle", "Gabber", "Industrial", "Trap", "Phonk", "Breakcore", "Aphex", "Lo-fi", "Drill'n'Bass", "Clean IDM", "Hyper Drill", "Acid IDM", "Glitch Funk", "Industrial Breaks", "Ambient Analog" }; }
+StringArray BruteCatProcessor::styleNames() { return { "Hardstyle", "Gabber", "Industrial", "Trap", "Phonk", "Breakcore", "Aphex", "Lo-fi", "Drill'n'Bass", "Clean IDM", "Hyper Drill", "Acid IDM", "Glitch Funk", "Industrial Breaks", "Ambient Analog", "Footwork", "Jungle / DnB", "UK Garage", "Techno" }; }
 StringArray BruteCatProcessor::perfNames()  { return { "STUTTER 1/4", "STUTTER 1/8", "STUTTER 1/16", "STUTTER 1/32", "TAPE STOP", "SWEEP", "REVERSE", "BRUTALIZE", "NUKE" }; }
 
 //==============================================================================
@@ -50,6 +50,8 @@ AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "play", 1 }, "Play (own clock)", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "drumsonly", 1 }, "Drums Only", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "buzz", 1 }, "Buzz Rolls", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "song", 1 }, "Song Mode", false));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { "songbars", 1 }, "Song Bars", StringArray { "2 bars", "4 bars", "8 bars", "16 bars" }, 2));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { "buzzhz", 1 }, "Buzz Speed", NormalisableRange<float> (12.0f, 80.0f, 0.0f, 0.6f), 38.0f,
                                                        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " Hz"; })));
     fl ("tempo", "Tempo (own clock)", 60, 240, 150, [] (float x, int) { return String (roundToInt (x)) + " BPM"; });
@@ -106,6 +108,18 @@ const std::vector<BruteCatProcessor::Preset>& BruteCatProcessor::presets()
         { "Tape Sunrise",        "AMBIENT ANALOG", AmbientAnalog, 347, 98 },
         { "Heliosphere",         "AMBIENT ANALOG", AmbientAnalog, 353, 104 },
         { "Warm Static",         "AMBIENT ANALOG", AmbientAnalog, 359, 90 },
+        { "Chicago Juke",        "FOOTWORK",   Footwork,  367, 160 },
+        { "Teklife Hands",       "FOOTWORK",   Footwork,  373, 158 },
+        { "Battle Circle",       "FOOTWORK",   Footwork,  379, 162 },
+        { "Amen Rinse",          "JUNGLE / DNB", Jungle,  383, 172 },
+        { "Rollers Only",        "JUNGLE / DNB", Jungle,  389, 174 },
+        { "Dread Bass Pressure", "JUNGLE / DNB", Jungle,  397, 168 },
+        { "Sunday Two Step",     "UK GARAGE",  UKGarage,  401, 132 },
+        { "Pirate Radio",        "UK GARAGE",  UKGarage,  409, 134 },
+        { "Shuffle Club",        "UK GARAGE",  UKGarage,  419, 130 },
+        { "Berlin Basement",     "TECHNO",     Techno,    421, 130 },
+        { "Minimal Clicks",      "TECHNO",     Techno,    431, 126 },
+        { "Hypnotic Loop",       "TECHNO",     Techno,    433, 134 },
     };
     return list;
 }
@@ -234,6 +248,42 @@ namespace
                 { Shaker,     0, 0.2f,  0.4f,  0.3f,  0,    0, 0, Tape, 0.0f, 0.65f, 1, -0.3f, 0.28f, 0, 0.3f, 0 },
                 { Bell,       0, 0.6f,  0.4f,  0.3f,  0,    0, 0, Tape, 0.1f, 0.6f, 1, 0.3f, 0.3f, 0.4f, 0.55f, 0 },
                 { Tom,        -5, 0.45f, 0.35f, 0.4f, 0,    0, 0, Tape, 0.15f, 0.6f, 1, 0.3f, 0.45f, 0.1f, 0.3f, 0 } }; return k[v]; }
+            case BruteCatProcessor::Footwork: { static const Role k[8] {   // 808 kicks and toms in triplet-ish stabs, fast hats, a vocal chop
+                { Kick808,    0, 0.45f, 0.5f,  0.5f,  0,    0, 0, Tube, 0.3f, 1, 0, 0, 0.95f, 0, 0.0f, 0 },
+                { Clap,       0, 0.3f,  0.6f,  0.5f,  0,    0, 0, Tape, 0.2f, 1, 0, 0, 0.75f, 0, 0.15f, 0 },
+                { HatClosed,  0, 0.06f, 0.7f,  0.3f,  0,    0, 0, Tube, 0.1f, 1, 0, 0.25f, 0.4f, 0, 0.0f, 1 },
+                { Tom,        -3, 0.35f, 0.5f, 0.5f,  0,    0, 0, Tube, 0.2f, 1, 0, -0.3f, 0.6f, 0, 0.05f, 0 },
+                { VoxChop,    0, 0.2f,  0.5f,  0.5f,  0,    0, 0, Tape, 0.2f, 1, 0, 0.3f, 0.5f, 0.1f, 0.1f, 0 },
+                { Rim,        0, 0.12f, 0.6f,  0.5f,  0,    0, 0, Tube, 0.0f, 1, 0, 0.4f, 0.4f, 0, 0.05f, 0 },
+                { Snare,      0, 0.25f, 0.6f,  0.5f,  0,    0, 0, Tape, 0.2f, 1, 0, -0.2f, 0.6f, 0, 0.1f, 0 },
+                { Bass808,    -2, 0.5f, 0.6f,  0.4f,  0,    0, 0, Tube, 0.4f, 0.6f, 1, 0, 0.7f, 0, 0, 0 } }; return k[v]; }
+            case BruteCatProcessor::Jungle: { static const Role k[8] {   // breakbeat drums with a real snare, and a deep sub
+                { Kick909,    -2, 0.35f, 0.5f, 0.5f,  0,    0, 0, Tape, 0.3f, 1, 0, 0, 0.9f, 0, 0.05f, 0 },
+                { Snare,      2, 0.3f,  0.7f,  0.6f,  0,    0, 0, Tape, 0.25f, 1, 0, 0, 0.85f, 0, 0.2f, 0 },
+                { HatClosed,  0, 0.08f, 0.6f,  0.3f,  0,    0, 0, Tape, 0.1f, 1, 0, 0.3f, 0.38f, 0, 0.05f, 1 },
+                { Ride,       0, 0.6f,  0.6f,  0.3f,  0,    0, 0, Tape, 0.1f, 1, 0, -0.35f, 0.3f, 0, 0.1f, 0 },
+                { Bass808,    -5, 0.7f, 0.4f,  0.3f,  0,    0, 0, Tape, 0.2f, 0.5f, 1, 0, 0.75f, 0, 0, 0 },
+                { Snare,      5, 0.15f, 0.7f,  0.4f,  0,    0, 0, Tape, 0.1f, 1, 0, 0.2f, 0.4f, 0, 0.15f, 0 },
+                { Shaker,     0, 0.15f, 0.5f,  0.3f,  0,    0, 0, Tape, 0.0f, 1, 0, -0.3f, 0.3f, 0, 0.05f, 0 },
+                { Crash,      0, 0.6f,  0.5f,  0.4f,  0,    0, 0, Tape, 0.2f, 1, 0, 0.2f, 0.35f, 0, 0.2f, 0 } }; return k[v]; }
+            case BruteCatProcessor::UKGarage: { static const Role k[8] {   // skippy two-step: shuffled kicks, crisp snare, open hats
+                { Kick909,    -1, 0.3f, 0.5f,  0.4f,  0,    0, 0, Tube, 0.2f, 1, 0, 0, 0.9f, 0, 0.05f, 0 },
+                { Snare,      2, 0.25f, 0.7f,  0.5f,  0,    0, 0, Tape, 0.15f, 1, 0, 0, 0.75f, 0, 0.2f, 0 },
+                { HatClosed,  2, 0.07f, 0.7f,  0.3f,  0,    0, 0, Tube, 0.0f, 1, 0, 0.3f, 0.38f, 0, 0.05f, 1 },
+                { HatOpen,    0, 0.3f,  0.7f,  0.3f,  0,    0, 0, Tube, 0.0f, 1, 0, -0.3f, 0.35f, 0, 0.1f, 1 },
+                { Bass808,    -2, 0.3f, 0.6f,  0.5f,  0,    0, 0, Tube, 0.3f, 0.6f, 1, 0, 0.7f, 0, 0, 0 },
+                { Rim,        0, 0.12f, 0.6f,  0.5f,  0,    0, 0, Tube, 0.0f, 1, 0, 0.35f, 0.4f, 0.15f, 0.1f, 0 },
+                { Shaker,     0, 0.12f, 0.5f,  0.3f,  0,    0, 0, Tube, 0.0f, 1, 0, -0.4f, 0.3f, 0, 0.05f, 0 },
+                { Stab,       0, 0.25f, 0.5f,  0.4f,  0,    0, 0, Tape, 0.1f, 1, 0, 0.2f, 0.4f, 0.25f, 0.3f, 0 } }; return k[v]; }
+            case BruteCatProcessor::Techno: { static const Role k[8] {   // a heavy four-on-the-floor, rumble, rides and a hypnotic perc
+                { Kick909,    -2, 0.4f, 0.4f,  0.5f,  0,    0, 0, Tube, 0.4f, 1, 0, 0, 1.0f, 0, 0.05f, 0 },
+                { RumbleKick, -5, 0.6f, 0.3f,  0.5f,  0,    0, 0, Tape, 0.3f, 0.35f, 1, 0, 0.6f, 0, 0.35f, 0 },
+                { HatClosed,  0, 0.07f, 0.6f,  0.3f,  0,    0, 0, Tube, 0.1f, 1, 0, 0.3f, 0.4f, 0, 0.05f, 1 },
+                { HatOpen,    0, 0.25f, 0.6f,  0.3f,  0,    0, 0, Tube, 0.1f, 1, 0, -0.2f, 0.42f, 0, 0.1f, 1 },
+                { Clap,       0, 0.35f, 0.5f,  0.5f,  0,    0, 0, Tape, 0.1f, 1, 0, 0, 0.6f, 0.1f, 0.35f, 0 },
+                { Ride,       0, 0.5f,  0.6f,  0.3f,  0,    0, 0, Tube, 0.0f, 1, 0, 0.35f, 0.3f, 0, 0.1f, 0 },
+                { FmPerc,     0, 0.15f, 0.5f,  0.5f,  0,    0, 0, Tube, 0.1f, 1, 0, -0.35f, 0.4f, 0.3f, 0.2f, 0 },
+                { Metal,      -5, 0.2f, 0.4f,  0.4f,  0,    0, 0, Tape, 0.2f, 1, 0, 0.3f, 0.3f, 0.3f, 0.3f, 0 } }; return k[v]; }
             case BruteCatProcessor::HyperDrill: { static const Role k[8] {   // drill'n'bass pushed into the red
                 { Kick909,    -2, 0.3f, 0.5f,  0.6f,  0,    0, 0, HardClip, 0.6f, 1, 0, 0, 1.0f, 0, 0.0f, 0 },
                 { Snare,      4, 0.25f, 0.8f,  0.6f,  0,    3, 0, HardClip, 0.7f, 1, 0, 0, 0.9f, 0, 0.1f, 0 },
@@ -292,7 +342,7 @@ namespace
     {
         if (! isMelodic (k.engine)) return k;
         static const int sub[BruteCatProcessor::numStyles][2] {
-            { Crash, Tom }, { Metal, NoiseHit }, { Pipe, Shaker }, { Kick808, Snap }, { Kick808, Shaker }, { Ride, Snap }, { Clave, Tick }, { Shaker, Bongo }, { Ride, Shaker }, { Tick, Rim }, { Crusher, Snap }, { Conga, Rim }, { Shaker, Rim }, { Metal, NoiseHit }, { Shaker, Tom } };
+            { Crash, Tom }, { Metal, NoiseHit }, { Pipe, Shaker }, { Kick808, Snap }, { Kick808, Shaker }, { Ride, Snap }, { Clave, Tick }, { Shaker, Bongo }, { Ride, Shaker }, { Tick, Rim }, { Crusher, Snap }, { Conga, Rim }, { Shaker, Rim }, { Metal, NoiseHit }, { Shaker, Tom }, { Rim, Tom }, { Shaker, Crash }, { Shaker, Rim }, { FmPerc, Metal } };
         k.engine = sub[juce::jlimit (0, BruteCatProcessor::numStyles - 1, style)][v & 1];
         k.pitch = 0; k.blend = 0; k.filter = 0; k.cut = 1;
         if (k.engine == Kick808) { k.decay = 0.35f; k.level = 0.85f; }
@@ -350,9 +400,9 @@ void BruteCatProcessor::makeSound (int v, int style, Random& r)
 void BruteCatProcessor::makeKit (int style, Random& r)
 {
     for (int v = 0; v < numVoices; ++v) makeSound (v, style, r);
-    const float brutal[numStyles] { 0.55f, 0.8f, 0.5f, 0.3f, 0.45f, 0.6f, 0.25f, 0.1f, 0.2f, 0.0f, 0.7f, 0.25f, 0.15f, 0.65f, 0.0f };
-    const float pump[numStyles]   { 0.35f, 0.2f, 0.4f, 0.0f, 0.15f, 0.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.15f, 0.0f };
-    const int clip[numStyles]     { 1, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0 };
+    const float brutal[numStyles] { 0.55f, 0.8f, 0.5f, 0.3f, 0.45f, 0.6f, 0.25f, 0.1f, 0.2f, 0.0f, 0.7f, 0.25f, 0.15f, 0.65f, 0.0f, 0.3f, 0.2f, 0.15f, 0.35f };
+    const float pump[numStyles]   { 0.35f, 0.2f, 0.4f, 0.0f, 0.15f, 0.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.15f, 0.0f, 0.0f, 0.0f, 0.1f, 0.25f };
+    const int clip[numStyles]     { 1, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0 };
     setParam ("brutal", brutal[style]); setParam ("pump", pump[style]); setParam ("clip", (float) clip[style]);
     setParam ("swing", style == Trap || style == Phonk ? 0.15f : style == LoFi ? 0.3f + r.nextFloat() * 0.15f : style == Aphex ? r.nextFloat() * 0.3f : 0.0f);
     setParam ("human", style == LoFi ? 0.75f : style == Aphex || style == DrillBass ? 0.25f : style == CleanIDM ? 0.18f : 0.45f);
@@ -361,6 +411,9 @@ void BruteCatProcessor::makeKit (int style, Random& r)
     if (style == AcidIDM) { setParam ("swing", 0.22f + r.nextFloat() * 0.12f); setParam ("human", 0.3f); }
     if (style == GlitchFunk) { setParam ("swing", 0.12f + r.nextFloat() * 0.1f); setParam ("human", 0.2f); }
     if (style == IndustrialBreaks) setParam ("human", 0.15f);
+    if (style == UKGarage) { setParam ("swing", 0.45f + r.nextFloat() * 0.1f); setParam ("human", 0.2f); }
+    if (style == Footwork || style == Jungle) setParam ("human", 0.15f);
+    if (style == Techno) { setParam ("human", 0.08f); setParam ("swing", 0.0f); }
     if (style == AmbientAnalog) { setParam ("swing", 0.08f); setParam ("human", 0.45f); setParam ("revsize", 0.75f); }
     for (int v = 0; v < numVoices; ++v) { setParam (vid (v, "mute"), 0); setParam (vid (v, "solo"), 0); }
 }
@@ -373,6 +426,61 @@ void BruteCatProcessor::makeLane (Track& t, int v, int style, Random& r)
     const bool drumsOnly = p ("drumsonly") > 0.5f;
     if (drumsOnly) k = drumOnly (k, style, v);
     auto on = [&t] (int i, float vel = 0.85f, float prob = 1.0f, int rat = 1, float pitch = 0) { auto& s = t.steps[(size_t) (i % maxSteps)]; s.on = true; s.vel = vel; s.prob = prob; s.ratchet = rat; s.pitch = pitch; };
+    if (style == Footwork || style == Jungle || style == UKGarage || style == Techno)
+    {
+        t.rate = 1; t.length = 32;
+        auto both = [&on] (std::initializer_list<int> steps, float vel, float prob = 1.0f, int rat = 1, float pitch = 0)
+        { for (int bar = 0; bar < 2; ++bar) for (int i : steps) on (bar * 16 + i, vel, prob, rat, pitch); };
+        if (style == Footwork)          // 160: kicks on a 3-3-2-ish grid, hats in 16ths with rolls
+            switch (v)
+            {
+                case 0: both ({ 0, 3, 6, 10, 12 }, 1.0f); if (r.nextBool()) on (29, 0.9f); break;
+                case 1: both ({ 8 }, 0.9f); break;                                         // the clap on 3 (half time feel)
+                case 2: for (int i = 0; i < 32; ++i) on (i, i % 2 ? 0.35f : 0.55f, 1, (i % 8 == 7 && r.nextBool()) ? 3 : 1); break;
+                case 3: both ({ 2, 5, 14 }, 0.75f, 1, 1, 0); on (r.nextBool() ? 23 : 27, 0.7f, 1, 1, 5); break;   // tom stabs
+                case 4: { for (int i : { 0, 3, 6, 16, 19, 22 }) on (i, 0.7f, 1, 1, (float) (r.nextInt (3) * 2)); on (30, 0.6f, 1, 3); break; }   // the chopped vocal, repeated
+                case 5: both ({ 11 }, 0.5f); break;
+                case 6: on (31, 0.5f, 1, 2); break;
+                default: both ({ 0, 6 }, 0.8f, 1, 1, 0); on (12, 0.75f, 1, 1, -2); break;
+            }
+        else if (style == Jungle)       // an amen-style break, ghost snares, a rolling sub
+            switch (v)
+            {
+                case 0: both ({ 0, 10 }, 1.0f); on (r.nextBool() ? 26 : 27, 0.85f); break;
+                case 1: both ({ 4, 12 }, 1.0f); break;
+                case 2: for (int i = 0; i < 32; i += 2) on (i, i % 4 ? 0.35f : 0.55f); break;
+                case 3: for (int i = 0; i < 32; i += 4) on (i, 0.4f); break;
+                case 4: { static const float n[] { 0, 0, -2, 3, 5 }; for (int i : { 0, 6, 10, 16, 22, 26 }) on (i, 0.8f, 1, 1, n[r.nextInt (5)]); break; }
+                case 5: { for (int i : { 7, 9, 15, 23, 25, 29, 30 }) if (r.nextFloat() < 0.75f) on (i, 0.3f + r.nextFloat() * 0.2f, 1, i == 30 ? 2 : 1); break; }   // ghost notes
+                case 6: for (int i = 1; i < 32; i += 2) on (i, 0.3f, 0.8f); break;
+                default: on (0, 0.7f); break;
+            }
+        else if (style == UKGarage)     // 2-step: kick on 1 and the "and" of 3, snare on 2 and 4, heavy swing
+            switch (v)
+            {
+                case 0: both ({ 0, 10 }, 1.0f); if (r.nextBool()) on (r.nextBool() ? 7 : 23, 0.7f); break;
+                case 1: both ({ 4, 12 }, 0.95f); break;
+                case 2: for (int i = 0; i < 32; ++i) if (i % 4 != 2) on (i, i % 2 ? 0.3f : 0.5f); break;
+                case 3: for (int i = 2; i < 32; i += 4) on (i, 0.55f); break;
+                case 4: { static const float n[] { 0, 3, 5, 7, 10 }; for (int i : { 0, 3, 10, 14, 16, 19, 26 }) if (r.nextFloat() < 0.8f) on (i, 0.75f, 1, 1, n[r.nextInt (5)]); break; }
+                case 5: both ({ 7, 15 }, 0.45f, 0.8f); break;
+                case 6: for (int i = 1; i < 32; i += 2) on (i, 0.3f); break;
+                default: { static const float n[] { 0, 3, 7 }; on (r.nextBool() ? 6 : 14, 0.55f, 1, 1, n[r.nextInt (3)]); on (r.nextBool() ? 22 : 30, 0.5f, 1, 1, n[r.nextInt (3)]); break; }
+            }
+        else                            // Techno: a steady four on the floor, the rest slowly turning
+            switch (v)
+            {
+                case 0: for (int i = 0; i < 32; i += 4) on (i, 1.0f); break;
+                case 1: for (int i = 2; i < 32; i += 4) on (i, 0.6f); break;                        // the rumble after each kick
+                case 2: for (int i = 0; i < 32; ++i) on (i, i % 4 == 2 ? 0.55f : 0.3f); break;
+                case 3: for (int i = 2; i < 32; i += 4) on (i, 0.6f); break;
+                case 4: both ({ 4, 12 }, 0.8f); break;
+                case 5: for (int i = 0; i < 32; i += 2) on (i, 0.35f); break;
+                case 6: { t.length = 5 + r.nextInt (3) * 2; on (0, 0.6f, 1, 1, 0); on (3, 0.45f, 1, 1, 7); break; }   // a polymetric perc loop
+                default: { t.length = 12; on (r.nextInt (12), 0.4f); break; }
+            }
+        return;
+    }
     if (style == AcidIDM || style == GlitchFunk || style == IndustrialBreaks || style == AmbientAnalog)
     {
         t.rate = 1; t.length = 32;   // two bars of 1/16
@@ -615,7 +723,7 @@ void BruteCatProcessor::diceBeat()
     const int style = roundToInt (p ("style"));
     makeKit (style, r);
     for (int v = 0; v < numVoices; ++v) makeLane (track (v), v, style, r);
-    static const float lo[numStyles] { 145, 170, 126, 130, 125, 165, 95, 72, 165, 105, 185, 108, 100, 130, 84 }, hi[numStyles] { 158, 200, 142, 150, 145, 190, 175, 92, 185, 150, 192, 130, 116, 152, 108 };
+    static const float lo[numStyles] { 145, 170, 126, 130, 125, 165, 95, 72, 165, 105, 185, 108, 100, 130, 84, 156, 168, 128, 124 }, hi[numStyles] { 158, 200, 142, 150, 145, 190, 175, 92, 185, 150, 192, 130, 116, 152, 108, 162, 176, 136, 136 };
     setParam ("tempo", lo[style] + r.nextFloat() * (hi[style] - lo[style]));
     currentPreset = -1;
 }
@@ -646,6 +754,62 @@ void BruteCatProcessor::euclid (int v, int hits, int rotate)
 }
 
 void BruteCatProcessor::clearLane (int v) { for (auto& s : track (v).steps) s = Step(); }
+
+File BruteCatProcessor::exportMidi (int pi)
+{
+    // the General MIDI drum notes, by what each voice is (so any drum plug-in plays it right)
+    auto gmNote = [this] (int v)
+    {
+        using namespace brute;
+        switch (roundToInt (p (vid (v, "engine"))))
+        {
+            case Kick808: case HardKick: case RumbleKick: case Kick909: case Uptempo: case Zaag: case Boom: case SoftKick: return 36;
+            case Snare: case Brush: return 38;
+            case Clap: case Snap: return 39;
+            case HatClosed: case Shaker: case Tick: return 42;
+            case HatOpen: return 46;
+            case Tom: case Conga: case Bongo: return 45;
+            case Cowbell: return 56;
+            case Rim: case Clave: case Woodblock: return 37;
+            case Crash: return 49;
+            case Ride: case Bell: return 51;
+            default: return 60 + v;          // the odd ones above the drums
+        }
+    };
+    const auto& pat = patterns[(size_t) jlimit (0, numPatterns - 1, pi)];
+    static const double rates[5] { 0.125, 0.25, 0.5, 1.0 / 6.0, 1.0 / 3.0 };
+    const int tpq = 960;
+    double total = 4.0;
+    for (auto& t : pat.tracks) total = jmax (total, rates[jlimit (0, 4, t.rate)] * jlimit (1, maxSteps, t.length));
+    total = std::ceil (total / 4.0) * 4.0;
+    MidiMessageSequence seq;
+    for (int v = 0; v < numVoices; ++v)
+    {
+        const auto& t = pat.tracks[(size_t) v];
+        const double len = rates[jlimit (0, 4, t.rate)];
+        const int L = jlimit (1, maxSteps, t.length);
+        for (int64 k = 0; (double) k * len < total - 1e-9; ++k)
+        {
+            const auto& s = t.steps[(size_t) (k % L)];
+            if (! s.on) continue;
+            const int rat = jlimit (1, 4, s.ratchet);
+            for (int j = 0; j < rat; ++j)
+            {
+                const double at = ((double) k + (double) j / rat) * len + ((k & 1) ? p ("swing") * len * 0.5 : 0.0) + s.nudge * len * 0.5;
+                const int note = jlimit (0, 127, gmNote (v) + (gmNote (v) >= 60 ? roundToInt (s.pitch) : 0));
+                const auto vel = (uint8) jlimit (1, 127, roundToInt (s.vel * (j == 0 ? 127.0f : 90.0f)));
+                seq.addEvent (MidiMessage::noteOn (10, note, vel), jmax (0.0, at) * tpq);
+                seq.addEvent (MidiMessage::noteOff (10, note), (jmax (0.0, at) + len / rat * 0.5) * tpq);
+            }
+        }
+    }
+    seq.updateMatchedPairs(); seq.sort();
+    MidiFile mf; mf.setTicksPerQuarterNote (tpq); mf.addTrack (seq);
+    auto f = File::getSpecialLocation (File::tempDirectory).getChildFile ("Brute-Cat " + String::charToString ((juce_wchar) ('A' + pi)) + " " + String (roundToInt (p ("tempo"))) + "bpm.mid");
+    f.deleteFile();
+    if (FileOutputStream os (f); os.openedOk()) mf.writeTo (os);
+    return f;
+}
 
 void BruteCatProcessor::mutate()
 {
@@ -798,6 +962,18 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
     if (const int q = queuedPattern.load(); q >= 0 && playing)
         if (std::floor (ppqStart / 4.0) != std::floor (ppqEnd / 4.0) || ! wasPlaying) { playPattern = q; queuedPattern = -1; }
     if (! playing && queuedPattern.load() >= 0) { playPattern = queuedPattern.load(); queuedPattern = -1; }
+    // SONG: every N bars the next pattern that has something in it (A, B, C ... and round again)
+    if (playing && p ("song") > 0.5f && queuedPattern.load() < 0)
+    {
+        static const double barsFor[4] { 2, 4, 8, 16 };
+        const double span = 4.0 * barsFor[jlimit (0, 3, (int) p ("songbars"))];
+        if (std::floor (ppqStart / span) != std::floor (ppqEnd / span))
+        {
+            auto used = [this] (int i) { for (auto& t : patterns[(size_t) i].tracks) for (auto& s : t.steps) if (s.on) return true; return false; };
+            for (int j = 1; j <= numPatterns; ++j)
+                if (const int c = (playPattern.load() + j) % numPatterns; used (c)) { playPattern = c; editPattern = c; break; }
+        }
+    }
 
     // ---- what happens in this block, sample-accurately ----
     struct Ev { int at; int voice; float vel, pitch; };
@@ -821,7 +997,23 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
             for (int64 k = k0; k <= k1; ++k)
             {
                 if (k < 0) continue;
-                const auto& st = tr.steps[(size_t) (k % L)];
+                Step fillStep;
+                const Step* stp = &tr.steps[(size_t) (k % L)];
+                // FILL (held): the snare (voice 2) rolls in 16ths, getting louder and faster each beat; the hats go quiet
+                if (fillHeld.load() && tr.rate <= 2)
+                {
+                    const double pos = (double) k * len;
+                    const int sixteenth = (int) std::floor (pos * 4.0 + 1e-6);
+                    if (v == 1 && std::abs (pos * 4.0 - sixteenth) < 1e-6)
+                    {
+                        const int inBar = sixteenth % 16;
+                        fillStep.on = true; fillStep.vel = 0.45f + 0.55f * (float) inBar / 15.0f;
+                        fillStep.ratchet = inBar >= 12 ? 3 : inBar >= 8 ? 2 : 1;
+                        stp = &fillStep;
+                    }
+                    else if (v == 2 || v == 3) continue;
+                }
+                const auto& st = *stp;
                 if (! st.on) continue;
                 const double base = (double) k * len + ((k & 1) ? swing * len * 0.5 : 0.0) + st.nudge * len * 0.5;
                 int rat = jlimit (1, 4, st.ratchet);
@@ -850,6 +1042,7 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         const auto m = meta.getMessage();
         const int note = m.getNoteNumber();
         if (m.isNoteOn() && note >= 36 && note < 36 + numVoices) events.push_back ({ meta.samplePosition, note - 36, m.getFloatVelocity(), 0.0f });
+        else if (note == 48 + numPerf) { if (m.isNoteOn()) fillHeld = true; else if (m.isNoteOff()) fillHeld = false; }
         else if (note >= 48 && note < 48 + numPerf)
         {
             if (m.isNoteOn()) perfHeld[(size_t) (note - 48)] = true;
