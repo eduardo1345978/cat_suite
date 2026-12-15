@@ -9,9 +9,11 @@ using namespace singcat;
 const char* const SingCatProcessor::paramIds[SingCatProcessor::numParams] = {
     "mode", "singers", "unison", "cast", "style", "onset", "vowelX", "vowelY", "vowelX2", "vowelY2", "move", "moveRate", "spread",
     "attack", "release", "vibrato", "breath", "rasp", "glide", "drift", "human", "purr", "neck", "jaw", "lips", "nose", "chest",
-    "room", "roomMix", "micWidth", "micDist", "mpe", "bendRange", "quality", "volume", "seed", "words", "diction"
+    "room", "roomMix", "micWidth", "micDist", "mpe", "bendRange", "quality", "volume", "seed", "words", "diction",
+    "pinchPos", "pinch", "voice", "harmony", "throatcc"
 };
 
+juce::StringArray harmonyNames();
 juce::AudioProcessorValueTreeState::ParameterLayout SingCatProcessor::createLayout()
 {
     using namespace juce;
@@ -69,6 +71,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout SingCatProcessor::createLayo
     integer ("seed", "Singer Seed", 1, 9999, 1);
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "words", 1 }, "Words", false));
     pct ("diction", "Diction", 50.0f);
+    pct ("pinchPos", "Pinch Place", 75.0f);
+    pct ("pinch", "Pinch", 0.0f);
+    pct ("voice", "Voice", 100.0f);
+    choice ("harmony", "Harmony", harmonyNames(), 0);
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { "throatcc", 1 }, "Throat CC", false));
     return layout;
 }
 
@@ -249,6 +256,28 @@ const std::vector<SingCatProcessor::Preset>& SingCatProcessor::presets()
                                 { "breath", 90 }, { "spread", 80 }, { "room", 6 }, { "roomMix", 45 }, { "attack", 400 }, { "release", 1800 } }, {} },
         { "Bubble Pop Duo",   { { "mode", 1 }, { "singers", 2 }, { "cast", 1 }, { "style", 2 }, { "words", 1 }, { "diction", 55 }, { "glide", 60 },
                                 { "room", 4 }, { "roomMix", 28 }, { "attack", 30 }, { "release", 350 } }, {}, "bub-ble, bub-ble, in the blue, o-cean sky" },
+        // --- the hand-played throat, harmony and the new styles
+        { "Pink Throat",      { { "volume", -6.0f }, { "mode", 0 }, { "singers", 1 }, { "cast", 1 }, { "style", 0 }, { "vowelX", 0.55f }, { "vowelY", 0.7f },
+                                { "vibrato", 40 }, { "glide", 90 }, { "room", 0 }, { "roomMix", 12 }, { "attack", 30 }, { "release", 250 }, { "pinchPos", 70 } }, {} },
+        { "Whisper Secrets",  { { "mode", 1 }, { "singers", 4 }, { "cast", 0 }, { "style", 13 }, { "vowelX", 0.16f }, { "vowelY", 0.4f }, { "move", 5 }, { "moveRate", 0.4f },
+                                { "room", 1 }, { "roomMix", 35 }, { "attack", 120 }, { "release", 600 } }, {} },
+        { "Death Growl",      { { "volume", -6.0f }, { "mode", 0 }, { "singers", 1 }, { "cast", 0 }, { "style", 14 }, { "unison", 2 }, { "vowelX", 0.9f }, { "vowelY", 0.55f },
+                                { "chest", 60 }, { "rasp", 60 }, { "room", 0 }, { "roomMix", 15 }, { "attack", 10 }, { "release", 200 } }, {} },
+        { "Broadway Belt",    { { "volume", -8.0f }, { "mode", 0 }, { "singers", 1 }, { "cast", 3 }, { "style", 15 }, { "vowelX", 0.3f }, { "vowelY", 0.85f },
+                                { "glide", 70 }, { "room", 4 }, { "roomMix", 25 }, { "attack", 40 }, { "release", 400 } }, {} },
+        { "Steppe Overtones", { { "volume", -6.0f }, { "mode", 0 }, { "singers", 1 }, { "cast", 0 }, { "style", 16 }, { "move", 1 }, { "moveRate", 0.15f },
+                                { "vowelX", 0.9f }, { "vowelY", 0.2f }, { "vowelX2", 0.1f }, { "vowelY2", 0.2f }, { "nose", 30 }, { "room", 6 }, { "roomMix", 35 },
+                                { "attack", 300 }, { "release", 1200 } }, {} },
+        { "Ethereal Pad",     { { "mode", 2 }, { "singers", 16 }, { "unison", 2 }, { "cast", 11 }, { "style", 17 }, { "harmony", 11 }, { "vowelX", 0.95f }, { "vowelY", 0.06f },
+                                { "room", 3 }, { "roomMix", 55 }, { "micDist", 70 }, { "attack", 900 }, { "release", 2500 } }, {} },
+        { "One Key Choir",    { { "mode", 1 }, { "singers", 12 }, { "cast", 0 }, { "style", 0 }, { "harmony", 5 }, { "vowelX", 0.55f }, { "vowelY", 0.95f },
+                                { "room", 2 }, { "roomMix", 40 }, { "attack", 150 }, { "release", 900 } }, {} },
+        { "Minor Monks",      { { "mode", 1 }, { "singers", 8 }, { "cast", 2 }, { "style", 7 }, { "harmony", 6 }, { "vowelX", 0.93f }, { "vowelY", 0.4f },
+                                { "room", 3 }, { "roomMix", 50 }, { "attack", 400 }, { "release", 1600 } }, {} },
+        { "Power Cats",       { { "mode", 1 }, { "singers", 6 }, { "cast", 7 }, { "style", 14 }, { "harmony", 4 }, { "onset", 4 }, { "rasp", 30 },
+                                { "room", 1 }, { "roomMix", 20 }, { "attack", 15 }, { "release", 250 } }, {} },
+        { "Hiss & Sing",      { { "volume", -6.0f }, { "mode", 0 }, { "singers", 1 }, { "cast", 2 }, { "style", 2 }, { "pinchPos", 85 }, { "pinch", 55 }, { "voice", 70 },
+                                { "vowelX", 0.2f }, { "vowelY", 0.5f }, { "room", 0 }, { "roomMix", 15 }, { "attack", 40 }, { "release", 300 } }, {} },
     };
     return list;
 }
@@ -338,7 +367,45 @@ singcat::Settings SingCatProcessor::readSettings() const
     s.seed = (uint32_t) juce::roundToInt (p (seed));
     s.words = p (words) > 0.5f;
     s.diction = p (diction) * 0.01f;
+    s.pinchPos = p (pinchPos) * 0.01f;
+    s.pinch = p (pinch) * 0.01f;
+    s.voice = p (voice) * 0.01f;
     return s;
+}
+
+// HARMONY: one key, a whole chord. The intervals are added on top of (or under) the note you play.
+const std::vector<std::vector<int>>& harmonyIntervals()
+{
+    static const std::vector<std::vector<int>> h {
+        {}, { 12 }, { -12 }, { 7 }, { 7, 12 }, { 4, 7 }, { 3, 7 }, { 5, 7 }, { 4, 7, 11 }, { 3, 7, 10 }, { 4, 7, 10 }, { -12, 7, 12 }, { 3, 6, 9 }
+    };
+    return h;
+}
+
+juce::StringArray harmonyNames()
+{
+    return { "Harmony off", "+ octave up", "+ octave down", "+ fifth", "power (5th + 8va)", "major chord", "minor chord", "sus4 chord",
+             "major 7th", "minor 7th", "dominant 7th", "choir spread", "diminished" };
+}
+
+void SingCatProcessor::harmonyNoteOn (int ch, int note, float vel)
+{
+    const int kind = juce::jlimit (0, (int) harmonyIntervals().size() - 1, juce::roundToInt (p (harmony)));
+    const auto c = (size_t) juce::jlimit (0, 16, ch);
+    harmonyKind[c][(size_t) note] = (int8_t) kind;
+    engine.noteOn (ch, note, vel);
+    for (int iv : harmonyIntervals()[(size_t) kind])
+        if (note + iv >= 0 && note + iv < 128) engine.noteOn (ch, note + iv, vel * 0.8f);   // the harmony a little softer than the melody
+}
+
+void SingCatProcessor::harmonyNoteOff (int ch, int note)
+{
+    const auto c = (size_t) juce::jlimit (0, 16, ch);
+    const int kind = harmonyKind[c][(size_t) note];
+    engine.noteOff (ch, note);
+    for (int iv : harmonyIntervals()[(size_t) juce::jlimit (0, (int) harmonyIntervals().size() - 1, kind)])
+        if (note + iv >= 0 && note + iv < 128) engine.noteOff (ch, note + iv);
+    harmonyKind[c][(size_t) note] = 0;
 }
 
 void SingCatProcessor::handleMidi (const juce::MidiMessage& m)
@@ -346,12 +413,12 @@ void SingCatProcessor::handleMidi (const juce::MidiMessage& m)
     const int ch = m.getChannel();
     if (m.isNoteOn())
     {
-        engine.noteOn (ch, m.getNoteNumber(), m.getFloatVelocity());
+        harmonyNoteOn (ch, m.getNoteNumber(), m.getFloatVelocity());
         noteMonitor.noteOn (ch, m.getNoteNumber(), m.getVelocity());
     }
     else if (m.isNoteOff())
     {
-        engine.noteOff (ch, m.getNoteNumber());
+        harmonyNoteOff (ch, m.getNoteNumber());
         noteMonitor.noteOff (m.getNoteNumber());
     }
     else if (m.isPitchWheel())
@@ -364,6 +431,13 @@ void SingCatProcessor::handleMidi (const juce::MidiMessage& m)
     {
         const int cc = m.getControllerNumber();
         const float v = (float) m.getControllerValue() / 127.0f;
+        // THROAT CC: play the throat with knobs or faders, like Pink Trombone with a controller
+        if (p (throatCC) > 0.5f && cc >= 20 && cc <= 27)
+        {
+            static const char* ids[8] { "vowelX", "vowelY", "pinchPos", "pinch", "voice", "jaw", "lips", "nose" };
+            if (auto* prm = apvts.getParameter (ids[cc - 20])) prm->setValueNotifyingHost (v);
+            return;
+        }
         if (cc == 1)       engine.modWheel (v);
         else if (cc == 74) engine.timbre (ch, v);
         else if (cc == 64) engine.sustain (m.getControllerValue() >= 64);
@@ -445,7 +519,7 @@ void SingCatProcessor::applyPreset (int index)
     // Defaults first (volume and quality are kept), then the preset's own values
     for (int i = 0; i < numParams; ++i)
     {
-        if (i == volume || i == quality) continue;
+        if (i == volume || i == quality || i == throatCC) continue;
         if (auto* param = apvts.getParameter (paramIds[i]))
         {
             param->beginChangeGesture();

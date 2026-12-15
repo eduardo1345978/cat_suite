@@ -81,12 +81,17 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     singcat::Settings readSettings() const;
     void handleMidi (const juce::MidiMessage&);
+    void harmonyNoteOn (int ch, int note, float vel);
+    void harmonyNoteOff (int ch, int note);
+    std::array<std::array<uint16_t, 128>, 17> harmonyUsed {};   // which chord was added to each held note (bit per interval slot)
+    std::array<std::array<int8_t, 128>, 17> harmonyKind {};
 
 public:
     /** Parameter indices (order matches paramIds in the .cpp). */
     enum P { mode, singers, unison, cast, style, onset, vowelX, vowelY, vowelX2, vowelY2, move, moveRate, spread,
              attack, release, vibrato, breath, rasp, glide, drift, human, purr, neck, jaw, lips, nose, chest,
-             room, roomMix, micWidth, micDist, mpe, bendRange, quality, volume, seed, words, diction, numParams };
+             room, roomMix, micWidth, micDist, mpe, bendRange, quality, volume, seed, words, diction,
+             pinchPos, pinch, voice, harmony, throatCC, numParams };
     static const char* const paramIds[numParams];
 
 private:

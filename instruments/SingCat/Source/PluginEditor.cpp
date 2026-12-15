@@ -241,8 +241,11 @@ StageView::StageView (SingCatProcessor& p) : processor (p)
 {
     setTooltip ("The stage: drag singers to place them, drag the microphone pair to move where you listen from. "
                 "Closer to the mics = louder and brighter; the side a singer stands on is where you hear them.");
-    const char* tips[] = { "Whole stage with faces", "Close-up of every singer's lips", "Shaded 3D faces that turn to the microphones" };
-    for (int v = 0; v < 3; ++v)
+    const char* tips[] = { "Whole stage with faces", "Close-up of every singer's lips", "Shaded 3D faces that turn to the microphones",
+                           "THROAT: the inside of the first singer, live - from the voice box to the lips, with the nose above. "
+                           "Click and drag inside it to PINCH the throat at that place (up = more closed); a narrow pinch hisses (s, sh, f, h). "
+                           "Let go and it opens again - hold Shift while letting go to keep it." };
+    for (int v = 0; v < 4; ++v)
     {
         viewButtons[v].setClickingTogglesState (false);
         viewButtons[v].setTooltip (tips[v]);
@@ -255,8 +258,8 @@ StageView::StageView (SingCatProcessor& p) : processor (p)
 void StageView::resized()
 {
     auto r = getLocalBounds().reduced (8, 5).removeFromTop (22);
-    for (int v = 2; v >= 0; --v)
-        viewButtons[v].setBounds (r.removeFromRight (v == 2 ? 40 : 56).reduced (2, 0));
+    for (int v = 3; v >= 0; --v)
+        viewButtons[v].setBounds (r.removeFromRight (v == 2 ? 40 : 60).reduced (2, 0));
 }
 
 juce::Point<float> StageView::stageToScreen (float x, float y, float& scale) const
@@ -694,10 +697,11 @@ void StageView::paint (juce::Graphics& g)
     g.setColour (juce::Colour (0xff101116));
     g.fillRoundedRectangle (bounds, 8.0f);
     const int view = processor.faceView.load();
-    for (int v = 0; v < 3; ++v)
+    for (int v = 0; v < 4; ++v)
         viewButtons[v].setColour (juce::TextButton::buttonColourId, v == view ? C::accent.withAlpha (0.35f) : C::raised);
 
     const int n = numSingers();
+    if (view == 3) { drawThroat (g, bounds); return; }
     if (view == 1)
     {
         // Lips: one close-up mouth per singer
@@ -753,9 +757,94 @@ void StageView::paint (juce::Graphics& g)
                 bounds.reduced (12.0f, 6.0f).removeFromTop (16.0f), juce::Justification::centredLeft);
 }
 
+juce::Rectangle<float> StageView::throatArea() const
+{
+    return getLocalBounds().toFloat().reduced (24.0f, 20.0f).withTrimmedTop (30.0f).withTrimmedBottom (34.0f);
+}
+
+void StageView::drawThroat (juce::Graphics& g, juce::Rectangle<float> bounds) const
+{
+    // A side view of the tube: left = the voice box (larynx), right = the lips. The height of the tube at each
+    // place is its width (area) - that is all the vocal tract model knows, and all a vowel or a consonant is.
+    const auto r = throatArea();
+    const int n = juce::jmax (2, processor.engine.uiSections.load());
+    const float mid = r.getY() + r.getHeight() * 0.62f;
+    const float maxH = r.getHeight() * 0.36f;
+    juce::Path top, bottom;
+    for (int k = 0; k < n; ++k)
+    {
+        const float a = juce::jmax (0.0f, processor.engine.uiArea[(size_t) k].load());
+        const float h = juce::jmin (maxH, maxH * std::sqrt (a / 5.0f));        // the diameter grows with the square root of the area
+        const float x = r.getX() + r.getWidth() * (float) k / (float) (n - 1);
+        if (k == 0) { top.startNewSubPath (x, mid - h); bottom.startNewSubPath (x, mid + h); }
+        else        { top.lineTo (x, mid - h); bottom.lineTo (x, mid + h); }
+    }
+    // the flesh around the tube
+    g.setColour (juce::Colour (0xff3a1a22));
+    g.fillRoundedRectangle (r.withTrimmedTop (r.getHeight() * 0.12f), 18.0f);
+    // the air inside
+    juce::Path air (top);
+    for (int k = n - 1; k >= 0; --k)
+    {
+        const float a = juce::jmax (0.0f, processor.engine.uiArea[(size_t) k].load());
+        air.lineTo (r.getX() + r.getWidth() * (float) k / (float) (n - 1), mid + juce::jmin (maxH, maxH * std::sqrt (a / 5.0f)));
+    }
+    air.closeSubPath();
+    const float fric = processor.engine.uiFric.load();
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1b2333), r.getX(), mid, juce::Colour (0xff2b3a52), r.getRight(), mid, false));
+    g.fillPath (air);
+    g.setColour (juce::Colour (0xffff8fb1));
+    g.strokePath (top, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved));
+    g.strokePath (bottom, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved));
+
+    // the nose branch above, opened by the soft palate (velum)
+    const float velum = juce::jlimit (0.0f, 1.0f, processor.engine.uiVelum.load() / 1.5f);
+    const float vx = r.getX() + r.getWidth() * 0.55f;
+    g.setColour (juce::Colour (0xff2b3a52).withAlpha (0.35f + 0.65f * velum));
+    g.fillRoundedRectangle ({ vx, r.getY() + r.getHeight() * 0.02f, r.getRight() - vx, r.getHeight() * 0.12f }, 8.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.55f));
+    g.setFont (cat::catFont (10.5f, true));
+    g.drawText (velum > 0.15f ? "NOSE (open)" : "NOSE (closed)", juce::Rectangle<float> (vx + 6, r.getY() + r.getHeight() * 0.02f, 160, r.getHeight() * 0.12f), juce::Justification::centredLeft);
+
+    // the pinch: where and how much
+    const float pp = (float) value (processor, "pinchPos") * 0.01f, pa = (float) value (processor, "pinch") * 0.01f;
+    const float px = r.getX() + r.getWidth() * pp;
+    g.setColour (juce::Colour (0xffff3b4e).withAlpha (0.25f + 0.6f * pa));
+    g.drawLine (px, r.getY() + r.getHeight() * 0.16f, px, r.getBottom(), 2.0f);
+    g.fillEllipse (juce::Rectangle<float> (14.0f, 14.0f).withCentre ({ px, mid - maxH * (1.0f - pa) - 10.0f }));
+    if (fric > 0.05f)   // the hiss
+    {
+        g.setColour (juce::Colours::white.withAlpha (juce::jmin (0.8f, fric)));
+        for (int i = 0; i < 6; ++i)
+            g.drawLine (px + 4.0f + (float) i * 5.0f, mid - 6.0f + (float) ((i * 7) % 11), px + 9.0f + (float) i * 5.0f, mid - 6.0f + (float) ((i * 7) % 11), 1.2f);
+    }
+    g.setColour (C::textDim);
+    g.setFont (cat::catFont (10.5f, true));
+    g.drawText ("VOICE BOX", juce::Rectangle<float> (r.getX(), r.getBottom() + 4, 120, 14), juce::Justification::centredLeft);
+    g.drawText ("LIPS", juce::Rectangle<float> (r.getRight() - 120, r.getBottom() + 4, 120, 14), juce::Justification::centredRight);
+    g.setFont (cat::catFont (11.0f, true));
+    g.drawText ("THROAT  -  drag inside to pinch it  (up = more closed)", bounds.reduced (12.0f, 6.0f).removeFromTop (16.0f), juce::Justification::centredLeft);
+}
+
+void StageView::setPinchFrom (juce::Point<float> pos)
+{
+    const auto r = throatArea();
+    const float place = juce::jlimit (0.0f, 1.0f, (pos.x - r.getX()) / r.getWidth());
+    const float amount = juce::jlimit (0.0f, 1.0f, 1.0f - (pos.y - r.getY()) / (r.getHeight() * 0.62f));
+    if (auto* a = processor.apvts.getParameter ("pinchPos")) a->setValueNotifyingHost (a->convertTo0to1 (place * 100.0f));
+    if (auto* a = processor.apvts.getParameter ("pinch"))    a->setValueNotifyingHost (a->convertTo0to1 (amount * 100.0f));
+}
+
 void StageView::mouseDown (const juce::MouseEvent& e)
 {
     dragging = -1;
+    if (processor.faceView.load() == 3)
+    {
+        dragging = -3;
+        for (auto* id : { "pinchPos", "pinch" }) if (auto* a = processor.apvts.getParameter (id)) a->beginChangeGesture();
+        setPinchFrom (e.position);
+        return;
+    }
     if (processor.faceView.load() == 1) return;
     if (e.position.getDistanceFrom (micPosition()) < 20.0f)
     {
@@ -773,6 +862,7 @@ void StageView::mouseDown (const juce::MouseEvent& e)
 
 void StageView::mouseDrag (const juce::MouseEvent& e)
 {
+    if (dragging == -3) { setPinchFrom (e.position); repaint(); return; }
     const auto p = screenToStage (e.position);
     if (dragging == -2)
     {
@@ -785,8 +875,15 @@ void StageView::mouseDrag (const juce::MouseEvent& e)
     processor.engine.stageY[(size_t) dragging] = juce::jlimit (0.0f, 1.0f, p.y);
 }
 
-void StageView::mouseUp (const juce::MouseEvent&)
+void StageView::mouseUp (const juce::MouseEvent& e)
 {
+    if (dragging == -3)
+    {
+        // like Pink Trombone: let go and the throat opens again (hold Shift to keep the pinch)
+        if (! e.mods.isShiftDown())
+            if (auto* a = processor.apvts.getParameter ("pinch")) a->setValueNotifyingHost (0.0f);
+        for (auto* id : { "pinchPos", "pinch" }) if (auto* a = processor.apvts.getParameter (id)) a->endChangeGesture();
+    }
     dragging = -1;
 }
 
@@ -892,6 +989,11 @@ SingCatEditor::SingCatEditor (SingCatProcessor& p)
       mpe (p.apvts, "mpe", "MPE", &p.midiLearn),
       words (p.apvts, "words", "Words", &p.midiLearn),
       diction (p.apvts, "diction", "Diction", &p.midiLearn, juce::Colour (0xffff3b4e), juce::Colour (0xffff8fb1)),
+      pinchPos (p.apvts, "pinchPos", "Pinch At", &p.midiLearn, juce::Colour (0xffff3b4e), juce::Colour (0xffff8fb1)),
+      pinch (p.apvts, "pinch", "Pinch", &p.midiLearn, juce::Colour (0xffff3b4e), juce::Colour (0xffff8fb1)),
+      voice (p.apvts, "voice", "Voice", &p.midiLearn, juce::Colour (0xffff3b4e), juce::Colour (0xffff8fb1)),
+      harmony (p.apvts, "harmony", "Harm", &p.midiLearn, 44),
+      throatCC (p.apvts, "throatcc", "Throat CC", &p.midiLearn),
       lyricStrip (p),
       pad (p),
       stage (p),
@@ -923,6 +1025,11 @@ SingCatEditor::SingCatEditor (SingCatProcessor& p)
     lips.getSlider().setTooltip ("Lip rounding (+) or spreading (-)");
     nose.getSlider().setTooltip ("Nasality (velum opening)");
     chest.getSlider().setTooltip ("Light (-) or full, pressed (+) voice");
+    pinchPos.getSlider().setTooltip ("PINCH AT: where the throat is squeezed - left the back of the throat, right the lips (see the Throat view).");
+    pinch.getSlider().setTooltip ("PINCH: how much the throat is squeezed there. Nearly closed it hisses: at the back 'h/ch', in the middle 'sh', at the front 's', at the lips 'f'.");
+    voice.getSlider().setTooltip ("VOICE: 100 % = sung, 0 % = whispered (only air, no tone).");
+    harmony.getCombo().setTooltip ("HARMONY: one key, a whole chord - the choir sings these notes together with the one you play.");
+    throatCC.setTooltip ("THROAT CC: play the throat from a MIDI controller. CC20 tongue front-back, CC21 tongue up-down (open), CC22 pinch place, CC23 pinch, CC24 voice, CC25 jaw, CC26 lips, CC27 nose.");
     mpe.setTooltip ("MPE: per-note pitch bend, pressure (loudness) and slide (CC74, moves the vowel towards B)");
     quality.getCombo().setTooltip ("High runs the vocal tracts at twice the sample rate (cleaner high voices, more CPU)");
     dice.setTooltip ("Roll new singers: new individual voices and shuffled stage positions");
@@ -947,7 +1054,7 @@ SingCatEditor::SingCatEditor (SingCatProcessor& p)
     for (auto* c : std::initializer_list<juce::Component*> {
              presetStepper.get(), singers.get(), unison.get(), bendRange.get(), &mode, &cast, &style, &onset, &move, &room, &quality,
              &moveRate, &spread, &roomMix, &micWidth, &micDist, &attack, &release, &vibrato, &breath, &rasp, &glide, &drift,
-             &human, &purr, &neck, &jaw, &lips, &nose, &chest, &volume, &mpe, &dice, &arrange, &pad, &stage,
+             &human, &purr, &neck, &jaw, &lips, &nose, &chest, &volume, &mpe, &dice, &arrange, &pad, &stage, &pinchPos, &pinch, &voice, &harmony, &throatCC,
              &words, &diction, &lyricsBox, &lyricStrip })
         addAndMakeVisible (c);
 
@@ -1031,14 +1138,15 @@ void SingCatEditor::resized()
     auto voiceRow = r.removeFromBottom (30);
     r.removeFromBottom (30);
 
-    row (voiceRow, { item (cast, 180), item (style, 160), item (*unison, 116),
+    row (voiceRow, { item (cast, 170), item (style, 160), item (harmony, 150), item (*unison, 116),
                      item (attack, 100).withFlex (1.0f), item (release, 100).withFlex (1.0f), item (glide, 90).withFlex (1.0f),
                      item (vibrato, 100).withFlex (1.0f) });
     row (charRow, { item (breath, 100).withFlex (1.0f), item (rasp, 90).withFlex (1.0f), item (drift, 90).withFlex (1.0f),
                     item (human, 90).withFlex (1.0f), item (purr, 90).withFlex (1.0f), item (mpe, 54), item (*bendRange, 92),
                     item (quality, 128), item (volume, 110).withFlex (1.0f) });
     row (bodyRow, { item (neck, 100).withFlex (1.0f), item (jaw, 100).withFlex (1.0f), item (lips, 100).withFlex (1.0f),
-                    item (nose, 100).withFlex (1.0f), item (chest, 100).withFlex (1.0f) });
+                    item (nose, 100).withFlex (1.0f), item (chest, 100).withFlex (1.0f),
+                    item (pinchPos, 100).withFlex (1.0f), item (pinch, 100).withFlex (1.0f), item (voice, 100).withFlex (1.0f), item (throatCC, 96) });
 
     // Main: vowel chart on the left, stage on the right
     auto left = r.removeFromLeft (400);

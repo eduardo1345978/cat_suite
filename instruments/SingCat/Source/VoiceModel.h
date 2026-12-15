@@ -108,6 +108,8 @@ public:
 
     /** Section index for a position along the tract (0 = larynx .. 1 = lips). */
     int sectionAt (float position) const noexcept;
+    float areaOf (int i) const noexcept { return area[(size_t) i]; }
+    float velumOpening() const noexcept { return velum; }
 
     float glottalReflection = 0.75f, lipReflection = -0.85f, loss = 0.9992f;
 

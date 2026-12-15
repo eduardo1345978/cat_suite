@@ -50,6 +50,7 @@ struct StyleInfo
     float scoop, scoopTime;               // semitones (negative = from below), seconds
     float rasp, nasal, larynx;            // larynx: epilarynx narrowing -> "singer's formant"
     float drift;
+    float voice = 1.0f;                   // 0 = whispered (no voiced sound at all)
 };
 
 const StyleInfo& styleInfo (int style);
@@ -80,6 +81,10 @@ struct Settings
     uint32_t seed = 1;
     bool words = false;          // sing the lyrics instead of the vowel chart
     float diction = 0.5f;        // 0 soft, lazy consonants .. 1 crisp, strong consonants
+    // the hand-played throat (like Pink Trombone): pinch the tract anywhere, and how much of the voice is voiced
+    float pinchPos = 0.75f;      // 0 throat .. 1 lips
+    float pinch = 0.0f;          // 0 open .. 1 closed (a narrow pinch hisses: s, sh, f, ch...)
+    float voice = 1.0f;          // 1 sung .. 0 whispered
 };
 
 /** Lock-free view of one singer for the stage display. */
@@ -135,7 +140,11 @@ public:
     void setLyrics (const juce::String& text);
     std::vector<Syllable> getSyllables() const;
     void restartLyrics() noexcept { restartPending = true; }
-    std::atomic<int> uiSyllable { -1 };          // syllable being sung (index into getSyllables())
+    std::atomic<int> uiSyllable { -1 };
+    /** The throat of the first singing singer, for the Throat view (cm^2 per section, larynx .. lips). */
+    std::array<std::atomic<float>, maxSections> uiArea;
+    std::atomic<int> uiSections { 0 };
+    std::atomic<float> uiVelum { 0.0f }, uiFric { 0.0f };          // syllable being sung (index into getSyllables())
 
 private:
     struct Singer
@@ -184,6 +193,7 @@ private:
         float consVoice = 1.0f, consVoiceTarget = 1.0f, aspExtra = 0.0f;
         float fricTarget = 0.0f, fric = 0.0f, fricColour = 0.5f, fHp = 0.0f, fLast = 0.0f;
         int fricIndex = -1;
+        float fricGain = 0.0f;   // how hard the air is pushed (the hiss stays when the voice is whispered)
     };
 
     struct Held { int channel, note; float velocity; bool sustained; uint64_t order; };
@@ -215,6 +225,7 @@ private:
     Artic articulate (Singer&, juce::Point<float> vowel);
     float dictionTime() const noexcept { return 1.25f - 0.5f * settings.diction; }
     int registerOf (int index) const;
+    int throatPick = -1;
 
     Settings settings;
     std::array<Singer, maxSingers> singers;

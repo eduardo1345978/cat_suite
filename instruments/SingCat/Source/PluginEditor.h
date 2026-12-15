@@ -54,13 +54,16 @@ private:
     void drawFace3D (juce::Graphics&, int index, juce::Point<float> c, float size) const;
     void drawLips (juce::Graphics&, int index, juce::Rectangle<float> cell) const;
     void drawMics (juce::Graphics&) const;
+    void drawThroat (juce::Graphics&, juce::Rectangle<float>) const;
+    juce::Rectangle<float> throatArea() const;
+    void setPinchFrom (juce::Point<float>);
     juce::Point<float> stageToScreen (float x, float y, float& scale) const;
     juce::Point<float> screenToStage (juce::Point<float> p) const;
     juce::Point<float> micPosition() const;
     void resized() override;
     int numSingers() const;
 
-    juce::TextButton viewButtons[3] { juce::TextButton ("Stage"), juce::TextButton ("Lips"), juce::TextButton ("3D") };
+    juce::TextButton viewButtons[4] { juce::TextButton ("Stage"), juce::TextButton ("Lips"), juce::TextButton ("3D"), juce::TextButton ("Throat") };
 
     SingCatProcessor& processor;
     int dragging = -1;
@@ -105,7 +108,9 @@ private:
     cat::LineSlider attack, release, vibrato, breath, rasp, glide, drift, human, purr;
     cat::LineSlider neck, jaw, lips, nose, chest, volume;
     cat::ParamToggle mpe, words;
-    cat::LineSlider diction;
+    cat::LineSlider diction, pinchPos, pinch, voice;
+    cat::ParamCombo harmony;
+    cat::ParamToggle throatCC;
     juce::TextEditor lyricsBox;
     LyricStrip lyricStrip;
     juce::TextButton dice { "Dice" }, arrange { "Arrange" };

@@ -92,11 +92,16 @@ const StyleInfo& styleInfo (int style)
         { "Soul",      0.68f, 0.12f, 30.0f, 5.4f, 0.35f, -2.0f, 0.12f, 0.25f, 0.05f, 0.25f, 1.0f },
         { "Robot",     0.62f, 0.00f,  0.0f, 5.0f, 1.00f,  0.0f, 0.00f, 0.00f, 0.10f, 0.00f, 0.0f },
         { "Lullaby",   0.30f, 0.35f, 10.0f, 4.6f, 0.60f, -0.4f, 0.10f, 0.00f, 0.02f, 0.05f, 0.8f },
+        { "Whisper",   0.10f, 0.90f,  0.0f, 5.0f, 1.00f,  0.0f, 0.06f, 0.00f, 0.00f, 0.00f, 0.6f, 0.04f },
+        { "Growl",     0.92f, 0.10f, 10.0f, 5.5f, 0.40f, -0.8f, 0.06f, 0.95f, 0.05f, 0.20f, 0.8f },
+        { "Belt",      0.88f, 0.05f, 22.0f, 5.6f, 0.45f, -1.4f, 0.07f, 0.08f, 0.06f, 0.35f, 0.8f },
+        { "Throat Singing", 0.82f, 0.04f, 0.0f, 5.0f, 1.00f, 0.0f, 0.05f, 0.15f, 0.12f, 0.95f, 0.3f },
+        { "Ethereal",  0.35f, 0.45f, 18.0f, 4.4f, 0.90f,  0.3f, 0.20f, 0.00f, 0.00f, 0.20f, 0.6f },
     };
     return styles[(size_t) juce::jlimit (0, (int) (sizeof (styles) / sizeof (styles[0])) - 1, style)];
 }
 
-juce::StringArray styleNames()  { return { "Classical", "Gospel", "Pop", "Folk", "Jazz", "Breathy", "Pansori", "Chant", "Opera", "Bulgarian", "Soul", "Robot", "Lullaby" }; }
+juce::StringArray styleNames()  { return { "Classical", "Gospel", "Pop", "Folk", "Jazz", "Breathy", "Pansori", "Chant", "Opera", "Bulgarian", "Soul", "Robot", "Lullaby", "Whisper", "Growl", "Belt", "Throat Singing", "Ethereal" }; }
 juce::StringArray modeNames()   { return { "Solo", "Choir", "Tutti" }; }
 juce::StringArray moveNames()   { return { "Fixed", "Wave", "Envelope", "Steps", "Path", "Random" }; }
 juce::StringArray onsetNames()  { return { "Auto", "Vowel", "Hum (m)", "N", "Meow" }; }
@@ -106,6 +111,7 @@ juce::StringArray roomNames()   { return { "Studio", "Room", "Hall", "Cathedral"
 Engine::Engine()
 {
     held.reserve (256);
+    for (auto& a : uiArea) a = 1.0f;
     scratch.reserve (maxSingers);
     lyrics.reserve (600);
     lyricsAudio.reserve (600);
@@ -904,6 +910,29 @@ void Engine::controlUpdate (Singer& s, int index, float dt)
         s.fricTarget = 0.0f;
     }
 
+    // ---- the hand-played pinch: narrows the tract around one place; nearly closed, the air hisses through it
+    if (settings.pinch > 0.001f)
+    {
+        const float pos = juce::jlimit (0.0f, 1.0f, settings.pinchPos) * (float) (numCtrl - 1);
+        const float target = std::log (juce::jmax (0.0004f, 3.0f * (1.0f - settings.pinch) * (1.0f - settings.pinch)));
+        for (int c = 0; c < numCtrl; ++c)
+        {
+            const float w = juce::jmax (0.0f, 1.0f - std::abs ((float) c - pos) / 1.2f);   // a soft pinch over ~2 control points
+            if (w > 0.0f && target < la[(size_t) c]) la[(size_t) c] += (target - la[(size_t) c]) * w;
+        }
+        if (settings.pinch > 0.72f)
+        {
+            const float hiss = juce::jmin (1.0f, (settings.pinch - 0.72f) / 0.2f) * (settings.pinch > 0.985f ? 0.3f : 1.0f);
+            if (hiss > s.fricTarget)
+            {
+                s.fricTarget = hiss * 0.9f;
+                s.fricColour = 0.25f + 0.7f * settings.pinchPos;       // further front = brighter (h .. sh .. s)
+                s.fricIndex = s.tract.sectionAt (juce::jmin (1.0f, settings.pinchPos + 0.06f));
+            }
+        }
+        if (settings.pinchPos > 0.88f) lipsClose = juce::jmax (lipsClose, juce::jmin (1.0f, settings.pinch));
+    }
+
     const float velum = juce::jmax (0.0f, ti.nasal + 0.6f * st.nasal + 0.5f * settings.nose) + velumExtra;
     s.tract.setTarget (la, velum);
     s.tract.smooth (1.0f - std::exp (-dt / (words ? 0.004f : 0.012f)));   // consonants need quick articulators
@@ -914,9 +943,21 @@ void Engine::controlUpdate (Singer& s, int index, float dt)
     // ---- source
     const float loud = std::pow (s.velocity, 1.2f) * (settings.mpe ? 0.45f + 0.75f * ch.pressure : 1.0f + 0.3f * ch.pressure);
     s.f0 = juce::jlimit (25.0f, 2500.0f, 440.0f * std::pow (2.0f, ((link != nullptr ? link->tuned (semis) : semis) - 69.0f) / 12.0f));
-    s.voicing = loud;
+    s.voicing = loud * juce::jlimit (0.0f, 1.0f, settings.voice) * st.voice;
+    s.fricGain = loud;
     s.purrDepth = purr;
-    s.aspiration = ti.breath + 0.6f * st.breath + 0.45f * settings.breath + 0.3f * purr;
+    s.aspiration = ti.breath + 0.6f * st.breath + 0.45f * settings.breath + 0.3f * purr + 0.9f * (1.0f - juce::jlimit (0.0f, 1.0f, settings.voice * st.voice));
+
+    // the Throat view shows the first singer that is singing
+    if (throatPick < 0 && (s.gate || s.env > 0.01f))
+    {
+        throatPick = index;
+        const int ns = s.tract.size();
+        for (int k = 0; k < ns && k < maxSections; ++k) uiArea[(size_t) k] = s.tract.areaOf (k);
+        uiSections = ns;
+        uiVelum = s.tract.velumOpening();
+        uiFric = s.fricTarget;
+    }
     s.glottis.tenseness = juce::jlimit (0.02f, 1.0f, ti.tense + (st.tense - 0.6f) + 0.2f * settings.chest + 0.25f * (loud - 0.5f));
     s.glottis.jitter = ti.jitter * (1.0f + settings.rasp);
     s.glottis.shimmer = ti.shimmer;
@@ -1008,6 +1049,7 @@ void Engine::render (float* left, float* right, int numSamples)
         const float targetNorm = 1.4f / std::pow ((float) juce::jmax (1, sounding), 0.65f);
         norm = targetNorm < norm ? targetNorm : norm + (targetNorm - norm) * juce::jmin (1.0f, dt * 4.0f);
 
+        throatPick = -1;
         for (int i = 0; i < maxSingers; ++i)
         {
             auto& s = singers[(size_t) i];
@@ -1051,7 +1093,7 @@ void Engine::render (float* left, float* right, int numSamples)
                     const float a = 0.85f - 0.6f * s.fricColour;            // brighter = higher cut-off
                     s.fHp = a * (s.fHp + white - s.fLast);
                     s.fLast = white;
-                    noise = (s.fHp * (0.5f + s.fricColour) + white * (1.0f - s.fricColour) * 0.4f) * s.fric * s.voicing * s.env * 0.9f;
+                    noise = (s.fHp * (0.5f + s.fricColour) + white * (1.0f - s.fricColour) * 0.4f) * s.fric * s.fricGain * s.env * 0.9f;
                 }
 
                 s.glottis.voicing = s.voicing * s.env * purrMod * s.consVoice;
