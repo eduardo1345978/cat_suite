@@ -262,6 +262,16 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     addAndMakeVisible (fillButton);
     xy.setTooltip ("XY PAD: drag. Left = low-pass (darker), right = high-pass (thinner), up = HEAT (more BRUTAL). Double-click = back to neutral.");
     addAndMakeVisible (xy);
+    for (auto* t : { &mainTab, &extraTab })
+    {
+        t->setClickingTogglesState (false);
+        t->onClick = [this, t] { voicePage = t == &extraTab ? 1 : 0; resized(); repaint(); };
+        addAndMakeVisible (t);
+    }
+    extraTab.setTooltip ("EXTRA: a LAYER (stack a second sound on this voice), an LFO (move cutoff, pitch, pan, level or decay with the song) and the voice's own FX.");
+    lfoRate = std::make_unique<cat::ParamCombo> (processor.apvts, "lforate", "", &processor.midiLearn, 0);
+    lfoShape = std::make_unique<cat::ParamCombo> (processor.apvts, "lfoshape", "", &processor.midiLearn, 0);
+    addChildComponent (*lfoRate); addChildComponent (*lfoShape);
     for (int i = 0; i < 4; ++i)
     {
         auto* b = sceneButtons.add (new TextButton ("SCENE " + String (i + 1)));
@@ -422,6 +432,11 @@ void BruteCatEditor::selectVoice (int v)
     knob ("level", "LEVEL", "LEVEL.");
     knob ("dly", "DELAY", "DELAY send.");
     knob ("rev", "REVERB", "REVERB send.");
+    combo ("layer"); combo ("lfodest"); combo ("fx");
+    knob ("laymix", "LAYER MIX", "LAYER MIX: how loud the stacked second sound is.");
+    knob ("laypitch", "LAYER PITCH", "LAYER PITCH: tune the second sound (e.g. +12 = an octave up for a sharper attack, -12 for more weight).");
+    knob ("lfoamt", "LFO AMOUNT", "LFO AMOUNT: how far the LFO moves its target. Each hit reads the LFO where the song is - so a hat line opens and closes, a perc pans around...");
+    knob ("fxamt", "FX AMOUNT", "FX AMOUNT: how much of the voice's own effect.");
     resized();
     repaint();
 }
@@ -559,7 +574,28 @@ void BruteCatEditor::resized()
         if (extra) extra->setBounds (row.withSizeKeepingCentre (kw - 4, 28));
         r.removeFromTop (2);
     };
-    if (voiceCombos.size() >= 6 && voiceKnobs.size() >= 13)
+    mainTab.setBounds (voiceArea.getRight() - 140, voiceArea.getY() + 6, 62, 20);
+    extraTab.setBounds (voiceArea.getRight() - 74, voiceArea.getY() + 6, 62, 20);
+    mainTab.setColour (TextButton::buttonColourId, voicePage == 0 ? steel.darker (0.3f) : surface.brighter (0.05f));
+    extraTab.setColour (TextButton::buttonColourId, voicePage == 1 ? steel.darker (0.3f) : surface.brighter (0.05f));
+    for (int i = 0; i < voiceKnobs.size(); ++i) voiceKnobs[i]->setVisible ((i < 13) == (voicePage == 0));
+    for (int i = 0; i < voiceCombos.size(); ++i) voiceCombos[i]->setVisible ((i < 6) == (voicePage == 0));
+    lfoRate->setVisible (voicePage == 1); lfoShape->setVisible (voicePage == 1);
+    if (voicePage == 1 && voiceCombos.size() >= 9 && voiceKnobs.size() >= 17)
+    {
+        label ("LAYER");
+        voiceCombos[6]->setBounds (r.removeFromTop (28).reduced (2, 0)); r.removeFromTop (4);
+        knobRow ({ 13, 14 }, 70);
+        label ("LFO");
+        { auto row = r.removeFromTop (28); const int w3 = row.getWidth() / 3;
+          voiceCombos[7]->setBounds (row.removeFromLeft (w3).reduced (2, 0)); lfoRate->setBounds (row.removeFromLeft (w3).reduced (2, 0)); lfoShape->setBounds (row.reduced (2, 0)); r.removeFromTop (4); }
+        knobRow ({ 15 }, 70);
+        label ("FX");
+        voiceCombos[8]->setBounds (r.removeFromTop (28).reduced (2, 0)); r.removeFromTop (4);
+        knobRow ({ 16 }, 70);
+        r.removeFromTop (r.getHeight() - 62);
+    }
+    else if (voiceCombos.size() >= 6 && voiceKnobs.size() >= 13)
     {
         label ("SOURCE");
         { auto row = r.removeFromTop (28); voiceCombos[0]->setBounds (row.removeFromLeft (row.getWidth() / 2).reduced (2, 0)); voiceCombos[1]->setBounds (row.reduced (2, 0)); r.removeFromTop (4); }

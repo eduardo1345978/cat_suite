@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <vector>
@@ -58,6 +59,7 @@ namespace brute
         int drive = Tube; float driveAmt = 0.0f;
         float pan = 0, level = 0.8f, delaySend = 0, reverbSend = 0;
         int choke = 0;            // voices in the same choke group (1..4) cut each other
+        int fx = 0; float fxAmt = 0.5f;   // the voice's own effect: Off, Bitcrush, Chorus, Flanger, Gate, Ring
     };
 
     class Voice
@@ -88,6 +90,8 @@ namespace brute
         juce::Random rng;
         // glitch engine: little random fragments
         int glitchLeft = 0; float glitchHz = 200, glitchWave = 0;
+        // the voice effect
+        std::array<float, 2048> fxBuf[2] {}; int fxPos = 0; float fxLfo = 0, fxHold[2] {}; int fxCount = 0; float fxRing = 0;
         // granular / cloner
         struct Grain { double pos = 0, step = 1; int left = 0, len = 1; };
         Grain grains[8]; int grainTimer = 0;

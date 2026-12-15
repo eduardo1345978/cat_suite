@@ -71,6 +71,9 @@ private:
     juce::OwnedArray<juce::TextButton> sceneButtons;
     juce::OwnedArray<cat::Knob> playKnobs;            // SPACE, LENGTH, MORPH
     float lastMorph = -1.0f;
+    int voicePage = 0;                                 // 0 MAIN (sound), 1 EXTRA (layer, LFO, FX)
+    juce::TextButton mainTab { "MAIN" }, extraTab { "EXTRA" };
+    std::unique_ptr<cat::ParamCombo> lfoRate, lfoShape;
     std::unique_ptr<cat::ParamToggle> songToggle; std::unique_ptr<cat::ParamCombo> songBars;
     juce::OwnedArray<juce::TextButton> patternButtons, modeButtons, pageButtons, perfButtons;
     juce::TextButton copyButton { "COPY >" };

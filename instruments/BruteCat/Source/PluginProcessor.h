@@ -109,7 +109,8 @@ private:
     void master (juce::AudioBuffer<float>&, int n, double bpm);
 
     std::array<Pattern, numPatterns> patterns;
-    std::array<brute::Voice, numVoices> voices;
+    std::array<brute::Voice, numVoices> voices, layers;   // layers: a second synth sound stacked on each voice
+    double eventPpq = 0;                                       // where the hit being triggered sits (for the LFO)
     std::array<std::shared_ptr<brute::Sample>, numVoices> userSamples;
     juce::SpinLock padLock, sampleLock;
     std::vector<std::pair<int, float>> padHits;

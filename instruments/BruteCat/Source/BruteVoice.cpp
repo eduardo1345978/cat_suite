@@ -175,6 +175,7 @@ void Voice::trigger (const VoiceSettings& settings, float velocity, float pitchO
         grainTimer = 0;
     }
     glitchLeft = 0;
+    fxLfo = rng.nextFloat(); fxRing = 0; fxCount = 0;
     fadeOut = 1; fadeStep = 0;
     crushCount = 0;
     active = true;
@@ -577,6 +578,50 @@ void Voice::render (float* L, float* R, float* dL, float* dR, float* rL, float* 
         {
             l = svf (l, g, k, f1[0], f2[0], s.filter);
             r = svf (r, g, k, f1[1], f2[1], s.filter);
+        }
+        if (s.fx > 0)
+        {
+            const float fa = s.fxAmt;
+            switch (s.fx)
+            {
+                case 1:   // BITCRUSH: fewer samples and fewer bits
+                {
+                    if (fxCount-- <= 0) { fxHold[0] = l; fxHold[1] = r; fxCount = (int) (fa * fa * 24.0f); }
+                    const float q = std::pow (2.0f, 14.0f - fa * 11.0f);
+                    l = std::round (fxHold[0] * q) / q; r = std::round (fxHold[1] * q) / q; break;
+                }
+                case 2: case 3:   // CHORUS (slow, wide, no feedback) / FLANGER (short, sweeping, with feedback)
+                {
+                    const bool fl = s.fx == 3;
+                    fxLfo += (float) ((fl ? 0.3 : 0.9) / sr); if (fxLfo >= 1) fxLfo -= 1;
+                    const float ms[2] { fl ? 1.0f + 4.0f * (0.5f + 0.5f * std::sin (fxLfo * 2 * pi)) : 9.0f + 4.0f * std::sin (fxLfo * 2 * pi),
+                                        fl ? 1.0f + 4.0f * (0.5f + 0.5f * std::cos (fxLfo * 2 * pi)) : 9.0f + 4.0f * std::cos (fxLfo * 2 * pi) };
+                    float in[2] { l, r }, out[2];
+                    for (int c = 0; c < 2; ++c)
+                    {
+                        const float d = juce::jlimit (1.0f, 2000.0f, ms[c] * 0.001f * (float) sr);
+                        const float rp = (float) fxPos - d + 2048.0f; const int i0 = (int) rp; const float fr = rp - (float) i0;
+                        const float dly = fxBuf[c][(size_t) (i0 & 2047)] * (1 - fr) + fxBuf[c][(size_t) ((i0 + 1) & 2047)] * fr;
+                        fxBuf[c][(size_t) fxPos] = in[c] + (fl ? dly * 0.7f * fa : 0.0f);
+                        out[c] = in[c] + dly * (fl ? 0.8f : 0.9f) * fa;
+                    }
+                    fxPos = (fxPos + 1) & 2047;
+                    l = out[0]; r = out[1]; break;
+                }
+                case 4:   // GATE: cut it short (more = shorter), a 3 ms fade so it doesn't click
+                {
+                    const float len = 0.01f + decaySec * 0.4f * (1.0f - fa * 0.92f);
+                    const float gG = t < len ? 1.0f : std::max (0.0f, 1.0f - (t - len) / 0.003f);
+                    l *= gG; r *= gG; break;
+                }
+                case 5:   // RING: multiplied by a sine - metallic, bell-ish, robotic
+                {
+                    fxRing += (float) ((80.0 + 1800.0 * fa * fa) / sr); if (fxRing >= 1) fxRing -= 1;
+                    const float m = std::sin (fxRing * 2 * pi);
+                    l = l * (1 - fa) + l * m * fa; r = r * (1 - fa) + r * m * fa; break;
+                }
+                default: break;
+            }
         }
         l *= s.level * fadeOut; r *= s.level * fadeOut;
         L[i] += l; R[i] += r;

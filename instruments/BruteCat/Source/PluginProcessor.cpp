@@ -42,10 +42,19 @@ AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
         fl (vid (v, "dly"), n + "Delay Send", 0, 1, 0, pct);
         fl (vid (v, "rev"), n + "Reverb Send", 0, 1, 0, pct);
         ch (vid (v, "choke"), n + "Choke Group", StringArray { "none", "1", "2", "3", "4" }, 0);
+        { StringArray ln { "No layer" }; for (auto& e : engineNames()) ln.add ("+ " + e); ch (vid (v, "layer"), n + "Layer", ln, 0); }
+        fl (vid (v, "laymix"), n + "Layer Mix", 0, 1, 0.5f, pct);
+        fl (vid (v, "laypitch"), n + "Layer Pitch", -24, 24, 0, [] (float x, int) { return (x > 0 ? "+" : "") + String (x, 1) + " st"; });
+        ch (vid (v, "lfodest"), n + "LFO To", StringArray { "LFO off", "LFO > Cutoff", "LFO > Pitch", "LFO > Pan", "LFO > Level", "LFO > Decay" }, 0);
+        fl (vid (v, "lfoamt"), n + "LFO Amount", 0, 1, 0.5f, pct);
+        ch (vid (v, "fx"), n + "FX", StringArray { "FX off", "Bitcrush", "Chorus", "Flanger", "Gate", "Ring" }, 0);
+        fl (vid (v, "fxamt"), n + "FX Amount", 0, 1, 0.5f, pct);
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { vid (v, "mute"), 1 }, n + "Mute", false));
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { vid (v, "solo"), 1 }, n + "Solo", false));
     }
     ch ("style", "Style", styleNames(), 0);
+    ch ("lforate", "LFO Rate", StringArray { "LFO 4 bars", "LFO 2 bars", "LFO 1 bar", "LFO 1/2", "LFO 1/4", "LFO 1/8", "LFO 1/16" }, 2);
+    ch ("lfoshape", "LFO Shape", StringArray { "Sine", "Triangle", "Saw", "Square", "Random" }, 0);
     fl ("swing", "Swing", 0, 0.75f, 0, pct);
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "play", 1 }, "Play (own clock)", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { "drumsonly", 1 }, "Drums Only", false));
@@ -378,6 +387,7 @@ void BruteCatProcessor::makeSound (int v, int style, Random& r)
     setParam (vid (v, "level"), k.level);
     setParam (vid (v, "dly"), k.dly);
     setParam (vid (v, "rev"), k.rev);
+    setParam (vid (v, "layer"), 0); setParam (vid (v, "lfodest"), 0); setParam (vid (v, "fx"), 0);
     setParam (vid (v, "choke"), (float) k.choke);
 
     // REAL KIT: where a real recorded drum suits the voice, it plays it (the synth stays underneath for punch)
@@ -916,6 +926,7 @@ void BruteCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
     for (auto& v : voices) v.prepare (sampleRate);
+    for (auto& v : layers) v.prepare (sampleRate);
     delayBus.setSize (2, samplesPerBlock, false, true, true);
     reverbBus.setSize (2, samplesPerBlock, false, true, true);
     dlyL.assign ((size_t) (sr * 2.5), 0.0f); dlyR.assign (dlyL.size(), 0.0f); dlyPos = 0;
@@ -936,6 +947,7 @@ VoiceSettings BruteCatProcessor::settingsFor (int v) const
     s.drive = roundToInt (p (vid (v, "drv"))); s.driveAmt = p (vid (v, "drvamt"));
     s.pan = p (vid (v, "pan")); s.level = p (vid (v, "level")); s.delaySend = p (vid (v, "dly")); s.reverbSend = p (vid (v, "rev"));
     s.choke = roundToInt (p (vid (v, "choke")));
+    s.fx = roundToInt (p (vid (v, "fx"))); s.fxAmt = p (vid (v, "fxamt"));
     // the macros: LENGTH makes every sound shorter or longer, SPACE sends everything into the delay and reverb
     s.decay = jlimit (0.0f, 1.0f, s.decay + (p ("mlength") - 0.5f) * 0.8f);
     const float space = p ("mspace");
@@ -962,7 +974,7 @@ void BruteCatProcessor::triggerVoice (int v, float vel, float pitch)
     }
     if (s.choke > 0)
         for (int o = 0; o < numVoices; ++o)
-            if (o != v && roundToInt (p (vid (o, "choke"))) == s.choke) voices[(size_t) o].choke();
+            if (o != v && roundToInt (p (vid (o, "choke"))) == s.choke) { voices[(size_t) o].choke(); layers[(size_t) o].choke(); }
     const Sample* smp = nullptr;
     const int si = roundToInt (p (vid (v, "smp")));
     if (si < numBuiltIn)
@@ -973,7 +985,40 @@ void BruteCatProcessor::triggerVoice (int v, float vel, float pitch)
         smp = &builtInSample (si, t);
     }
     else { const SpinLock::ScopedTryLockType sl (sampleLock); if (sl.isLocked()) smp = userSamples[(size_t) v].get(); }
-    voices[(size_t) v].trigger (s, vel, pitch, smp, ++hitSeed * 2654435761u);
+    // the LFO, read at the moment of the hit, locked to the song position: every hit lands on a different part of the wave
+    float lfoPitch = 0;
+    if (const int dest = roundToInt (p (vid (v, "lfodest"))); dest > 0)
+    {
+        static const double beats[7] { 16, 8, 4, 2, 1, 0.5, 0.25 };
+        const double ph = eventPpq / beats[jlimit (0, 6, roundToInt (p ("lforate")))];
+        const float fr = (float) (ph - std::floor (ph));
+        float w = 0;
+        switch (roundToInt (p ("lfoshape")))
+        {
+            case 1: w = fr < 0.5f ? fr * 4 - 1 : 3 - fr * 4; break;
+            case 2: w = fr * 2 - 1; break;
+            case 3: w = fr < 0.5f ? 1.0f : -1.0f; break;
+            case 4: { Random rr ((int64) std::floor (ph) * 7919 + v); w = rr.nextFloat() * 2 - 1; break; }
+            default: w = std::sin (fr * MathConstants<float>::twoPi); break;
+        }
+        const float a = p (vid (v, "lfoamt")) * w;
+        switch (dest)
+        {
+            case 1: s.cutoff = jlimit (0.0f, 1.0f, s.cutoff + a * 0.45f); if (s.filter == 0) s.filter = 1; break;
+            case 2: lfoPitch = a * 12.0f; break;
+            case 3: s.pan = jlimit (-1.0f, 1.0f, s.pan + a); break;
+            case 4: s.level = jlimit (0.0f, 1.0f, s.level * (1.0f + 0.6f * a)); break;
+            case 5: s.decay = jlimit (0.0f, 1.0f, s.decay + a * 0.35f); break;
+            default: break;
+        }
+    }
+    voices[(size_t) v].trigger (s, vel, pitch + lfoPitch, smp, ++hitSeed * 2654435761u);
+    // LAYER: a second synth sound under the same hit (e.g. a 909 kick under a real kick)
+    if (const int lay = roundToInt (p (vid (v, "layer"))); lay > 0)
+    {
+        auto ls = s; ls.engine = lay - 1; ls.blend = 0; ls.level = s.level * p (vid (v, "laymix")) * 1.2f; ls.fx = 0;
+        layers[(size_t) v].trigger (ls, vel, pitch + lfoPitch + p (vid (v, "laypitch")), nullptr, hitSeed * 2246822519u + 1);
+    }
     if (v == 0) pumpEnv = 1.0f;   // the sidechain follows voice 1 (the kick)
 }
 
@@ -1105,15 +1150,18 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
     float* dL = delayBus.getWritePointer (0); float* dR = delayBus.getWritePointer (1);
     float* rL = reverbBus.getWritePointer (0); float* rR = reverbBus.getWritePointer (1);
     int pos = 0; size_t ei = 0;
+    const double evPpq0 = ppqStart, evPpqPerSample = ppqPerSample;
     while (pos < n)
     {
         const int next = ei < events.size() ? jmax (pos, events[ei].at) : n;
-        if (next > pos) for (auto& v : voices) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, next - pos);
+        if (next > pos) { for (auto& v : voices) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, next - pos);
+                          for (auto& v : layers) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, next - pos); }
         pos = next;
-        while (ei < events.size() && events[ei].at <= pos) { triggerVoice (events[ei].voice, events[ei].vel, events[ei].pitch); ++ei; }
-        if (ei >= events.size() && pos < n) { for (auto& v : voices) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, n - pos); pos = n; }
+        while (ei < events.size() && events[ei].at <= pos) { eventPpq = evPpq0 + events[ei].at * evPpqPerSample; triggerVoice (events[ei].voice, events[ei].vel, events[ei].pitch); ++ei; }
+        if (ei >= events.size() && pos < n) { for (auto& v : voices) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, n - pos);
+                                              for (auto& v : layers) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, n - pos); pos = n; }
     }
-    for (int v = 0; v < numVoices; ++v) voiceMeter[(size_t) v] = voices[(size_t) v].meter;
+    for (int v = 0; v < numVoices; ++v) voiceMeter[(size_t) v] = jmax (voices[(size_t) v].meter, layers[(size_t) v].meter);
 
     master (buffer, n, bpm);
 }
