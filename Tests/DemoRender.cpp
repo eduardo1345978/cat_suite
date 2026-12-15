@@ -84,13 +84,15 @@ int main (int argc, char** argv)
         AudioFormatManager fm; fm.registerBasicFormats();
         if (std::unique_ptr<AudioFormatReader> rd { fm.createReaderFor (File (argv[5])) }) { input.setSize (2, (int) rd->lengthInSamples); rd->read (&input, 0, input.getNumSamples(), 0, true, true); }
     }
-    Head head; head.sr = sr;
+    Head head; head.sr = sr; head.bpm = SystemStats::getEnvironmentVariable ("DEMO_BPM", "120").getDoubleValue();
     for (auto* q : { p.get(), synth.get() }) if (q) { q->setPlayHead (&head); q->setPlayConfigDetails (q->getTotalNumInputChannels(), jmax (2, q->getTotalNumOutputChannels()), sr, bs); q->prepareToPlay (sr, bs); }
     // warm-up: some Cats (Drift's room) build their reverb on a background thread. Offline we render far faster than real time,
     // so without this pause the reverb would switch on suddenly a few seconds into the demo. Give it a real second, then start.
     for (auto* q : { p.get(), synth.get() }) if (q) { AudioBuffer<float> w (jmax (2, jmax (q->getTotalNumInputChannels(), q->getTotalNumOutputChannels())), bs); MidiBuffer none;
         for (int k = 0; k < 4; ++k) { w.clear(); q->processBlock (w, none); Thread::sleep (300); } }
-    const int total = (int) (sr * 10.5), notesEnd = (int) (sr * 9.0);
+    // DEMO_SECONDS: a longer render (for whole pieces); the notes stop 1.5 s before the end so the tails ring out
+    const double demoSecs = jmax (2.0, SystemStats::getEnvironmentVariable ("DEMO_SECONDS", "10.5").getDoubleValue());
+    const int total = (int) (sr * demoSecs), notesEnd = (int) (sr * (demoSecs - 1.5));
     AudioBuffer<float> mix (2, total); mix.clear();
     // neo-soul in A minor: Fmaj9 - Em9 - Dm9 - E7#9 (bass note + four-note voicing); the E7#9 pulls back to the start
     static const int chords[4][5] { { 41, 57, 60, 64, 67 }, { 40, 55, 59, 62, 66 }, { 38, 53, 57, 60, 64 }, { 40, 56, 62, 67, 71 } };
@@ -296,8 +298,8 @@ int main (int argc, char** argv)
         for (int c = 0; c < 2; ++c) mix.copyFrom (c, pos, sound, c, 0, n);
     }
     // a gentle fade at the very end and a sensible level (peak at -1 dB)
-    mix.applyGainRamp (0, (int) (sr * 9.5), (int) (sr * 1.0), 1.0f, 0.0f);
-    mix.applyGainRamp (1, (int) (sr * 9.5), (int) (sr * 1.0), 1.0f, 0.0f);
+    mix.applyGainRamp (0, total - (int) sr, (int) sr, 1.0f, 0.0f);     // the last second (works for any DEMO_SECONDS)
+    mix.applyGainRamp (1, total - (int) sr, (int) sr, 1.0f, 0.0f);
     const float peak = mix.getMagnitude (0, total);
     if (peak > 1.0e-4f) mix.applyGain (0.89f / peak);
     out.deleteFile();
