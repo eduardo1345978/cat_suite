@@ -3,7 +3,7 @@ cat_add_fx_plugin(PolyBoard STANDALONE
     PRODUCT_NAME "Poly-Board"
     PLUGIN_CODE  Pbd1
     DESCRIPTION  "A pedalboard for your synth: drive, compressor, filter, phaser, chorus, delay, reverb - in any order"
-    CATEGORIES   "Fx"
+    CATEGORIES   "Fx;Tools"
     SOURCES
         Source/BoardEngine.cpp
         Source/PluginProcessor.cpp

@@ -14,6 +14,7 @@ endif()
 
 cat_add_synth_plugin(SingCat
     PRODUCT_NAME "Sing-Cat"
+    CATEGORIES   Instrument Synth
     PLUGIN_CODE  Tlk1
     DESCRIPTION  "Physically modelled cat & human choir"
     SOURCES

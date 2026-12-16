@@ -129,8 +129,13 @@ function(cat_add_midi_plugin target)
 endfunction()
 
 # Sing-Cat makes sound: a real VST3 instrument (MIDI in, stereo audio out, no MIDI out).
+# CATEGORIES: where Cubase files it (Instrument Synth, Instrument Drum, Instrument Sampler ...). Default: Instrument Synth.
 function(cat_add_synth_plugin target)
-    cmake_parse_arguments(ARG "MIDI_OUT" "PRODUCT_NAME;PLUGIN_CODE;DESCRIPTION" "SOURCES" ${ARGN})
+    cmake_parse_arguments(ARG "MIDI_OUT" "PRODUCT_NAME;PLUGIN_CODE;DESCRIPTION" "SOURCES;CATEGORIES" ${ARGN})
+    set(_synth_cats Instrument Synth)
+    if(ARG_CATEGORIES)
+        set(_synth_cats ${ARG_CATEGORIES})
+    endif()
     set(_midi_out FALSE)
     if(ARG_MIDI_OUT)
         set(_midi_out TRUE)    # it also sends the notes it plays (chords, arp) to the DAW
@@ -157,7 +162,7 @@ function(cat_add_synth_plugin target)
             NEEDS_MIDI_INPUT           TRUE
             NEEDS_MIDI_OUTPUT          ${_midi_out}
             EDITOR_WANTS_KEYBOARD_FOCUS FALSE
-            VST3_CATEGORIES            Instrument Synth
+            VST3_CATEGORIES            ${_synth_cats}
             COPY_PLUGIN_AFTER_BUILD    ${CAT_COPY_AFTER_BUILD})
 
         target_sources(${_t} PRIVATE ${ARG_SOURCES})

@@ -14,6 +14,7 @@ endif()
 
 cat_add_synth_plugin(TalkCat
     PRODUCT_NAME "Talk-Cat"
+    CATEGORIES   Instrument Synth
     PLUGIN_CODE  Sng1
     DESCRIPTION  "Vocaloid-style singer for people and cats"
     SOURCES

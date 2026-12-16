@@ -8,6 +8,7 @@ endif()
 # GENERATE for new ones, tempo-synced transitions, WAV export by drag and drop
 cat_add_synth_plugin(FxCat
     PRODUCT_NAME "FX-Cat"
+    CATEGORIES   Instrument Sampler
     PLUGIN_CODE  Fxc1
     DESCRIPTION  "A sound-effects generator: risers, impacts, lasers, wind, meows and impossible noises, one per key"
     SOURCES

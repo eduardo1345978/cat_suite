@@ -24,6 +24,7 @@ endforeach()
 # (or its built-in sound) from the keys; no audio input needed.
 cat_add_synth_plugin(GrainKeys
     PRODUCT_NAME "Grain-Cat Keys"
+    CATEGORIES   Instrument Sampler
     PLUGIN_CODE  Grk1
     DESCRIPTION  "Granular instrument: drop a sample, play it from the keys"
     SOURCES

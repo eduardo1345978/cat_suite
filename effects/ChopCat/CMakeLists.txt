@@ -10,7 +10,7 @@ cat_add_fx_plugin(ChopCat
     PRODUCT_NAME "Chop-Cat"
     PLUGIN_CODE  Chp1
     DESCRIPTION  "Glitches drums in time: stutter, rolls, reverse, tape stop, scatter - live pads, a step sequencer and chaos"
-    CATEGORIES   "Fx;Delay"
+    CATEGORIES   "Fx;Modulation"
     MIDI_IN
     SOURCES
         Source/ChopEngine.cpp
