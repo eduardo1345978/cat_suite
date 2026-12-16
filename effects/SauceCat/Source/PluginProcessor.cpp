@@ -124,7 +124,9 @@ void SauceCatProcessor::setStateInformation (const void* data, int size)
 
 AudioProcessorEditor* SauceCatProcessor::createEditor()
 {
-    return new cat::ScaledEditor (*this, std::make_unique<SauceCatEditor> (*this), "Sauce-Cat");
+    auto* e = new cat::ScaledEditor (*this, std::make_unique<SauceCatEditor> (*this), "Sauce-Cat");
+    e->setMinimal();   // nothing but the knob
+    return e;
 }
 
 AudioProcessor* JUCE_CALLTYPE createPluginFilter()

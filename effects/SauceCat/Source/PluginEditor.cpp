@@ -5,7 +5,7 @@ using namespace juce;
 
 namespace
 {
-constexpr int designW = 420, designH = 460;
+constexpr int designW = 300, designH = 300;
 const Colour bg (0xff0e0b0a), ink (0xfff3e6d8), faint (0xff3a302b), sauceRed (0xffe0442f);
 constexpr float startAngle = MathConstants<float>::pi * 1.25f, endAngle = MathConstants<float>::pi * 2.75f;
 }
@@ -30,38 +30,21 @@ void SauceKnob::paint (Graphics& g)
     const auto b = getLocalBounds().toFloat();
     const float size = jmin (b.getWidth(), b.getHeight());
     const auto c = b.getCentre();
-    const float r = size * 0.40f;
+    const float r = size * 0.36f;
     const float v = sauce.getValue();
     const float angle = startAngle + v * (endAngle - startAngle);
 
-    // the track and the amount
-    Path track; track.addCentredArc (c.x, c.y, r, r, 0.0f, startAngle, endAngle, true);
-    g.setColour (faint);
-    g.strokePath (track, PathStrokeType (6.0f, PathStrokeType::curved, PathStrokeType::rounded));
-    if (v > 0.002f)
-    {
-        Path arc; arc.addCentredArc (c.x, c.y, r, r, 0.0f, startAngle, angle, true);
-        g.setColour (sauceRed.withAlpha (0.18f + 0.25f * glow));
-        g.strokePath (arc, PathStrokeType (14.0f + 8.0f * glow, PathStrokeType::curved, PathStrokeType::rounded));
-        g.setColour (sauceRed);
-        g.strokePath (arc, PathStrokeType (6.0f, PathStrokeType::curved, PathStrokeType::rounded));
-    }
-
     // the knob itself: a plain dark disc with one line
-    const float kr = r * 0.72f;
+    const float kr = r;
     g.setColour (Colour (0xff1a1513));
     g.fillEllipse (Rectangle<float> (kr * 2, kr * 2).withCentre (c));
     g.setColour (faint);
     g.drawEllipse (Rectangle<float> (kr * 2, kr * 2).withCentre (c), 1.5f);
     const Point<float> tip (c.x + std::sin (angle) * kr * 0.82f, c.y - std::cos (angle) * kr * 0.82f);
     const Point<float> base (c.x + std::sin (angle) * kr * 0.45f, c.y - std::cos (angle) * kr * 0.45f);
-    g.setColour (ink);
-    g.drawLine ({ base, tip }, 4.0f);
+    g.setColour (sauceRed.interpolatedWith (ink, 0.25f * glow));
+    g.drawLine ({ base, tip }, 5.0f);
 
-    // the number, quietly under it
-    g.setFont (cat::catFont (15.0f));
-    g.setColour (ink.withAlpha (0.55f));
-    g.drawText (String (roundToInt (v * 100.0f)) + "%", Rectangle<float> (120.0f, 22.0f).withCentre ({ c.x, c.y + r + 22.0f }), Justification::centred);
 }
 
 void SauceKnob::mouseDown (const MouseEvent&) { startValue = sauce.getValue(); dragging = false; }
@@ -109,14 +92,11 @@ SauceCatEditor::~SauceCatEditor() { stopTimer(); }
 void SauceCatEditor::paint (Graphics& g)
 {
     g.fillAll (bg);
-    g.setFont (cat::catFont (13.0f).withExtraKerningFactor (0.45f));
-    g.setColour (ink.withAlpha (0.6f));
-    g.drawText ("SAUCE", getLocalBounds().removeFromTop (64), Justification::centred);
 }
 
 void SauceCatEditor::resized()
 {
-    knob.setBounds (getLocalBounds().withTrimmedTop (40).reduced (20));
+    knob.setBounds (getLocalBounds());
 }
 
 void SauceCatEditor::timerCallback()

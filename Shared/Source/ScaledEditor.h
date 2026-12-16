@@ -36,6 +36,8 @@ public:
     bool canRedo() const noexcept { return pos + 1 < (int) snaps.size(); }
     /** Keep a snapshot now (e.g. right after something that was not a mouse / key action changed the sound). */
     void captureNow();
+    /** Hide the small size / A-B buttons in the corner (for a plug-in that is just one knob). */
+    void setMinimal() { for (auto* b : { &sizeButton, &aButton, &bButton, &bendButton }) b->setVisible (false); }
 
 private:
     void timerCallback() override;
