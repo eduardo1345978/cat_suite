@@ -9,7 +9,7 @@
 class LaneGrid : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    enum Mode { Trig, Velocity, Probability, Ratchet, Pitch, Nudge, Decay, Tone };
+    enum Mode { Trig, Velocity, Probability, Ratchet, Pitch, Nudge, Decay, Tone, Fx };
     LaneGrid (BruteCatProcessor&, std::function<void (int)> onSelect);
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -48,6 +48,20 @@ private:
     juce::AudioProcessorValueTreeState& apvts;
 };
 
+/** Teenage Engineering-ish: a light grey body, flat coloured knobs with a dark tick, keys with a little lip, a dark screen. */
+class TeLookAndFeel : public cat::CatLookAndFeel
+{
+public:
+    TeLookAndFeel();
+    void drawRotarySlider (juce::Graphics&, int x, int y, int w, int h, float pos, float a0, float a1, juce::Slider&) override;
+    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
+    void drawButtonText (juce::Graphics&, juce::TextButton&, bool over, bool down) override;
+    void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
+    void drawPopupMenuBackground (juce::Graphics&, int w, int h) override;
+    void drawLabel (juce::Graphics&, juce::Label&) override;
+    juce::Label* createSliderTextBox (juce::Slider&) override;
+};
+
 class BruteCatEditor : public juce::Component, private juce::Timer
 {
 public:
@@ -59,14 +73,16 @@ private:
     void timerCallback() override;
     void selectVoice (int v);
     BruteCatProcessor& processor;
-    cat::CatLookAndFeel laf;
+    TeLookAndFeel laf;
     cat::PresetBar presetBar { processor.presetManager, "" };
     LaneGrid grid;
     std::unique_ptr<cat::ParamCombo> style;
     std::unique_ptr<cat::ParamToggle> play, drumsOnly, buzz;
-    juce::TextButton diceBeat { "DICE BEAT" }, mutateButton { "MUTATE" }, fillButton { "FILL" }, midiButton { "MIDI" };
+    juce::TextButton diceBeat { "DICE BEAT" }, mutateButton { "MUTATE" }, fillButton { "FILL" }, midiButton { "MIDI" }, wavButton { "WAV" };
+    std::unique_ptr<cat::ParamCombo> autoFill, padKey, padChords;
+    float catBob = 0;   // the dancing cat
     void mouseDrag (const juce::MouseEvent&) override;
-    bool midiDragging = false;
+    bool midiDragging = false, wavDragging = false;
     XYPad xy { processor.apvts };
     juce::OwnedArray<juce::TextButton> sceneButtons;
     juce::OwnedArray<cat::Knob> playKnobs;            // SPACE, LENGTH, MORPH

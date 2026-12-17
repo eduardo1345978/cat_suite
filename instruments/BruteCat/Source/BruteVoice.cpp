@@ -157,6 +157,7 @@ void Voice::trigger (const VoiceSettings& settings, float velocity, float pitchO
                                           50, 3000, 520, 440, 330, 4000, 900, 880 };
     baseHz = base[juce::jlimit (0, numEngines - 1, s.engine)] * pm;
     decaySec = 0.025f * std::pow (240.0f, s.decay);     // 25 ms .. 6 s
+    revLen = s.reverse ? juce::jlimit (0.08f, 1.5f, decaySec * 0.6f) : 0.0f;
     for (auto& p : ph) p = 0;
     if (s.engine != Kick808 && s.engine != HardKick && s.engine != RumbleKick && s.engine != Bass808)
         for (auto& p : ph) p = rng.nextDouble() * 0.25;      // a real oscillator is never exactly at zero
@@ -172,6 +173,11 @@ void Voice::trigger (const VoiceSettings& settings, float velocity, float pitchO
         sStep = smp->rate / sr * std::pow (2.0, (double) (s.pitch + pitchOffset) / 12.0);
         sPos = juce::jlimit (0.0, (double) smp->data.size() - 2, (double) s.sampleStart * (double) smp->data.size());
         for (auto& g : grains) g.left = 0;
+        if (s.reverse)   // start where the reversed hit ends, and read backwards
+        {
+            sPos = juce::jlimit (0.0, (double) smp->data.size() - 2, sPos + sStep * (double) (decaySec * 0.6f) * sr);
+            sStep = -sStep;
+        }
         grainTimer = 0;
     }
     glitchLeft = 0;
@@ -553,9 +559,12 @@ void Voice::render (float* L, float* R, float* dL, float* dR, float* rL, float* 
         if (s.blend > 0.001f) x += sampler() * s.blend * 1.4f;
 
         // the amp envelope: 1 ms attack, then the decay (hard kicks and basses hold first)
-        float e = t < 0.001f ? t / 0.001f : 1.0f;
-        if (holdEnv) e *= t < decaySec * 0.5f ? 1.0f : std::exp (-(t - decaySec * 0.5f) / (decaySec * 0.25f));
-        else e *= std::exp (-t / (decaySec * 0.35f));
+        // REVERSE: the envelope runs backwards - it swells over revLen and stops with a tiny fade
+        if (revLen > 0 && t > revLen) { active = false; break; }
+        const float te = revLen > 0 ? revLen - t : t;
+        float e = revLen > 0 ? juce::jmin (1.0f, te / 0.003f) : (t < 0.001f ? t / 0.001f : 1.0f);
+        if (holdEnv) e *= te < decaySec * 0.5f ? 1.0f : std::exp (-(te - decaySec * 0.5f) / (decaySec * 0.25f));
+        else e *= std::exp (-te / (decaySec * 0.35f));
         x *= e * vel;
 
         // drive
@@ -631,7 +640,7 @@ void Voice::render (float* L, float* R, float* dL, float* dR, float* rL, float* 
 
         t += dt;
         if (fadeStep > 0) { fadeOut -= fadeStep; if (fadeOut <= 0) { active = false; break; } }
-        if (e < 0.0002f && t > 0.01f) { active = false; break; }
+        if (revLen <= 0 && e < 0.0002f && t > 0.01f) { active = false; break; }
     }
     meter = std::max (peak, meter * 0.85f);
 }

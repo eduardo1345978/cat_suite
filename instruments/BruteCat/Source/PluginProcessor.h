@@ -21,8 +21,10 @@ public:
     static constexpr int numVoices = 8, maxSteps = 64, numPatterns = 8, numPerf = 9;
     cat::ModWheel modWheel { *this, "brutal", 0.0f, 1.0f };   // MOD WHEEL (CC 1) and aftertouch -> BRUTAL
 
-    struct Step { bool on = false; float vel = 0.8f, prob = 1.0f; int ratchet = 1; float pitch = 0.0f, nudge = 0.0f, lockDecay = -1.0f, lockTone = -1.0f; };   // locks: -1 = use the knob
+    struct Step { bool on = false; float vel = 0.8f, prob = 1.0f; int ratchet = 1; float pitch = 0.0f, nudge = 0.0f, lockDecay = -1.0f, lockTone = -1.0f; int fx = 0; };   // fx: StepFx   // locks: -1 = use the knob
     struct Track { std::array<Step, maxSteps> steps; int length = 16; int rate = 1; };   // rate: 0 1/32, 1 1/16, 2 1/8, 3 1/16T, 4 1/8T
+    enum StepFx { FxNone, FxEcho, FxSpace, FxOctUp, FxOctDown, FxCrush, FxRing, FxReverse, numStepFx };   // one effect on one step
+    static juce::StringArray stepFxNames() { return { "-", "ECHO", "SPACE", "OCT+", "OCT-", "CRUSH", "RING", "REV" }; }
     struct Pattern { std::array<Track, numVoices> tracks; };
     enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, LoFi, DrillBass, CleanIDM, HyperDrill, AcidIDM, GlitchFunk, IndustrialBreaks, AmbientAnalog, Footwork, Jungle, UKGarage, Techno, Braindance, DubTechno, Downtempo, GlitchAmbient, Ritual, numStyles };
     static juce::StringArray styleNames();
@@ -68,7 +70,10 @@ public:
     void euclid (int voice, int hits, int rotate);
     void clearLane (int voice);
     void mutate();
-    juce::File exportMidi (int pattern);              // the pattern as a .mid file (drums on GM notes) - drag it into the DAW
+    juce::File exportMidi (int pattern);
+    /** WAV: renders the pattern (or the whole SONG) offline, 'Song Bars' long, as a seamless loop (the tail of the end
+        wraps around to the start) - drag the file straight into the DAW. Message thread; takes a second or two. */
+    juce::File renderWav();              // the pattern as a .mid file (drums on GM notes) - drag it into the DAW
     std::atomic<bool> fillHeld { false };
     // SCENES: 4 snapshots of every sound knob (not the patterns). MORPH glides from scene 1 to scene 2.
     void storeScene (int i);
@@ -105,7 +110,11 @@ private:
     void makeSound (int voice, int style, juce::Random&);
     void makeLane (Track&, int voice, int style, juce::Random&);
     brute::VoiceSettings settingsFor (int v) const;
-    void triggerVoice (int v, float vel, float pitch, float lockDecay = -1.0f, float lockTone = -1.0f);
+    void triggerVoice (int v, float vel, float pitch, float lockDecay = -1.0f, float lockTone = -1.0f, int fx = 0);
+    void renderPad (float* L, float* R, float* rL, float* rR, int n, double ppqStart, double ppqPerSample, bool playing);
+    // PAD: a soft chord in the key under the beat (4 notes, 2 detuned saws each, a slow filter)
+    struct PadNote { double phase[2] {}; float freq = 0, target = 0; };
+    std::array<PadNote, 4> padNotes; float padLevel = 0, padLp[2] {}, padLp2[2] {};
     bool isPitched (int v) const;
     int midiNoteFor (int v, float stepPitch) const;
     struct PendingOff { int chn, note; juce::int64 due; };

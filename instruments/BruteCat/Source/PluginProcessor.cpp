@@ -77,6 +77,10 @@ AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
     ch ("dlytime", "Delay Time", StringArray { "1/16", "1/8", "1/8 dotted", "1/4", "1/8 triplet" }, 1);
     fl ("dlyfb", "Delay Feedback", 0, 0.95f, 0.45f, pct);
     fl ("revsize", "Reverb Size", 0, 1, 0.5f, pct);
+    fl ("pad", "Pad", 0, 1, 0.0f, pct);
+    ch ("padkey", "Pad Key", StringArray { "Key C", "Key C#", "Key D", "Key D#", "Key E", "Key F", "Key F#", "Key G", "Key G#", "Key A", "Key A#", "Key B" }, 9);
+    ch ("padchords", "Pad Chords", StringArray { "Dark (i VI III VII)", "Dream (I V vi IV)", "Float (i iv)", "Drone (one chord)" }, 0);
+    ch ("autofill", "Auto Fill", StringArray { "Fill off", "Fill every 4", "Fill every 8" }, 0);
     fl ("volume", "Volume", -30, 6, -3, [] (float x, int) { return String (x, 1) + " dB"; });
     return layout;
 }
@@ -493,6 +497,8 @@ void BruteCatProcessor::makeKit (int style, Random& r)
     if (style == Footwork || style == Jungle) setParam ("human", 0.15f);
     if (style == Techno) { setParam ("human", 0.08f); setParam ("swing", 0.0f); }
     if (style == AmbientAnalog) { setParam ("swing", 0.08f); setParam ("human", 0.45f); setParam ("revsize", 0.75f); }
+    setParam ("pad", style == DubTechno || style == GlitchAmbient || style == AmbientAnalog ? 0.3f : style == Downtempo || style == Ritual ? 0.22f : 0.0f);
+    setParam ("padchords", style == Downtempo ? 1.0f : style == GlitchAmbient ? 2.0f : style == Ritual ? 3.0f : 0.0f);
     if (style == DubTechno)     { setParam ("swing", 0.05f); setParam ("human", 0.1f); setParam ("revsize", 0.85f); setParam ("dlytime", 2); setParam ("dlyfb", 0.68f); }
     if (style == Downtempo)     { setParam ("swing", 0.22f + r.nextFloat() * 0.1f); setParam ("human", 0.5f); setParam ("revsize", 0.6f); setParam ("dlytime", 3); setParam ("dlyfb", 0.35f); }
     if (style == GlitchAmbient) { setParam ("swing", 0.0f); setParam ("human", 0.05f); setParam ("revsize", 0.95f); setParam ("dlytime", 4); setParam ("dlyfb", 0.6f); }
@@ -1005,7 +1011,7 @@ File BruteCatProcessor::exportMidi (int pi)
 // what a scene holds: every sound and mix knob - not the transport, the style, the song switches or the scene knobs themselves
 static bool sceneParam (const String& id)
 {
-    static const StringArray skip { "play", "style", "song", "songbars", "morph", "drumsonly", "tempo" };
+    static const StringArray skip { "play", "style", "song", "songbars", "morph", "drumsonly", "tempo", "autofill", "padkey", "padchords" };
     for (auto& s : skip) if (id == s || id.endsWith ("_" + s)) return false;
     return true;
 }
@@ -1132,9 +1138,21 @@ VoiceSettings BruteCatProcessor::settingsFor (int v) const
     return s;
 }
 
-void BruteCatProcessor::triggerVoice (int v, float vel, float pitch, float lockDecay, float lockTone)
+void BruteCatProcessor::triggerVoice (int v, float vel, float pitch, float lockDecay, float lockTone, int fx)
 {
     auto s = settingsFor (v);
+    // STEP FX: this one hit gets thrown into the echo or the room, jumps an octave, gets crushed, rung or played backwards
+    switch (fx)
+    {
+        case FxEcho:    s.delaySend = 1.0f; break;
+        case FxSpace:   s.reverbSend = 1.0f; break;
+        case FxOctUp:   pitch += 12.0f; break;
+        case FxOctDown: pitch -= 12.0f; break;
+        case FxCrush:   s.fx = 1; s.fxAmt = 0.85f; break;
+        case FxRing:    s.fx = 5; s.fxAmt = 0.7f; break;
+        case FxReverse: s.reverse = true; break;
+        default: break;
+    }
     // STEP LOCKS: this one step has its own decay or tone (like the parameter locks on an Elektron)
     if (lockDecay >= 0.0f) s.decay = lockDecay;
     if (lockTone >= 0.0f) s.tone = lockTone;
@@ -1247,7 +1265,7 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
     }
 
     // ---- what happens in this block, sample-accurately ----
-    struct Ev { int at; int voice; float vel, pitch; float lockDecay = -1.0f, lockTone = -1.0f; };
+    struct Ev { int at; int voice; float vel, pitch; float lockDecay = -1.0f, lockTone = -1.0f; int fx = 0; };
     std::vector<Ev> events; events.reserve (64);
     bool anySolo = false;
     for (int v = 0; v < numVoices; ++v) anySolo |= p (vid (v, "solo")) > 0.5f;
@@ -1258,6 +1276,15 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         const bool buzzOn = p ("buzz") > 0.5f;
         const double buzzHz = (double) apvts.getRawParameterValue ("buzzhz")->load();
         static const double rates[5] { 0.125, 0.25, 0.5, 1.0 / 6.0, 1.0 / 3.0 };
+        // AUTO FILL: the second half of every 4th (or 8th) bar is a fill, by itself
+        const int fillEvery = roundToInt (p ("autofill")) == 1 ? 4 : roundToInt (p ("autofill")) == 2 ? 8 : 0;
+        auto fillAt = [this, fillEvery] (double pos)
+        {
+            if (fillHeld.load()) return true;
+            if (fillEvery == 0) return false;
+            const auto bar = (int64) std::floor (pos / 4.0 + 1e-9);
+            return bar % fillEvery == fillEvery - 1 && pos - (double) bar * 4.0 >= 2.0 - 1e-9;
+        };
         for (int v = 0; v < numVoices; ++v)
         {
             const auto& tr = pat.tracks[(size_t) v];
@@ -1271,7 +1298,7 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
                 Step fillStep;
                 const Step* stp = &tr.steps[(size_t) (k % L)];
                 // FILL (held): the snare (voice 2) rolls in 16ths, getting louder and faster each beat; the hats go quiet
-                if (fillHeld.load() && tr.rate <= 2)
+                if (tr.rate <= 2 && fillAt ((double) k * len))
                 {
                     const double pos = (double) k * len;
                     const int sixteenth = (int) std::floor (pos * 4.0 + 1e-6);
@@ -1299,7 +1326,7 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
                     // HUMAN timing: a few milliseconds early or late (never before the block starts)
                     const int jitter = (int) ((rng.nextFloat() * 2.0f - 1.0f) * p ("human") * 0.006 * sr);
                     if (audible) events.push_back ({ jlimit (0, n - 1, (int) ((at - ppqStart) / ppqPerSample) + jmax (0, jitter)), v, st.vel * (buzzing ? 0.45f + 0.55f * (float) j / (float) rat   // the roll swells up into the next hit
-                                                                                                                                   : (j == 0 ? 1.0f : 0.62f + rng.nextFloat() * 0.2f)), st.pitch, st.lockDecay, st.lockTone });
+                                                                                                                                   : (j == 0 ? 1.0f : 0.62f + rng.nextFloat() * 0.2f)), st.pitch, st.lockDecay, st.lockTone, st.fx });
                 }
             }
             playStep[(size_t) v] = (int) ((int64) std::floor (ppqStart / len) % L);
@@ -1357,11 +1384,12 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         if (next > pos) { for (auto& v : voices) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, next - pos);
                           for (auto& v : layers) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, next - pos); }
         pos = next;
-        while (ei < events.size() && events[ei].at <= pos) { eventPpq = evPpq0 + events[ei].at * evPpqPerSample; triggerVoice (events[ei].voice, events[ei].vel, events[ei].pitch, events[ei].lockDecay, events[ei].lockTone); ++ei; }
+        while (ei < events.size() && events[ei].at <= pos) { eventPpq = evPpq0 + events[ei].at * evPpqPerSample; triggerVoice (events[ei].voice, events[ei].vel, events[ei].pitch, events[ei].lockDecay, events[ei].lockTone, events[ei].fx); ++ei; }
         if (ei >= events.size() && pos < n) { for (auto& v : voices) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, n - pos);
                                               for (auto& v : layers) v.render (L + pos, R + pos, dL + pos, dR + pos, rL + pos, rR + pos, n - pos); pos = n; }
     }
     for (int v = 0; v < numVoices; ++v) voiceMeter[(size_t) v] = jmax (voices[(size_t) v].meter, layers[(size_t) v].meter);
+    renderPad (L, R, rL, rR, n, ppqStart, ppqPerSample, playing);
 
     master (buffer, n, bpm);
 
@@ -1383,6 +1411,107 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         recPos += take;
         if (recPos >= recLen) resampleState = 3;
     }
+}
+
+
+//==============================================================================
+// PAD: four notes of a chord in the chosen key, each two slightly detuned saws through a soft, slowly breathing
+// low-pass. The chord changes every 2 bars and the notes glide there, so it never clicks. Half of it goes to the reverb.
+void BruteCatProcessor::renderPad (float* L, float* R, float* rL, float* rR, int n, double ppqStart, double ppqPerSample, bool playing)
+{
+    const float level = p ("pad");
+    const float targetLevel = playing ? level : 0.0f;
+    if (padLevel < 1e-5f && targetLevel < 1e-5f) { padLevel = 0; return; }
+    static const int prog[4][4][4] {
+        { { 0, 3, 7, 12 }, { -4, 0, 3, 8 }, { 3, 7, 10, 15 }, { -2, 2, 5, 10 } },      // i VI III VII
+        { { 0, 4, 7, 11 }, { 7, 11, 14, 19 }, { 9, 12, 16, 21 }, { 5, 9, 12, 16 } },    // I V vi IV (with 7ths)
+        { { 0, 3, 7, 10 }, { 5, 8, 12, 15 }, { 0, 3, 7, 14 }, { 5, 8, 12, 17 } },       // i iv, floating
+        { { 0, 7, 12, 15 }, { 0, 7, 12, 14 }, { 0, 7, 12, 15 }, { 0, 7, 12, 17 } } };   // one drone, the top note moves
+    const int kind = jlimit (0, 3, roundToInt (p ("padchords")));
+    const int chord = (int) ((int64) std::floor (ppqStart / 8.0) % 4);
+    const float root = 45.0f + (float) roundToInt (p ("padkey")) - 9.0f;   // A2 for key A
+    for (int i = 0; i < 4; ++i)
+    {
+        auto& pn = padNotes[(size_t) i];
+        pn.target = 440.0f * std::pow (2.0f, (root + 12.0f + (float) prog[kind][chord][i] - 69.0f) / 12.0f);
+        if (pn.freq <= 0) pn.freq = pn.target;
+    }
+    const float glide = 1.0f - std::exp (-1.0f / (0.25f * (float) sr));
+    const float lvlStep = 1.0f - std::exp (-1.0f / (0.8f * (float) sr));   // slow swell in and out
+    // the filter breathes once every 4 bars
+    const double ph = ppqStart / 16.0;
+    const float cut = 500.0f + 900.0f * (0.5f + 0.5f * (float) std::sin ((ph - std::floor (ph)) * MathConstants<double>::twoPi));
+    const float a = 1.0f - std::exp (-MathConstants<float>::twoPi * cut / (float) sr);
+    const float dt = 1.0f / (float) sr;
+    for (int j = 0; j < n; ++j)
+    {
+        padLevel += lvlStep * (targetLevel - padLevel);
+        float l = 0, r = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            auto& pn = padNotes[(size_t) i];
+            pn.freq += glide * (pn.target - pn.freq);
+            for (int k = 0; k < 2; ++k)
+            {
+                const double f = pn.freq * (k ? 1.004 : 0.996);
+                pn.phase[k] += f * dt; if (pn.phase[k] >= 1.0) pn.phase[k] -= 1.0;
+                const float saw = (float) (pn.phase[k] * 2.0 - 1.0);
+                (k ? r : l) += saw;
+            }
+        }
+        for (int c = 0; c < 2; ++c)
+        {
+            float& x = c ? r : l;
+            padLp[c] += a * (x - padLp[c]); padLp2[c] += a * (padLp[c] - padLp2[c]);
+            x = padLp2[c] * 0.09f * padLevel;
+        }
+        L[j] += l * 0.6f; R[j] += r * 0.6f;
+        rL[j] += l * 0.5f; rR[j] += r * 0.5f;
+    }
+    (void) ppqPerSample;
+}
+
+File BruteCatProcessor::renderWav()
+{
+    // a second Brute-Cat with the same state, on its own clock, rendered faster than real time
+    BruteCatProcessor twin;
+    MemoryBlock state; getStateInformation (state);
+    twin.setStateInformation (state.getData(), (int) state.getSize());
+    twin.playPattern = twin.editPattern = editPattern.load();
+    twin.setParam ("play", 1.0f);
+    const double rate = sr > 0 ? sr : 44100.0;
+    const int block = 512;
+    twin.setRateAndBufferSizeDetails (rate, block);
+    twin.prepareToPlay (rate, block);
+    static const int barsFor[4] { 2, 4, 8, 16 };
+    const int bars = barsFor[jlimit (0, 3, roundToInt (p ("songbars")))];
+    const bool song = p ("song") > 0.5f;
+    int usedPatterns = 1;
+    if (song) { usedPatterns = 0; for (auto& pt : patterns) { bool u = false; for (auto& t : pt.tracks) for (auto& st : t.steps) u |= st.on; usedPatterns += u ? 1 : 0; } usedPatterns = jmax (1, usedPatterns); }
+    const double bpm = jlimit (40.0, 300.0, (double) p ("tempo"));
+    const int loopLen = (int) std::round ((double) bars * (song ? usedPatterns : 1) * 4.0 * 60.0 / bpm * rate);
+    // play it twice, keep the second time round: the echoes and the room of the end are already ringing at the start
+    AudioBuffer<float> buf (2, block), out (2, loopLen);
+    MidiBuffer none;
+    for (int pass = 0, pos = 0; pass < 2; ++pass, pos = 0)
+        while (pos < loopLen)
+        {
+            const int n = jmin (block, loopLen - pos);
+            buf.setSize (2, n, false, false, true);
+            twin.processBlock (buf, none);
+            if (pass == 1) for (int c = 0; c < 2; ++c) out.copyFrom (c, pos, buf, c, 0, n);
+            pos += n;
+        }
+    auto dir = File::getSpecialLocation (File::userMusicDirectory).getChildFile ("Brute-Cat Loops");
+    dir.createDirectory();
+    const auto name = String (getProgramName (jmax (0, currentPreset.load()))).replaceCharacters ("/\\:", "---");
+    auto f = dir.getNonexistentChildFile ((currentPreset.load() >= 0 ? name : String ("Brute-Cat")) + " " + String (roundToInt (bpm)) + "bpm "
+                                          + String (bars * (song ? usedPatterns : 1)) + " bars", ".wav");
+    WavAudioFormat wav;
+    std::unique_ptr<OutputStream> os (f.createOutputStream());
+    if (os != nullptr)
+        if (auto w = std::unique_ptr<AudioFormatWriter> (wav.createWriterFor (os.get(), rate, 2, 24, {}, 0))) { os.release(); w->writeFromAudioSampleBuffer (out, 0, loopLen); }
+    return f;
 }
 
 File BruteCatProcessor::finishResample()
@@ -1660,7 +1789,7 @@ void BruteCatProcessor::getStateInformation (MemoryBlock& destData)
             {
                 const auto& s = tr.steps[(size_t) i];
                 if (! s.on) continue;
-                steps << i << ":" << String (s.vel, 2) << ":" << String (s.prob, 2) << ":" << s.ratchet << ":" << String (s.pitch, 1) << ":" << String (s.nudge, 2) << ":" << String (s.lockDecay, 3) << ":" << String (s.lockTone, 3) << ";";
+                steps << i << ":" << String (s.vel, 2) << ":" << String (s.prob, 2) << ":" << s.ratchet << ":" << String (s.pitch, 1) << ":" << String (s.nudge, 2) << ":" << String (s.lockDecay, 3) << ":" << String (s.lockTone, 3) << ":" << s.fx << ";";
             }
             tt.setProperty ("steps", steps, nullptr);
             pt.appendChild (tt, nullptr);
@@ -1712,6 +1841,7 @@ void BruteCatProcessor::setStateInformation (const void* data, int sizeInBytes)
                 s.on = true; s.vel = f[1].getFloatValue(); s.prob = f[2].getFloatValue(); s.ratchet = jlimit (1, 4, f[3].getIntValue());
                 s.pitch = f[4].getFloatValue(); s.nudge = f[5].getFloatValue();
                 if (f.size() >= 8) { s.lockDecay = f[6].getFloatValue(); s.lockTone = f[7].getFloatValue(); }
+                if (f.size() >= 9) s.fx = jlimit (0, (int) numStepFx - 1, f[8].getIntValue());
             }
         }
     for (auto& s : scenes) s.clear();

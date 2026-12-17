@@ -5,15 +5,18 @@ using namespace juce;
 namespace
 {
     constexpr int W = 1400, H = 1000; constexpr int LH = 68;   // lane height
-    const Colour bg      (0xff0c0c0e);
-    const Colour surface (0xff151519);
-    const Colour line    (0xff2a2a31);
-    const Colour text    (0xffe8e6e3);
-    const Colour dim     (0xff7d7b82);
-    const Colour blood   (0xffff3b2f);
-    const Colour steel   (0xff9aa6b2);
-    const Colour laneCol[8] { Colour (0xffff3b2f), Colour (0xffff8a2f), Colour (0xffffd23f), Colour (0xff9be35a),
-                              Colour (0xff3fd0c9), Colour (0xff5aa2ff), Colour (0xffb07bff), Colour (0xffff5fb0) };
+    // Teenage Engineering-ish, the black edition: a dark anodised body, grey keys, flat coloured knobs, one loud orange
+    const Colour bg      (0xff1c1c1f);
+    const Colour surface (0xff26262a);
+    const Colour line    (0xff38383e);
+    const Colour text    (0xffeceae4);
+    const Colour dim     (0xff8a8984);
+    const Colour blood   (0xffff4f1a);
+    const Colour steel   (0xff4a4a52);
+    const Colour screen  (0xff0b0b0c);
+    const Colour laneCol[8] { Colour (0xffff4f1a), Colour (0xffffb000), Colour (0xffe8cf00), Colour (0xff27b36a),
+                              Colour (0xff14a9b8), Colour (0xff2f6dff), Colour (0xff8a55f0), Colour (0xffff4f9a) };
+    const Colour knobCol[6] { Colour (0xffff4f1a), Colour (0xff2f6dff), Colour (0xff27b36a), Colour (0xffe8e7e2), Colour (0xff5a5a62), Colour (0xffffb000) };
     const char* rateNames[5] { "1/32", "1/16", "1/8", "1/16T", "1/8T" };
     const Rectangle<int> gridArea (16, 108, 956, 8 * LH), voiceArea (984, 108, 400, 8 * LH - 4), masterArea (16, 664, 1368, 150), perfArea (16, 824, 1368, 160);
 }
@@ -105,8 +108,10 @@ void LaneGrid::paint (Graphics& g)
             const bool inLane = idx < tr.length;
             const auto& st = tr.steps[(size_t) idx];
             const bool beat = (idx % 4) == 0;
-            g.setColour (! inLane ? bg : beat ? line.brighter (0.15f) : line);
-            g.fillRoundedRectangle (r, 4.0f);
+            // the steps are little white keys with a lip; the first of every beat a shade warmer
+            if (inLane) { g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (r, 4.0f); }
+            g.setColour (! inLane ? bg.darker (0.03f) : beat ? Colour (0xff3a3a40) : Colour (0xff313136));
+            g.fillRoundedRectangle (inLane ? r.withTrimmedBottom (2.0f) : r, 4.0f);
             if (inLane && st.on)
             {
                 float fill = 1.0f;
@@ -119,6 +124,7 @@ void LaneGrid::paint (Graphics& g)
                     case Nudge:       fill = 0.5f + st.nudge * 0.5f; break;
                     case Decay:       fill = st.lockDecay < 0 ? 0.0f : st.lockDecay; break;
                     case Tone:        fill = st.lockTone < 0 ? 0.0f : st.lockTone; break;
+                    case Fx:          fill = st.fx == 0 ? 0.0f : (float) st.fx / (float) (BruteCatProcessor::numStepFx - 1); break;
                     default:          fill = 0.35f + 0.65f * st.vel; break;
                 }
                 const Colour sc = c.withAlpha (mode == Trig ? 0.35f + 0.65f * st.prob : 1.0f);
@@ -136,13 +142,14 @@ void LaneGrid::paint (Graphics& g)
                 String tag;
                 if (st.ratchet > 1) tag << "x" << st.ratchet;
                 if (std::abs (st.pitch) > 0.01f) tag << (tag.isEmpty() ? "" : " ") << (st.pitch > 0 ? "+" : "") << roundToInt (st.pitch);
+                if (st.fx > 0) tag << (tag.isEmpty() ? "" : " ") << BruteCatProcessor::stepFxNames()[st.fx];
                 if (st.prob < 0.99f && mode == Trig) tag << (tag.isEmpty() ? "" : " ") << roundToInt (st.prob * 100) << "%";
                 if (tag.isNotEmpty()) g.drawText (tag, r.reduced (2.0f), Justification::centredBottom);
             }
             // the playhead leaves a glow that fades away (a hit flashes in its lane's colour)
             if (const float gl = glow[lane][idx]; gl > 0.01f)
             {
-                const Colour gc = (inLane && st.on) ? c.brighter (0.6f) : Colours::white;
+                const Colour gc = (inLane && st.on) ? c.brighter (0.4f) : Colours::white;
                 g.setColour (gc.withAlpha (0.22f * gl)); g.fillRoundedRectangle (r.expanded (2.0f * gl), 5.0f);
                 g.setColour (gc.withAlpha (0.8f * gl)); g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f + 1.2f * gl);
             }
@@ -165,6 +172,7 @@ void LaneGrid::setFromY (int lane, int step, int y)
         case Nudge:       st.nudge = jlimit (-1.0f, 1.0f, (v - 0.5f) * 2.0f); break;
         case Decay:       st.lockDecay = v; break;
         case Tone:        st.lockTone = v; break;
+        case Fx:          st.fx = jlimit (0, (int) BruteCatProcessor::numStepFx - 1, (int) (v * (float) BruteCatProcessor::numStepFx)); break;
         default: break;
     }
     processor.currentPreset = -1;
@@ -262,6 +270,28 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
         { if (fc.getResult() != File()) f.copyFileTo (fc.getResult().withFileExtension ("mid")); });
     };
     addAndMakeVisible (midiButton);
+    wavButton.setTooltip ("WAV: DRAG this button straight into Cubase - the beat as audio, 'Song Bars' long (with SONG on: the whole song), a seamless loop. Click = save it (Music/Brute-Cat Loops).");
+    wavButton.setColour (TextButton::buttonColourId, blood);
+    wavButton.setColour (TextButton::textColourOffId, Colours::white);
+    wavButton.addMouseListener (this, false);
+    wavButton.onClick = [this]
+    {
+        if (wavDragging) return;
+        wavButton.setButtonText ("..."); wavButton.repaint();
+        const auto f = processor.renderWav();
+        wavButton.setButtonText ("WAV");
+        f.revealToUser();
+    };
+    addAndMakeVisible (wavButton);
+    autoFill = std::make_unique<cat::ParamCombo> (processor.apvts, "autofill", "", &processor.midiLearn, 0);
+    autoFill->getCombo().setTooltip ("AUTO FILL: the last half of every 4th or 8th bar becomes a fill (snare roll, hats out) - by itself, no need to hold FILL.");
+    addAndMakeVisible (*autoFill);
+    padKey = std::make_unique<cat::ParamCombo> (processor.apvts, "padkey", "", &processor.midiLearn, 0);
+    padKey->getCombo().setTooltip ("PAD KEY: the key of the ambient pad (match it to your song).");
+    addAndMakeVisible (*padKey);
+    padChords = std::make_unique<cat::ParamCombo> (processor.apvts, "padchords", "", &processor.midiLearn, 0);
+    padChords->getCombo().setTooltip ("PAD CHORDS: which chords the pad walks through (one every 2 bars).");
+    addAndMakeVisible (*padChords);
     fillButton.setTooltip ("FILL: hold it for a snare build-up at the end of a phrase (MIDI key A2).");
     fillButton.onStateChange = [this] { processor.fillHeld = fillButton.isDown(); fillButton.setColour (TextButton::buttonColourId, fillButton.isDown() ? blood : surface.brighter (0.18f)); };
     fillButton.setColour (TextButton::buttonColourId, surface.brighter (0.18f));
@@ -284,13 +314,6 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     resampleButton.setTooltip ("RESAMPLE: press, then PLAY - at the next bar it records 2 bars of everything you hear and loads it into this voice's sampler (saved in Music/Brute-Cat Resamples). Then chop it with START and the sample modes.");
     resampleButton.onClick = [this] { processor.armResample (voice); resampleButton.setButtonText ("WAITING FOR THE BAR..."); };
     addChildComponent (resampleButton);
-    for (int i = 0; i < modeButtons.size(); ++i)
-    {
-        static const char* tips[] { "TRIG: click steps on/off, drag to paint.", "VELOCITY: drag up/down - how hard each step hits.", "PROBABILITY: the chance each step plays.",
-                                    "RATCHET: 1-4 hits in one step (rolls). With BUZZ on they buzz.", "PITCH: tune each step.", "NUDGE: push a step early or late.",
-                                    "DECAY LOCK: this step's own length. Alt-click = back to the knob.", "TONE LOCK: this step's own tone. Alt-click = back to the knob." };
-        modeButtons[i]->setTooltip (tips[i]);
-    }
     for (int i = 0; i < 4; ++i)
     {
         auto* b = sceneButtons.add (new TextButton ("SCENE " + String (i + 1)));
@@ -305,7 +328,7 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
         addAndMakeVisible (b);
     }
     auto pk = [this] (const char* id, const char* cap, const char* tip)
-    { auto* k = playKnobs.add (new cat::Knob (processor.apvts, id, cap, &processor.midiLearn, steel)); k->getSlider().setTooltip (tip); addAndMakeVisible (k); };
+    { auto* k = playKnobs.add (new cat::Knob (processor.apvts, id, cap, &processor.midiLearn, steel)); k->setTextColour (text); k->getSlider().setTooltip (tip); addAndMakeVisible (k); };
     pk ("mspace", "SPACE", "MACRO SPACE: every voice into the delay and reverb at once.");
     pk ("mlength", "LENGTH", "MACRO LENGTH: every sound shorter (left) or longer (right) at once. Middle = as set.");
     pk ("morph", "MORPH", "MORPH: glides every sound from SCENE 1 to SCENE 2 (store both first).");
@@ -322,12 +345,20 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     copyButton.onClick = [this] { const int f = processor.editPattern.load(); if (f < BruteCatProcessor::numPatterns - 1) processor.copyPattern (f, f + 1); };
     addAndMakeVisible (copyButton);
 
-    const char* modes[] { "TRIG", "VEL", "PROB", "RATCHET", "PITCH", "NUDGE", "DECAY", "TONE" };
-    for (int i = 0; i < 8; ++i)
+    const char* modes[] { "TRIG", "VEL", "PROB", "RATCHET", "PITCH", "NUDGE", "DECAY", "TONE", "FX" };
+    for (int i = 0; i < 9; ++i)
     {
         auto* b = modeButtons.add (new TextButton (modes[i]));
         b->onClick = [this, i] { grid.mode = i; grid.repaint(); };
         addAndMakeVisible (b);
+    }
+    for (int i = 0; i < modeButtons.size(); ++i)
+    {
+        static const char* tips[] { "TRIG: click steps on/off, drag to paint.", "VELOCITY: drag up/down - how hard each step hits.", "PROBABILITY: the chance each step plays.",
+                                    "RATCHET: 1-4 hits in one step (rolls). With BUZZ on they buzz.", "PITCH: tune each step.", "NUDGE: push a step early or late.",
+                                    "DECAY LOCK: this step's own length. Alt-click = back to the knob.", "TONE LOCK: this step's own tone. Alt-click = back to the knob.",
+                                    "STEP FX: drag a step up/down to give that one hit an effect - ECHO, SPACE (reverb), OCT+ / OCT-, CRUSH, RING or REV (backwards). Bottom = none." };
+        modeButtons[i]->setTooltip (tips[i]);
     }
     for (int i = 0; i < 4; ++i)
     {
@@ -353,7 +384,8 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     // master
     auto mk = [this] (const char* id, const char* cap, const char* tip)
     {
-        auto* k = masterKnobs.add (new cat::Knob (processor.apvts, id, cap, &processor.midiLearn, blood));
+        auto* k = masterKnobs.add (new cat::Knob (processor.apvts, id, cap, &processor.midiLearn, knobCol[masterKnobs.size() % 6]));
+        k->setTextColour (text);
         k->getSlider().setTooltip (tip); addAndMakeVisible (k);
     };
     mk ("brutal", "BRUTAL", "BRUTAL: three bands squashed up and down (quiet tails come up, peaks come down), saturated and glued. The mod wheel rides it.");
@@ -363,6 +395,7 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     mk ("tempo", "TEMPO", "TEMPO for the own clock (in a DAW the song's tempo wins).");
     mk ("dlyfb", "DELAY FB", "DELAY FEEDBACK of the ping-pong delay (send it from each voice with DELAY).");
     mk ("revsize", "REVERB", "REVERB SIZE (send it from each voice with REVERB).");
+    mk ("pad", "PAD", "PAD: a soft ambient chord under the beat, in PAD KEY, changing every 2 bars. 0 = off.");
     mk ("buzzhz", "BUZZ SPEED", "BUZZ SPEED: how fast the BUZZ rolls go. Low = a roll you can still count, high = a buzzing tone.");
     mk ("volume", "VOLUME", "VOLUME after the clipper.");
     clipMode = std::make_unique<cat::ParamCombo> (processor.apvts, "clip", "CLIP", &processor.midiLearn, 0);
@@ -390,6 +423,7 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     }
     euclidHits.setRange (0, 16, 1); euclidHits.setValue (5);
     euclidRot.setRange (0, 15, 1); euclidRot.setValue (0);
+    for (auto* sl : { &euclidHits, &euclidRot }) { sl->setColour (Slider::textBoxTextColourId, text); sl->lookAndFeelChanged(); }
     for (auto* b : { &loadSample, &diceSound, &euclidButton, &clearButton }) addAndMakeVisible (b);
 
     // the sound library: every engine in 15 flavours, from Soft to Monster
@@ -430,6 +464,7 @@ void BruteCatEditor::selectVoice (int v)
     auto knob = [this, v, c] (const char* id, const char* cap, const char* tip)
     {
         auto* k = voiceKnobs.add (new cat::Knob (processor.apvts, BruteCatProcessor::vid (v, id), cap, &processor.midiLearn, c));
+        k->setTextColour (text);
         k->getSlider().setTooltip (tip); addAndMakeVisible (k);
     };
     auto combo = [this, v] (const char* id)
@@ -464,7 +499,7 @@ void XYPad::paint (Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (1.0f);
     const float x = apvts.getRawParameterValue ("xyx")->load(), y = apvts.getRawParameterValue ("xyy")->load();
-    ColourGradient grad (Colour (0xff1d2a3a), r.getX(), r.getBottom(), Colour (0xff3a1414), r.getX(), r.getY(), false);
+    ColourGradient grad (Colour (0xff141416), r.getX(), r.getBottom(), Colour (0xff2a1a14), r.getX(), r.getY(), false);
     g.setGradientFill (grad); g.fillRoundedRectangle (r, 8.0f);
     g.setColour (Colours::white.withAlpha (0.07f));
     for (int i = 1; i < 4; ++i) { g.drawVerticalLine ((int) (r.getX() + r.getWidth() * i / 4), r.getY(), r.getBottom()); g.drawHorizontalLine ((int) (r.getY() + r.getHeight() * i / 4), r.getX(), r.getRight()); }
@@ -473,8 +508,8 @@ void XYPad::paint (Graphics& g)
     g.drawText ("HP", r.reduced (5).removeFromRight (20), Justification::centredRight);
     g.drawText ("HEAT", r.reduced (5).removeFromTop (12), Justification::centredTop);
     const Point<float> dot (r.getX() + x * r.getWidth(), r.getBottom() - y * r.getHeight());
-    g.setColour (Colour (0xffff3b2f).withAlpha (0.25f)); g.fillEllipse (Rectangle<float> (26, 26).withCentre (dot));
-    g.setColour (Colour (0xffff3b2f)); g.fillEllipse (Rectangle<float> (12, 12).withCentre (dot));
+    g.setColour (Colour (0xffff4f1a).withAlpha (0.25f)); g.fillEllipse (Rectangle<float> (26, 26).withCentre (dot));
+    g.setColour (Colour (0xffff4f1a)); g.fillEllipse (Rectangle<float> (12, 12).withCentre (dot));
     g.setColour (Colours::white.withAlpha (0.2f)); g.drawRoundedRectangle (r, 8.0f, 1.0f);
 }
 void XYPad::set (Point<float> p)
@@ -509,6 +544,13 @@ void LaneGrid::tick()
 void BruteCatEditor::mouseDrag (const MouseEvent& e)
 {
     // drag the MIDI button out of the plug-in: the pattern lands in the DAW as a MIDI clip
+    if (e.eventComponent == &wavButton && e.getDistanceFromDragStart() > 8 && ! wavDragging)
+    {
+        wavDragging = true;
+        const auto f = processor.renderWav();
+        DragAndDropContainer::performExternalDragDropOfFiles ({ f.getFullPathName() }, false, this, [this] { wavDragging = false; });
+        return;
+    }
     if (e.eventComponent == &midiButton && e.getDistanceFromDragStart() > 8 && ! midiDragging)
     {
         midiDragging = true;
@@ -524,9 +566,10 @@ void BruteCatEditor::timerCallback()
         const bool on = processor.playPattern.load() == i, ed = processor.editPattern.load() == i, q = processor.queuedPattern.load() == i;
         patternButtons[i]->setColour (TextButton::buttonColourId, on ? blood : q ? blood.withAlpha (0.4f) : ed ? line.brighter (0.3f) : surface.brighter (0.05f));
     }
-    for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setColour (TextButton::buttonColourId, grid.mode == i ? steel.darker (0.3f) : surface.brighter (0.05f));
-    for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setColour (TextButton::buttonColourId, grid.page == i ? steel.darker (0.3f) : surface.brighter (0.05f));
+    for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setColour (TextButton::buttonColourId, grid.mode == i ? text : surface.brighter (0.05f));
+    for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setColour (TextButton::buttonColourId, grid.page == i ? text : surface.brighter (0.05f));
     grid.tick();
+    { const float k = processor.voiceMeter[0].load(); catBob = jmax (k, catBob * 0.82f); repaint (170, 4, 48, 56); }
     if (const int k = (processor.hostPlaying.load() ? 1 : 0) + (processor.p ("play") > 0.5f ? 2 : 0) + 4 * roundToInt (processor.p ("style")); k != lastHeader) { lastHeader = k; repaint (0, 0, W, 64); }
     xy.repaint();
     if (processor.resampleState.load() == 2) resampleButton.setButtonText ("RECORDING...");
@@ -538,39 +581,56 @@ void BruteCatEditor::timerCallback()
 void BruteCatEditor::paint (Graphics& g)
 {
     g.fillAll (bg);
-    const int styleNow = roundToInt (processor.p ("style"));
-    const bool calm = styleNow == BruteCatProcessor::AmbientAnalog || styleNow >= BruteCatProcessor::DubTechno || styleNow == BruteCatProcessor::LoFi;
-    g.setGradientFill (ColourGradient ((calm ? Colour (0xff4a8fd6) : blood).withAlpha (calm ? 0.16f : 0.10f), 0, 0, Colours::transparentBlack, 0, 100, false));
-    g.fillRect (0, 0, W, 100);
-    g.setColour (blood);
-    g.setFont (FontOptions (22.0f, Font::bold).withKerningFactor (0.18f));
-    g.drawText ("BRUTE-CAT", 22, 14, 190, 32, Justification::left);
+    // the body: a faint machined line under the top row, like the edge of a metal plate
+    g.setColour (Colours::white.withAlpha (0.05f)); g.drawHorizontalLine (101, 0.0f, (float) W);
+    g.setColour (Colours::black.withAlpha (0.5f)); g.drawHorizontalLine (100, 0.0f, (float) W);
     g.setColour (text);
-    g.setFont (FontOptions (26.0f, Font::bold));
-    g.drawText (String (roundToInt (processor.p ("tempo"))), 600, 12, 70, 34, Justification::right);
-    g.setColour (dim); g.setFont (FontOptions (11.0f, Font::bold));
-    g.drawText ("BPM", 674, 24, 40, 18, Justification::left);
-    {   // where the clock comes from: Cubase, its own PLAY, or nothing
-        const bool host = processor.hostPlaying.load(), own = ! host && processor.p ("play") > 0.5f;
-        const auto c = host ? Colour (0xff5fd38d) : own ? Colour (0xffffc24a) : dim;
-        g.setColour (c); g.fillEllipse (604.0f, 50.0f, 6.0f, 6.0f);
-        g.setFont (FontOptions (9.5f, Font::bold).withKerningFactor (0.12f));
-        g.drawText (host ? "SYNCED TO DAW" : own ? "OWN CLOCK" : "STOPPED", 614, 45, 110, 16, Justification::left);
-        // the style's family colours the header, with one line on what it is
+    g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 21.0f, Font::bold).withKerningFactor (0.06f));
+    g.drawText ("brute-cat", 22, 12, 150, 30, Justification::left);
+    g.setColour (blood); g.fillEllipse (22.0f, 46.0f, 7.0f, 7.0f);
+    {
         static const char* about[] { "kicks with a screech on top", "fast and distorted", "metal and rumble", "808s and rolling hats", "cowbells and dark 808",
             "chopped breaks at full speed", "little machines going wrong", "dusty, soft and swung", "fragile tunes over drill", "clean, precise layers",
             "drill'n'bass in the red", "squelchy and funky", "chopped and funky", "breaks made of metal", "soft analogue drums on tape", "160 BPM stabs",
             "amen breaks and sub", "2-step shuffle", "four on the floor", "Rephlex breaks and toms", "chords drowning in echo", "slow, dusty and nostalgic",
             "tiny clicks in a huge space", "toms and hand drums in 6/8" };
         const int st = jlimit (0, 23, roundToInt (processor.p ("style")));
-        g.setColour (dim); g.setFont (FontOptions (10.0f));
-        g.drawText (about[st], 22, 44, 190, 14, Justification::left);
+        g.setColour (dim); g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 10.0f, Font::plain));
+        g.drawText (about[st], 34, 42, 180, 14, Justification::left);
+    }
+    // the dancing cat: bobs its head on every kick, ears twitch on the snare
+    {
+        const float bob = catBob * 5.0f, ear = processor.voiceMeter[1].load() * 4.0f;
+        const float cx = 194.0f, cy = 30.0f + bob;
+        Path cat;
+        cat.addEllipse (cx - 13, cy - 9, 26, 20);
+        cat.addTriangle (cx - 12, cy - 4, cx - 9, cy - 17 - ear, cx - 2, cy - 8);
+        cat.addTriangle (cx + 12, cy - 4, cx + 9, cy - 17 - ear, cx + 2, cy - 8);
+        g.setColour (text); g.fillPath (cat);
+        g.setColour (blood); g.fillEllipse (cx - 7, cy - 2, 4.5f, 4.5f); g.fillEllipse (cx + 2.5f, cy - 2, 4.5f, 4.5f);
+        g.setColour (text); g.fillRoundedRectangle (cx - 10, 47.0f, 20.0f, 6.0f, 3.0f);   // its little speaker of a body
+    }
+    // the screen: BPM and where the clock comes from, white on black like an OP-1
+    {
+        const Rectangle<float> scr (594.0f, 10.0f, 128.0f, 50.0f);
+        g.setColour (screen); g.fillRoundedRectangle (scr, 6.0f);
+        g.setColour (Colours::white);
+        g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 24.0f, Font::bold));
+        g.drawText (String (roundToInt (processor.p ("tempo"))), 600, 12, 70, 28, Justification::right);
+        g.setColour (Colours::white.withAlpha (0.5f)); g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 10.0f, Font::bold));
+        g.drawText ("bpm", 674, 22, 40, 16, Justification::left);
+        const bool host = processor.hostPlaying.load(), own = ! host && processor.p ("play") > 0.5f;
+        const auto c = host ? Colour (0xff36d07a) : own ? Colour (0xffffb000) : Colours::white.withAlpha (0.35f);
+        g.setColour (c); g.fillEllipse (603.0f, 45.0f, 6.0f, 6.0f);
+        g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 9.5f, Font::bold));
+        g.drawText (host ? "synced to daw" : own ? "own clock" : "stopped", 613, 40, 106, 16, Justification::left);
     }
     auto panel = [&g] (Rectangle<int> r, const String& t, Colour c)
     {
+        g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (r.toFloat().translated (0, 2), 10.0f);   // a soft shadow under the plate
         g.setColour (surface); g.fillRoundedRectangle (r.toFloat(), 10.0f);
-        g.setColour (line); g.drawRoundedRectangle (r.toFloat().reduced (0.5f), 10.0f, 1.0f);
-        g.setColour (c); g.setFont (FontOptions (10.5f, Font::bold).withKerningFactor (0.15f));
+        g.setColour (Colours::white.withAlpha (0.05f)); g.drawRoundedRectangle (r.toFloat().reduced (1.0f), 10.0f, 1.0f);
+        g.setColour (c); g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 10.5f, Font::bold).withKerningFactor (0.1f));
         g.drawText (t, r.reduced (14, 7).withHeight (14), Justification::left);
     };
     panel (voiceArea, "VOICE " + String (voice + 1) + "  " + brute::engineNames()[roundToInt (processor.p (BruteCatProcessor::vid (voice, "engine")))].toUpperCase(), laneCol[voice]);
@@ -578,7 +638,7 @@ void BruteCatEditor::paint (Graphics& g)
     for (auto& [y, t] : sectionLabels) { g.setColour (line); g.drawHorizontalLine (y + 6, (float) voiceArea.getX() + 70, (float) voiceArea.getRight() - 14);
                                           g.setColour (dim); g.drawText (t, voiceArea.getX() + 14, y, 56, 12, Justification::left); }
     panel (masterArea, "MASTER", blood);
-    panel (perfArea, "PERFORM  (hold)", steel);
+    panel (perfArea, "PERFORM  (hold)", dim);
 }
 
 void BruteCatEditor::resized()
@@ -586,9 +646,10 @@ void BruteCatEditor::resized()
     presetBar.setBounds (W - 24 - 420, 14, 420, 32);
     style->setBounds (220, 14, 160, 32);
     diceBeat.setBounds (388, 14, 120, 32);
-    mutateButton.setBounds (918, 62, 80, 32);
-    songToggle->setBounds (1002, 62, 58, 32);
-    midiButton.setBounds (1064, 62, 52, 32);
+    mutateButton.setBounds (910, 62, 72, 32);
+    songToggle->setBounds (986, 62, 54, 32);
+    midiButton.setBounds (1044, 62, 46, 32);
+    wavButton.setBounds (1094, 62, 48, 32);
 
     play->setBounds (516, 14, 70, 32);
     drumsOnly->setBounds (730, 14, 120, 32);
@@ -596,8 +657,8 @@ void BruteCatEditor::resized()
     // patterns, modes, pages
     for (int i = 0; i < patternButtons.size(); ++i) patternButtons[i]->setBounds (16 + i * 40, 62, 36, 32);
     copyButton.setBounds (16 + 8 * 40, 62, 70, 32);
-    for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setBounds (420 + i * 62, 62, 58, 32);
-    for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setBounds (W - 16 - (4 - i) * 66, 62, 62, 32);
+    for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setBounds (420 + i * 54, 62, 51, 32);
+    for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setBounds (W - 16 - (4 - i) * 59, 62, 55, 32);
     grid.setBounds (gridArea);
 
     // the voice panel: SOURCE / SHAPE / COLOUR / MIX
@@ -661,10 +722,14 @@ void BruteCatEditor::resized()
 
     // master
     auto m = masterArea.reduced (14).withTrimmedTop (16);
-    for (int i = 0; i < masterKnobs.size(); ++i) masterKnobs[i]->setBounds (m.removeFromLeft (i == 0 ? 132 : 106));
-    m.removeFromLeft (20);
-    clipMode->setBounds (m.removeFromLeft (165).withSizeKeepingCentre (155, 30));
-    delayTime->setBounds (m.removeFromLeft (165).withSizeKeepingCentre (155, 30));
+    for (int i = 0; i < masterKnobs.size(); ++i) masterKnobs[i]->setBounds (m.removeFromLeft (i == 0 ? 112 : 98));
+    m.removeFromLeft (12);
+    {   // two columns of small boxes: clip / delay time / auto fill  and  pad key / pad chords
+        auto c1 = m.removeFromLeft (m.getWidth() / 2).reduced (3, 4), c2 = m.reduced (3, 4);
+        const int hh = (c1.getHeight() - 8) / 3;
+        clipMode->setBounds (c1.removeFromTop (hh)); c1.removeFromTop (4); delayTime->setBounds (c1.removeFromTop (hh)); c1.removeFromTop (4); autoFill->setBounds (c1);
+        padKey->setBounds (c2.removeFromTop (hh)); c2.removeFromTop (4); padChords->setBounds (c2.removeFromTop (hh));
+    }
 
     auto pr = perfArea.reduced (14).withTrimmedTop (18);
     {
@@ -682,4 +747,111 @@ void BruteCatEditor::resized()
     fillButton.setBounds (pr.reduced (4, 2));
     songBars->setBounds (perfArea.getRight() - 170, perfArea.getY() + 4, 156, 24);
     midiOut->setBounds (perfArea.getRight() - 284, perfArea.getY() + 4, 106, 24);
+}
+
+//==============================================================================
+// TeLookAndFeel
+TeLookAndFeel::TeLookAndFeel()
+{
+    setColour (PopupMenu::backgroundColourId, surface);
+    setColour (PopupMenu::textColourId, text);
+    setColour (PopupMenu::highlightedBackgroundColourId, blood);
+    setColour (PopupMenu::highlightedTextColourId, Colours::white);
+    setColour (PopupMenu::headerTextColourId, dim);
+    setColour (ComboBox::textColourId, text);
+    setColour (ComboBox::arrowColourId, text);
+    setColour (Label::textColourId, text);
+    setColour (TextButton::textColourOffId, text);
+    setColour (TextButton::textColourOnId, Colours::white);
+    setColour (TextButton::buttonColourId, Colour (0xff323237));
+    setColour (TextButton::buttonOnColourId, steel);
+    setColour (TooltipWindow::backgroundColourId, screen);
+    setColour (TooltipWindow::textColourId, Colours::white);
+    setColour (Slider::textBoxTextColourId, text);
+    setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
+}
+
+void TeLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float a0, float a1, Slider& s)
+{
+    const auto c = s.findColour (Slider::rotarySliderFillColourId);
+    const float d = (float) jmin (w, h) - 6.0f;
+    const auto centre = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).getCentre();
+    const float rad = d * 0.5f;
+    // the scale: little dots around the knob, the ones up to the value dark
+    for (int i = 0; i <= 10; ++i)
+    {
+        const float a = a0 + (a1 - a0) * (float) i / 10.0f;
+        const auto pt = centre.getPointOnCircumference (rad + 1.5f, a);
+        g.setColour ((float) i / 10.0f <= pos + 0.001f ? text : line.brighter (0.15f));
+        g.fillEllipse (Rectangle<float> (2.6f, 2.6f).withCentre (pt));
+    }
+    // the cap: a flat coloured disc with a lip and a shadow, like a real TE knob
+    const float cr = rad - 5.0f;
+    g.setColour (Colours::black.withAlpha (0.5f)); g.fillEllipse (Rectangle<float> (cr * 2, cr * 2).withCentre (centre.translated (0, 2.0f)));
+    g.setColour (c); g.fillEllipse (Rectangle<float> (cr * 2, cr * 2).withCentre (centre));
+    g.setColour (Colours::white.withAlpha (0.25f)); g.drawEllipse (Rectangle<float> (cr * 2 - 2, cr * 2 - 2).withCentre (centre), 1.0f);
+    // the tick: dark on light caps, white on dark ones
+    const auto a = a0 + (a1 - a0) * pos;
+    const bool darkCap = c.getPerceivedBrightness() < 0.55f;
+    g.setColour (darkCap ? Colours::white : Colour (0xff17171a));
+    Path tick; tick.addRoundedRectangle (-1.6f, -cr + 3.0f, 3.2f, cr * 0.55f, 1.6f);
+    g.fillPath (tick, AffineTransform::rotation (a).translated (centre));
+}
+
+void TeLookAndFeel::drawButtonBackground (Graphics& g, Button& b, const Colour& col, bool over, bool down)
+{
+    auto r = b.getLocalBounds().toFloat().reduced (0.5f, 0.5f);
+    const bool on = b.getToggleState();
+    Colour fill = on ? b.findColour (TextButton::buttonOnColourId) : col;
+    if (over) fill = fill.brighter (0.06f);
+    const float press = down ? 1.5f : 0.0f;
+    // a key with a lip: a darker edge underneath, the cap on top (it sinks when pressed)
+    g.setColour (fill.darker (0.28f)); g.fillRoundedRectangle (r.withTrimmedTop (2.0f), 5.0f);
+    g.setColour (fill); g.fillRoundedRectangle (r.withTrimmedBottom (2.0f - press).translated (0, press), 5.0f);
+    if (fill.getPerceivedBrightness() > 0.1f) { g.setColour (Colours::white.withAlpha (0.08f)); g.drawHorizontalLine ((int) (r.getY() + 1 + press), r.getX() + 4, r.getRight() - 4); }
+}
+
+void TeLookAndFeel::drawButtonText (Graphics& g, TextButton& b, bool, bool down)
+{
+    const bool on = b.getToggleState();
+    auto c = on ? b.findColour (TextButton::textColourOnId) : b.findColour (TextButton::textColourOffId);
+    const auto fill = on ? b.findColour (TextButton::buttonOnColourId) : b.findColour (TextButton::buttonColourId);
+    if (std::abs (c.getPerceivedBrightness() - fill.getPerceivedBrightness()) < 0.3f) c = fill.getPerceivedBrightness() > 0.5f ? Colour (0xff17171a) : Colours::white;
+    g.setColour (c);
+    g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), jmin (13.0f, (float) b.getHeight() * 0.42f), Font::bold));
+    g.drawFittedText (b.getButtonText().toLowerCase(), b.getLocalBounds().reduced (3, 0).translated (0, down ? 0 : -1), Justification::centred, 2);
+}
+
+void TeLookAndFeel::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox& cb)
+{
+    auto r = Rectangle<float> (0, 0, (float) w, (float) h).reduced (0.5f);
+    g.setColour (Colours::black.withAlpha (0.5f)); g.fillRoundedRectangle (r.withTrimmedTop (1.5f), 5.0f);
+    g.setColour (Colour (0xff323237)); g.fillRoundedRectangle (r.withTrimmedBottom (1.5f), 5.0f);
+    Path arrow; const float ax = (float) w - 15.0f, ay = (float) h * 0.5f - 1.0f;
+    arrow.addTriangle (ax - 4, ay - 2, ax + 4, ay - 2, ax, ay + 3);
+    g.setColour (cb.isEnabled() ? blood : dim); g.fillPath (arrow);
+}
+
+void TeLookAndFeel::drawPopupMenuBackground (Graphics& g, int w, int h)
+{
+    g.fillAll (surface);
+    g.setColour (line); g.drawRect (0, 0, w, h);
+}
+
+void TeLookAndFeel::drawLabel (Graphics& g, Label& l)
+{
+    if (l.isBeingEdited()) return;
+    g.setColour (l.findColour (Label::textColourId));
+    const float fh = jmin (12.0f, (float) l.getHeight() * 0.8f);
+    g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), fh, Font::bold));
+    g.drawFittedText (l.getText().toLowerCase(), l.getLocalBounds().reduced (2, 0), l.getJustificationType(), 1);
+}
+
+Label* TeLookAndFeel::createSliderTextBox (Slider& s)
+{
+    auto* l = CatLookAndFeel::createSliderTextBox (s);
+    l->setColour (Label::textColourId, s.findColour (Slider::textBoxTextColourId));
+    l->setColour (Label::backgroundColourId, Colours::transparentBlack);
+    l->setColour (Label::outlineColourId, Colours::transparentBlack);
+    return l;
 }

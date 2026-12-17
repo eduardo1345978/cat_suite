@@ -60,6 +60,7 @@ namespace brute
         float pan = 0, level = 0.8f, delaySend = 0, reverbSend = 0;
         int choke = 0;            // voices in the same choke group (1..4) cut each other
         int fx = 0; float fxAmt = 0.5f;   // the voice's own effect: Off, Bitcrush, Chorus, Flanger, Gate, Ring
+        bool reverse = false;     // this hit plays backwards: it swells up and stops dead (a sample really plays in reverse)
     };
 
     class Voice
@@ -80,7 +81,7 @@ namespace brute
         const Sample* smp = nullptr;
         double sr = 44100.0;
         bool active = false;
-        float vel = 1, t = 0, dt = 0, baseHz = 50, env = 0, decaySec = 0.5f;
+        float vel = 1, t = 0, dt = 0, baseHz = 50, env = 0, decaySec = 0.5f, revLen = 0;
         double ph[6] {}, fmPh = 0, sPos = 0, sStep = 1;
         float formS[2][2] {};
         float noiseLP = 0, nState1 = 0, nState2 = 0, bp1[2] {}, bp2[2] {}, hp1[2] {};
