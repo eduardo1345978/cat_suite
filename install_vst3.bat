@@ -12,16 +12,9 @@ if not exist "%DEST%" mkdir "%DEST%"
 if not exist "%APPS%\Hub Cats" mkdir "%APPS%\Hub Cats"
 set "LOG=%~dp0install_log.txt"
 echo Installing to %DEST% > "%LOG%"
-for %%C in (Chord Patt Bend Drum Orbit Sing Bass Glide Talk Life Echo Micro Phase Glitch Gate Chop Master Fat Prism Drift Freak Grain) do call :plugin %%C
-call :fx Molten
-call :fx Swarm
-call :fx Vortex
-call :fx Negative
-call :fx Crypt
-set "SRC=build\CryptFX\CryptFX_artefacts\Release\VST3\Crypt-FX.vst3"
-if exist "%SRC%" (xcopy /E /I /Y "%SRC%" "%DEST%\Crypt-FX.vst3" >> "%LOG%" 2>&1 || echo COPY FAILED: Crypt-FX >> "%LOG%") else (echo NOT BUILT: Crypt-FX >> "%LOG%")
-set "SRC=build\GrainCat\GrainKeys_artefacts\Release\VST3\Grain-Cat Keys.vst3"
-if exist "%SRC%" (xcopy /E /I /Y "%SRC%" "%DEST%\Grain-Cat Keys.vst3" >> "%LOG%" 2>&1 || echo COPY FAILED: Grain-Cat Keys >> "%LOG%") else (echo NOT BUILT: Grain-Cat Keys >> "%LOG%")
+rem every Cat that was built (the list is not written by hand any more, so a new Cat is never forgotten);
+rem the Pro versions only when build_and_install.bat built them (PRO=yes)
+for /d %%D in (build\*) do for /d %%A in ("%%D\*_artefacts") do for /d %%P in ("%%A\Release\VST3\*.vst3") do call :one "%%P" "%%~nxA"
 echo. >> "%LOG%"
 rem Factory presets as .vstpreset files, so Cubase lists them in its own preset browser (Documents\VST3 Presets\Cat Suite)
 if exist "packaging\Cat-Suite-VST3-Presets.zip" (
@@ -36,7 +29,18 @@ call :app CatLoop Cat-Loop.exe
 copy /Y "packaging\Cat-Ocean-YouTube-Description.txt" "%APPS%\" >> "%LOG%" 2>&1
 echo INSTALL FINISHED >> "%LOG%"
 rem the Pro versions: only when build_and_install.bat was told to build them (PRO=yes); old Pro builds lying in build\ are ignored
-if /i "%PRO%"=="yes" for /d %%D in (build\*) do for /d %%A in ("%%D\*Pro_artefacts") do for /d %%P in ("%%A\Release\VST3\*.vst3") do xcopy /E /I /Y "%%P" "%DEST%\%%~nxP" >> "%LOG%" 2>&1
+exit /b 0
+
+:one
+rem %1 = the built .vst3 folder, %2 = its artefacts folder name (XxxPro_artefacts = a Pro version)
+set "SRC=%~1"
+set "NAME=%~nx1"
+set "ART=%~2"
+if /i not "%PRO%"=="yes" if /i "%ART:Pro_artefacts=%" neq "%ART%" exit /b 0
+xcopy /E /I /Y "%SRC%" "%DEST%\%NAME%" >> "%LOG%" 2>&1 || echo COPY FAILED: %NAME% (is your DAW still running?) >> "%LOG%"
+echo installed %NAME% >> "%LOG%"
+rem Cat Hub gets a copy of the instruments (not the MIDI / tuning tools)
+if /i "%NAME:-Cat=%" neq "%NAME%" if /i not "%NAME%"=="Muse-Cat.vst3" if /i not "%NAME%"=="Echo-Cat.vst3" if /i not "%NAME%"=="Micro-Cat.vst3" xcopy /E /I /Y "%SRC%" "%APPS%\Hub Cats\%NAME%" >> "%LOG%" 2>&1
 exit /b 0
 
 
