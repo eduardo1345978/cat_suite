@@ -96,6 +96,8 @@ class Tract
 public:
     /** Number of sections defines the tract length (length = n * c / stepRate). */
     void prepare (int numSections) noexcept;
+    /** The rate step() runs at: sets the frequency where the lips stop reflecting and start radiating. */
+    void setStepRate (float stepRate) noexcept;
     void clear() noexcept;
     int size() const noexcept { return n; }
 
@@ -125,6 +127,11 @@ private:
     std::array<float, maxNasal> nArea {}, nk {}, nR {}, nL {};
     std::array<float, maxNasal + 1> njR {}, njL {};
     float velum = 0.0f, velumTarget = 0.0f;
+    // Real lips reflect the low frequencies back into the mouth but let the highs out (radiation). A constant
+    // reflection keeps the highs ringing inside the tube - the metallic "robot buzz". So only a low-passed part
+    // of the wave is reflected, and the rest leaves the mouth.
+    float lipA = 0.3f, lipLp = 0.0f, noseLp = 0.0f;
+    float wallA = 0.5f, glotLp = 0.0f;   // the soft glottis end also absorbs a little of the highs at each round trip
 };
 
 } // namespace singcat

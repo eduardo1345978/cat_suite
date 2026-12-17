@@ -220,6 +220,7 @@ void Engine::prepareTract (Singer& s)
 {
     const float cm = typeInfo (s.type).tractCm * s.tractScale * (1.0f + 0.15f * settings.neck);
     s.tract.prepare ((int) std::lround (cm * stepRate / speedOfSound));
+    s.tract.setStepRate (stepRate);
     s.glottis.reset (s.rnd.s);
     s.lpState = s.dcX = s.dcY = 0.0f;
 }
@@ -947,7 +948,7 @@ void Engine::controlUpdate (Singer& s, int index, float dt)
 
     const float velum = juce::jmax (0.0f, ti.nasal + 0.6f * st.nasal + 0.5f * settings.nose) + velumExtra;
     s.tract.setTarget (la, velum);
-    s.tract.smooth (1.0f - std::exp (-dt / (words ? 0.004f : 0.012f)));   // consonants need quick articulators
+    s.tract.smooth (1.0f - std::exp (-dt / (words ? 0.016f : 0.014f)));   // opening speed; closing is 3x faster (see Tract::smooth)
 
     s.mouthOpen = shape.mouthOpen * (1.0f - juce::jmax (lipsClose, 0.3f * tipClose));
     s.mouthWidth = juce::jlimit (0.1f, 1.0f, shape.mouthWidth - 0.3f * settings.lips + 0.1f * settings.jaw);
@@ -1110,7 +1111,7 @@ void Engine::render (float* left, float* right, int numSamples)
 
                 s.glottis.voicing = s.voicing * s.env * purrMod * s.consVoice;
                 // the breath follows how hard the air is pushed (fricGain), not the voiced part - so a whisper still has air
-                s.glottis.aspiration = s.aspiration * s.env * s.fricGain * 0.36f * purrMod * (0.3f + 0.7f * s.consVoice) + inhaleNoise
+                s.glottis.aspiration = s.aspiration * s.env * s.fricGain * 0.24f * purrMod * (0.3f + 0.7f * s.consVoice) + inhaleNoise
                                      + s.aspExtra * s.fricGain * s.env * 0.6f;
 
                 float x = 0.0f;

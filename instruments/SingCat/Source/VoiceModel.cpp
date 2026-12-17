@@ -149,6 +149,13 @@ float Glottis::process (float f0, float sampleRate) noexcept
 }
 
 //==============================================================================
+void Tract::setStepRate (float stepRate) noexcept
+{
+    const auto onePole = [stepRate] (float hz) { return 1.0f - std::exp (-2.0f * pi * hz / stepRate); };
+    lipA = onePole (3800.0f);     // above ~4 kHz the sound leaves the mouth instead of bouncing back
+    wallA = onePole (6000.0f);    // soft tissue at the glottis end: the top loses a little at every round trip
+}
+
 void Tract::prepare (int numSections) noexcept
 {
     n = std::clamp (numSections, 6, maxSections);
@@ -175,6 +182,7 @@ int Tract::sectionAt (float position) const noexcept
 void Tract::clear() noexcept
 {
     R.fill (0.0f); L.fill (0.0f); jR.fill (0.0f); jL.fill (0.0f);
+    lipLp = noseLp = glotLp = 0.0f;
     nR.fill (0.0f); nL.fill (0.0f); njR.fill (0.0f); njL.fill (0.0f);
 }
 
@@ -192,8 +200,14 @@ void Tract::setTarget (const std::array<float, numCtrl>& logArea, float velumAre
 
 void Tract::smooth (float amount) noexcept
 {
+    // Articulators close fast (a b / d / g shuts in a few ms) but open slowly: the 30-60 ms glide of the
+    // formants out of a consonant into the vowel is what the ear uses to hear WHICH consonant it was.
+    const float closeAmount = std::min (1.0f, amount * 3.0f);
     for (int i = 0; i < n; ++i)
-        area[(size_t) i] += (target[(size_t) i] - area[(size_t) i]) * amount;
+    {
+        const float d = target[(size_t) i] - area[(size_t) i];
+        area[(size_t) i] += d * (d < 0.0f ? closeAmount : amount);
+    }
     velum += (velumTarget - velum) * amount;
     updateReflections();
 }
@@ -213,8 +227,10 @@ void Tract::updateReflections() noexcept
 
 float Tract::step (float glottalIn, float noise, int noiseIndex) noexcept
 {
-    jR[0] = L[0] * glottalReflection + glottalIn;
-    jL[(size_t) n] = R[(size_t) n - 1] * lipReflection;
+    glotLp += wallA * (L[0] - glotLp);
+    jR[0] = glotLp * glottalReflection + glottalIn;
+    lipLp += lipA * (R[(size_t) n - 1] - lipLp);
+    jL[(size_t) n] = lipLp * lipReflection;
 
     for (int i = 1; i < n; ++i)
     {
@@ -248,7 +264,8 @@ float Tract::step (float glottalIn, float noise, int noiseIndex) noexcept
         njR[(size_t) j] = nR[(size_t) j - 1] + w;
         njL[(size_t) j] = nL[(size_t) j] + w;
     }
-    njL[(size_t) nn] = nR[(size_t) nn - 1] * lipReflection;
+    noseLp += lipA * (nR[(size_t) nn - 1] - noseLp);
+    njL[(size_t) nn] = noseLp * lipReflection;
 
     for (int i = 0; i < n; ++i)
     {
