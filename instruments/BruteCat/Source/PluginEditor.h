@@ -70,6 +70,7 @@ private:
     XYPad xy { processor.apvts };
     juce::OwnedArray<juce::TextButton> sceneButtons;
     juce::OwnedArray<cat::Knob> playKnobs;            // SPACE, LENGTH, MORPH
+    int lastHeader = -1;
     float lastMorph = -1.0f;
     int voicePage = 0;                                 // 0 MAIN (sound), 1 EXTRA (layer, LFO, FX)
     juce::TextButton mainTab { "MAIN" }, extraTab { "EXTRA" };

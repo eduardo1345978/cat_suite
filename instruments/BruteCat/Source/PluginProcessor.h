@@ -24,7 +24,7 @@ public:
     struct Step { bool on = false; float vel = 0.8f, prob = 1.0f; int ratchet = 1; float pitch = 0.0f, nudge = 0.0f, lockDecay = -1.0f, lockTone = -1.0f; };   // locks: -1 = use the knob
     struct Track { std::array<Step, maxSteps> steps; int length = 16; int rate = 1; };   // rate: 0 1/32, 1 1/16, 2 1/8, 3 1/16T, 4 1/8T
     struct Pattern { std::array<Track, numVoices> tracks; };
-    enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, LoFi, DrillBass, CleanIDM, HyperDrill, AcidIDM, GlitchFunk, IndustrialBreaks, AmbientAnalog, Footwork, Jungle, UKGarage, Techno, Braindance, numStyles };
+    enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, LoFi, DrillBass, CleanIDM, HyperDrill, AcidIDM, GlitchFunk, IndustrialBreaks, AmbientAnalog, Footwork, Jungle, UKGarage, Techno, Braindance, DubTechno, Downtempo, GlitchAmbient, Ritual, numStyles };
     static juce::StringArray styleNames();
     static juce::StringArray perfNames();
 
@@ -118,6 +118,7 @@ private:
 public:
     // RESAMPLE: record 2 bars of the output, save it as a WAV and load it into a voice's sampler
     void armResample (int voice) { resampleVoice = voice; resampleState = 1; }
+    std::atomic<bool> hostPlaying { false };      // the DAW's transport is running (for the UI)
     std::atomic<int> resampleState { 0 };          // 0 idle, 1 waiting for the bar, 2 recording, 3 done (the editor installs it)
     int resampleVoice = 0;
     juce::File finishResample();                    // message thread: write the WAV, load it, return the file

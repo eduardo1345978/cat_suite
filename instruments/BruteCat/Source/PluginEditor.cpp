@@ -231,7 +231,7 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
 
     style = std::make_unique<cat::ParamCombo> (processor.apvts, "style", "", &processor.midiLearn, 0);
     play = std::make_unique<cat::ParamToggle> (processor.apvts, "play", "PLAY", &processor.midiLearn);
-    play->setTooltip ("PLAY: run Brute-Cat on its own clock (in a DAW it follows the song by itself).");
+    play->setTooltip ("PLAY: let Brute-Cat play on its own clock, without the DAW. Leave it OFF in Cubase: then it starts and stops with Cubase's play button, in sync, so you can record it.");
     addAndMakeVisible (*style); addAndMakeVisible (*play);
     drumsOnly = std::make_unique<cat::ParamToggle> (processor.apvts, "drumsonly", "DRUMS ONLY", &processor.midiLearn);
     drumsOnly->setTooltip ("DRUMS ONLY: DICE and the presets leave out everything with notes (bass, bells, plucks, stabs...) - a beat that fits any song, in any key.");
@@ -527,6 +527,7 @@ void BruteCatEditor::timerCallback()
     for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setColour (TextButton::buttonColourId, grid.mode == i ? steel.darker (0.3f) : surface.brighter (0.05f));
     for (int i = 0; i < pageButtons.size(); ++i) pageButtons[i]->setColour (TextButton::buttonColourId, grid.page == i ? steel.darker (0.3f) : surface.brighter (0.05f));
     grid.tick();
+    if (const int k = (processor.hostPlaying.load() ? 1 : 0) + (processor.p ("play") > 0.5f ? 2 : 0) + 4 * roundToInt (processor.p ("style")); k != lastHeader) { lastHeader = k; repaint (0, 0, W, 64); }
     xy.repaint();
     if (processor.resampleState.load() == 2) resampleButton.setButtonText ("RECORDING...");
     if (processor.resampleState.load() == 3) { processor.finishResample(); resampleButton.setButtonText ("RESAMPLE 2 BARS"); grid.repaint(); }
@@ -537,7 +538,9 @@ void BruteCatEditor::timerCallback()
 void BruteCatEditor::paint (Graphics& g)
 {
     g.fillAll (bg);
-    g.setGradientFill (ColourGradient (blood.withAlpha (0.10f), 0, 0, Colours::transparentBlack, 0, 100, false));
+    const int styleNow = roundToInt (processor.p ("style"));
+    const bool calm = styleNow == BruteCatProcessor::AmbientAnalog || styleNow >= BruteCatProcessor::DubTechno || styleNow == BruteCatProcessor::LoFi;
+    g.setGradientFill (ColourGradient ((calm ? Colour (0xff4a8fd6) : blood).withAlpha (calm ? 0.16f : 0.10f), 0, 0, Colours::transparentBlack, 0, 100, false));
     g.fillRect (0, 0, W, 100);
     g.setColour (blood);
     g.setFont (FontOptions (22.0f, Font::bold).withKerningFactor (0.18f));
@@ -547,6 +550,22 @@ void BruteCatEditor::paint (Graphics& g)
     g.drawText (String (roundToInt (processor.p ("tempo"))), 600, 12, 70, 34, Justification::right);
     g.setColour (dim); g.setFont (FontOptions (11.0f, Font::bold));
     g.drawText ("BPM", 674, 24, 40, 18, Justification::left);
+    {   // where the clock comes from: Cubase, its own PLAY, or nothing
+        const bool host = processor.hostPlaying.load(), own = ! host && processor.p ("play") > 0.5f;
+        const auto c = host ? Colour (0xff5fd38d) : own ? Colour (0xffffc24a) : dim;
+        g.setColour (c); g.fillEllipse (604.0f, 50.0f, 6.0f, 6.0f);
+        g.setFont (FontOptions (9.5f, Font::bold).withKerningFactor (0.12f));
+        g.drawText (host ? "SYNCED TO DAW" : own ? "OWN CLOCK" : "STOPPED", 614, 45, 110, 16, Justification::left);
+        // the style's family colours the header, with one line on what it is
+        static const char* about[] { "kicks with a screech on top", "fast and distorted", "metal and rumble", "808s and rolling hats", "cowbells and dark 808",
+            "chopped breaks at full speed", "little machines going wrong", "dusty, soft and swung", "fragile tunes over drill", "clean, precise layers",
+            "drill'n'bass in the red", "squelchy and funky", "chopped and funky", "breaks made of metal", "soft analogue drums on tape", "160 BPM stabs",
+            "amen breaks and sub", "2-step shuffle", "four on the floor", "Rephlex breaks and toms", "chords drowning in echo", "slow, dusty and nostalgic",
+            "tiny clicks in a huge space", "toms and hand drums in 6/8" };
+        const int st = jlimit (0, 23, roundToInt (processor.p ("style")));
+        g.setColour (dim); g.setFont (FontOptions (10.0f));
+        g.drawText (about[st], 22, 44, 190, 14, Justification::left);
+    }
     auto panel = [&g] (Rectangle<int> r, const String& t, Colour c)
     {
         g.setColour (surface); g.fillRoundedRectangle (r.toFloat(), 10.0f);
