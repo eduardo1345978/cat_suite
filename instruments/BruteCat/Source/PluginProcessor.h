@@ -26,7 +26,7 @@ public:
     enum StepFx { FxNone, FxEcho, FxSpace, FxOctUp, FxOctDown, FxCrush, FxRing, FxReverse, numStepFx };   // one effect on one step
     static juce::StringArray stepFxNames() { return { "-", "ECHO", "SPACE", "OCT+", "OCT-", "CRUSH", "RING", "REV" }; }
     struct Pattern { std::array<Track, numVoices> tracks; };
-    enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, LoFi, DrillBass, CleanIDM, HyperDrill, AcidIDM, GlitchFunk, IndustrialBreaks, AmbientAnalog, Footwork, Jungle, UKGarage, Techno, Braindance, DubTechno, Downtempo, GlitchAmbient, Ritual, numStyles };
+    enum Style { Hardstyle, Gabber, Industrial, Trap, Phonk, Breakcore, Aphex, LoFi, DrillBass, CleanIDM, HyperDrill, AcidIDM, GlitchFunk, IndustrialBreaks, AmbientAnalog, Footwork, Jungle, UKGarage, Techno, Braindance, DubTechno, Downtempo, GlitchAmbient, Ritual, Generative, numStyles };
     static juce::StringArray styleNames();
     static juce::StringArray perfNames();
 
@@ -139,7 +139,7 @@ private:
     juce::Random rng;
     double sr = 44100.0, internalPpq = 0.0, lastPpq = -1.0;
     bool wasPlaying = false;
-    uint32_t hitSeed = 1;
+    uint32_t hitSeed = 1, evolveSeed = 12345;
 
     // buses and master
     juce::AudioBuffer<float> delayBus, reverbBus;

@@ -7,7 +7,7 @@
 using namespace juce;
 using namespace brute;
 
-StringArray BruteCatProcessor::styleNames() { return { "Hardstyle", "Gabber", "Industrial", "Trap", "Phonk", "Breakcore", "Aphex", "Lo-fi", "Drill'n'Bass", "Clean IDM", "Hyper Drill", "Acid IDM", "Glitch Funk", "Industrial Breaks", "Ambient Analog", "Footwork", "Jungle / DnB", "UK Garage", "Techno", "Braindance", "Dub Techno", "Downtempo", "Glitch Ambient", "Ritual" }; }
+StringArray BruteCatProcessor::styleNames() { return { "Hardstyle", "Gabber", "Industrial", "Trap", "Phonk", "Breakcore", "Aphex", "Lo-fi", "Drill'n'Bass", "Clean IDM", "Hyper Drill", "Acid IDM", "Glitch Funk", "Industrial Breaks", "Ambient Analog", "Footwork", "Jungle / DnB", "UK Garage", "Techno", "Braindance", "Dub Techno", "Downtempo", "Glitch Ambient", "Ritual", "Generative" }; }
 StringArray BruteCatProcessor::perfNames()  { return { "STUT 1/4", "STUT 1/8", "STUT 1/16", "STUT 1/32", "TAPESTOP", "SWEEP", "REVERSE", "BRUTALIZE", "NUKE" }; }
 
 //==============================================================================
@@ -78,6 +78,7 @@ AudioProcessorValueTreeState::ParameterLayout BruteCatProcessor::createLayout()
     fl ("dlyfb", "Delay Feedback", 0, 0.95f, 0.45f, pct);
     fl ("revsize", "Reverb Size", 0, 1, 0.5f, pct);
     fl ("pad", "Pad", 0, 1, 0.0f, pct);
+    fl ("evolve", "Evolve", 0, 1, 0.0f, pct);
     ch ("padkey", "Pad Key", StringArray { "Key C", "Key C#", "Key D", "Key D#", "Key E", "Key F", "Key F#", "Key G", "Key G#", "Key A", "Key A#", "Key B" }, 9);
     ch ("padchords", "Pad Chords", StringArray { "Dark (i VI III VII)", "Dream (I V vi IV)", "Float (i iv)", "Drone (one chord)" }, 0);
     ch ("autofill", "Auto Fill", StringArray { "Fill off", "Fill every 4", "Fill every 8" }, 0);
@@ -154,6 +155,9 @@ const std::vector<BruteCatProcessor::Preset>& BruteCatProcessor::presets()
         { "Fire Circle",         "RITUAL",     Ritual,    509, 84 },
         { "Temple of Cats",      "RITUAL",     Ritual,    521, 76 },
         { "Moon Drums",          "RITUAL",     Ritual,    523, 90 },
+        { "Never Twice",         "GENERATIVE", Generative, 541, 124 },
+        { "Living Machine",      "GENERATIVE", Generative, 547, 132 },
+        { "Cellular Groove",     "GENERATIVE", Generative, 557, 116 },
     };
     return list;
 }
@@ -363,6 +367,15 @@ namespace
                 { Metal,      -12, 0.9f, 0.3f, 0.3f,  0,    0, 0, Tape, 0.1f, 0.45f, 1, 0, 0.3f, 0.2f, 0.8f, 0 },
                 { Woodblock,  -5, 0.15f, 0.4f, 0.4f,  0,    0, 0, Tape, 0.0f, 0.8f, 1, -0.45f, 0.32f, 0.2f, 0.4f, 0 },
                 { Bell,       -12, 0.8f, 0.35f, 0.3f, 0,    0, 0, Tape, 0.0f, 0.6f, 1, 0.25f, 0.26f, 0.3f, 0.7f, 0 } }; return k[v]; }
+            case BruteCatProcessor::Generative: { static const Role k[8] {   // a clean, punchy kit that keeps rewriting itself
+                { Kick909,    -2, 0.32f, 0.45f, 0.4f, 0,    0, 0, Tube, 0.2f, 1, 0, 0, 0.95f, 0, 0.05f, 0 },
+                { Snare,      2, 0.24f, 0.7f,  0.5f,  0,    3, 0, Tape, 0.15f, 1, 0, 0, 0.78f, 0.05f, 0.15f, 0 },
+                { HatClosed,  3, 0.06f, 0.7f,  0.3f,  0,    0, 0, Tube, 0.0f, 1, 0, 0.3f, 0.34f, 0, 0.05f, 1 },
+                { Tom,        0, 0.3f,  0.55f, 0.45f, 0,    0, 0, Tape, 0.1f, 1, 0, -0.3f, 0.5f, 0.2f, 0.2f, 0 },
+                { Bass808,    0, 0.24f, 0.7f,  0.6f,  0,    0, 0, Tube, 0.3f, 0.5f, 1, 0, 0.6f, 0.1f, 0.0f, 0 },
+                { Glitch,     0, 0.1f,  0.6f,  0.4f,  0,    0, 0, Crush, 0.2f, 1, 0, 0.45f, 0.3f, 0.3f, 0.15f, 0 },
+                { Rim,        5, 0.12f, 0.6f,  0.5f,  0,    0, 0, Tube, 0.0f, 1, 0, -0.45f, 0.36f, 0.3f, 0.15f, 0 },
+                { Bell,       12, 0.45f, 0.5f, 0.3f,  0,    0, 0, Tape, 0.0f, 0.8f, 1, 0.35f, 0.28f, 0.45f, 0.45f, 0 } }; return k[v]; }
             case BruteCatProcessor::HyperDrill: { static const Role k[8] {   // drill'n'bass pushed into the red
                 { Kick909,    -2, 0.3f, 0.5f,  0.6f,  0,    0, 0, HardClip, 0.6f, 1, 0, 0, 1.0f, 0, 0.0f, 0 },
                 { Snare,      4, 0.25f, 0.8f,  0.6f,  0,    3, 0, HardClip, 0.7f, 1, 0, 0, 0.9f, 0, 0.1f, 0 },
@@ -421,7 +434,7 @@ namespace
     {
         if (! isMelodic (k.engine)) return k;
         static const int sub[BruteCatProcessor::numStyles][2] {
-            { Crash, Tom }, { Metal, NoiseHit }, { Pipe, Shaker }, { Kick808, Snap }, { Kick808, Shaker }, { Ride, Snap }, { Clave, Tick }, { Shaker, Bongo }, { Ride, Shaker }, { Tick, Rim }, { Crusher, Snap }, { Conga, Rim }, { Shaker, Rim }, { Metal, NoiseHit }, { Shaker, Tom }, { Rim, Tom }, { Shaker, Crash }, { Shaker, Rim }, { FmPerc, Metal }, { Tom, Rim }, { Rim, Shaker }, { Shaker, Rim }, { Tick, Woodblock }, { Tom, Bongo } };
+            { Crash, Tom }, { Metal, NoiseHit }, { Pipe, Shaker }, { Kick808, Snap }, { Kick808, Shaker }, { Ride, Snap }, { Clave, Tick }, { Shaker, Bongo }, { Ride, Shaker }, { Tick, Rim }, { Crusher, Snap }, { Conga, Rim }, { Shaker, Rim }, { Metal, NoiseHit }, { Shaker, Tom }, { Rim, Tom }, { Shaker, Crash }, { Shaker, Rim }, { FmPerc, Metal }, { Tom, Rim }, { Rim, Shaker }, { Shaker, Rim }, { Tick, Woodblock }, { Tom, Bongo }, { Rim, Tom } };
         k.engine = sub[juce::jlimit (0, BruteCatProcessor::numStyles - 1, style)][v & 1];
         k.pitch = 0; k.blend = 0; k.filter = 0; k.cut = 1;
         if (k.engine == Kick808) { k.decay = 0.35f; k.level = 0.85f; }
@@ -481,9 +494,9 @@ void BruteCatProcessor::makeKit (int style, Random& r)
 {
     for (int v = 0; v < numVoices; ++v) makeSound (v, style, r);
     setParam ("revsize", 0.5f); setParam ("dlyfb", 0.45f); setParam ("dlytime", 1);   // start clean: no echo or room left over from the last style
-    const float brutal[numStyles] { 0.55f, 0.8f, 0.5f, 0.3f, 0.45f, 0.6f, 0.25f, 0.1f, 0.2f, 0.0f, 0.7f, 0.25f, 0.15f, 0.65f, 0.0f, 0.3f, 0.2f, 0.15f, 0.35f, 0.2f, 0.0f, 0.05f, 0.0f, 0.1f };
-    const float pump[numStyles]   { 0.35f, 0.2f, 0.4f, 0.0f, 0.15f, 0.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.15f, 0.0f, 0.0f, 0.0f, 0.1f, 0.25f, 0.0f, 0.2f, 0.0f, 0.0f, 0.0f };
-    const int clip[numStyles]     { 1, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    const float brutal[numStyles] { 0.55f, 0.8f, 0.5f, 0.3f, 0.45f, 0.6f, 0.25f, 0.1f, 0.2f, 0.0f, 0.7f, 0.25f, 0.15f, 0.65f, 0.0f, 0.3f, 0.2f, 0.15f, 0.35f, 0.2f, 0.0f, 0.05f, 0.0f, 0.1f, 0.15f };
+    const float pump[numStyles]   { 0.35f, 0.2f, 0.4f, 0.0f, 0.15f, 0.0f, 0.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.1f, 0.0f, 0.15f, 0.0f, 0.0f, 0.0f, 0.1f, 0.25f, 0.0f, 0.2f, 0.0f, 0.0f, 0.0f, 0.0f };
+    const int clip[numStyles]     { 1, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     setParam ("brutal", brutal[style]); setParam ("pump", pump[style]); setParam ("clip", (float) clip[style]);
     setParam ("swing", style == Trap || style == Phonk ? 0.15f : style == LoFi ? 0.3f + r.nextFloat() * 0.15f : style == Aphex ? r.nextFloat() * 0.3f : 0.0f);
     setParam ("human", style == LoFi ? 0.75f : style == Aphex || style == DrillBass ? 0.25f : style == CleanIDM ? 0.18f : 0.45f);
@@ -499,6 +512,20 @@ void BruteCatProcessor::makeKit (int style, Random& r)
     if (style == AmbientAnalog) { setParam ("swing", 0.08f); setParam ("human", 0.45f); setParam ("revsize", 0.75f); }
     setParam ("pad", style == DubTechno || style == GlitchAmbient || style == AmbientAnalog ? 0.3f : style == Downtempo || style == Ritual ? 0.22f : 0.0f);
     setParam ("padchords", style == Downtempo ? 1.0f : style == GlitchAmbient ? 2.0f : style == Ritual ? 3.0f : 0.0f);
+    {
+        float ev = 0.0f;
+        switch (style)
+        {
+            case Generative: ev = 0.7f; break;
+            case Breakcore: ev = 0.45f; break;
+            case GlitchAmbient: ev = 0.4f; break;
+            case Aphex: case Braindance: case CleanIDM: case Jungle: case DrillBass: ev = 0.3f; break;
+            case Footwork: case GlitchFunk: case AcidIDM: case Downtempo: ev = 0.2f; break;
+            default: break;
+        }
+        setParam ("evolve", ev);
+    }
+    if (style == Generative) { setParam ("swing", r.nextFloat() * 0.12f); setParam ("human", 0.12f); setParam ("revsize", 0.45f); setParam ("dlytime", 2); setParam ("dlyfb", 0.4f); }
     if (style == DubTechno)     { setParam ("swing", 0.05f); setParam ("human", 0.1f); setParam ("revsize", 0.85f); setParam ("dlytime", 2); setParam ("dlyfb", 0.68f); }
     if (style == Downtempo)     { setParam ("swing", 0.22f + r.nextFloat() * 0.1f); setParam ("human", 0.5f); setParam ("revsize", 0.6f); setParam ("dlytime", 3); setParam ("dlyfb", 0.35f); }
     if (style == GlitchAmbient) { setParam ("swing", 0.0f); setParam ("human", 0.05f); setParam ("revsize", 0.95f); setParam ("dlytime", 4); setParam ("dlyfb", 0.6f); }
@@ -514,6 +541,7 @@ void BruteCatProcessor::makeLane (Track& t, int v, int style, Random& r)
     const bool drumsOnly = p ("drumsonly") > 0.5f;
     if (drumsOnly) k = drumOnly (k, style, v);
     auto on = [&t] (int i, float vel = 0.85f, float prob = 1.0f, int rat = 1, float pitch = 0) { auto& s = t.steps[(size_t) (i % maxSteps)]; s.on = true; s.vel = vel; s.prob = prob; s.ratchet = rat; s.pitch = pitch; };
+    if (style == Generative) style = Braindance;   // its seed groove; EVOLVE does the rest
     if (style == Braindance)
     {
         // Rephlex braindance: a busy but rock-steady break, snare rolls that speed up into the next bar,
@@ -920,7 +948,7 @@ void BruteCatProcessor::diceBeat()
     const int style = roundToInt (p ("style"));
     makeKit (style, r);
     for (int v = 0; v < numVoices; ++v) makeLane (track (v), v, style, r);
-    static const float lo[numStyles] { 145, 170, 126, 130, 125, 165, 95, 72, 165, 105, 185, 108, 100, 130, 84, 156, 168, 128, 124, 118, 116, 80, 72, 72 }, hi[numStyles] { 158, 200, 142, 150, 145, 190, 175, 92, 185, 150, 192, 130, 116, 152, 108, 162, 176, 136, 136, 150, 126, 95, 100, 92 };
+    static const float lo[numStyles] { 145, 170, 126, 130, 125, 165, 95, 72, 165, 105, 185, 108, 100, 130, 84, 156, 168, 128, 124, 118, 116, 80, 72, 72, 112 }, hi[numStyles] { 158, 200, 142, 150, 145, 190, 175, 92, 185, 150, 192, 130, 116, 152, 108, 162, 176, 136, 136, 150, 126, 95, 100, 92, 138 };
     setParam ("tempo", lo[style] + r.nextFloat() * (hi[style] - lo[style]));
     currentPreset = -1;
 }
@@ -1277,6 +1305,7 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
         const double buzzHz = (double) apvts.getRawParameterValue ("buzzhz")->load();
         static const double rates[5] { 0.125, 0.25, 0.5, 1.0 / 6.0, 1.0 / 3.0 };
         // AUTO FILL: the second half of every 4th (or 8th) bar is a fill, by itself
+        const float evolve = p ("evolve");
         const int fillEvery = roundToInt (p ("autofill")) == 1 ? 4 : roundToInt (p ("autofill")) == 2 ? 8 : 0;
         auto fillAt = [this, fillEvery] (double pos)
         {
@@ -1310,6 +1339,35 @@ void BruteCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mi
                         stp = &fillStep;
                     }
                     else if (v == 2 || v == 3) continue;
+                }
+                // EVOLVE: every 2 bars the lane is played a little differently - ghost notes appear, hits drop out or roll,
+                // the tune moves - but always the same way within those 2 bars, so it still grooves (and the pattern itself never changes)
+                Step evolved;
+                if (evolve > 0.001f && stp != &fillStep)
+                {
+                    const auto phrase = (uint32) ((int64) std::floor ((double) k * len / 8.0));
+                    const int idx = (int) (k % L);
+                    uint32 hsh = (uint32) (phrase * 2654435761u) ^ (uint32) (v * 40503u + 1) ^ (uint32) (idx * 97u + evolveSeed);
+                    auto rnd = [&hsh] { hsh ^= hsh << 13; hsh ^= hsh >> 17; hsh ^= hsh << 5; return (float) (hsh & 0xffffff) / (float) 0x1000000; };
+                    rnd(); rnd();
+                    evolved = *stp;
+                    const bool anchor = idx % 4 == 0 && (v == 0 || v == 1);   // the kick and snare on the beat hold the groove
+                    if (! evolved.on)
+                    {
+                        if (rnd() < evolve * (v == 0 ? 0.06f : 0.14f)) { evolved.on = true; evolved.vel = 0.28f + 0.25f * rnd(); evolved.prob = 1.0f; evolved.ratchet = 1; }
+                    }
+                    else
+                    {
+                        if (! anchor && rnd() < evolve * 0.12f) evolved.on = false;
+                        else
+                        {
+                            if (rnd() < evolve * 0.12f) evolved.ratchet = 2 + (int) (rnd() * 2.0f);
+                            if (rnd() < evolve * 0.15f) evolved.vel = jlimit (0.15f, 1.0f, evolved.vel * (0.6f + 0.7f * rnd()));
+                            if (isPitched (v) && rnd() < evolve * 0.25f) { static const float iv[] { -5, -2, 2, 3, 5, 7, 12 }; evolved.pitch += iv[(int) (rnd() * 6.99f)]; }
+                            if (evolved.fx == 0 && rnd() < evolve * 0.05f) evolved.fx = rnd() < 0.5f ? FxEcho : FxReverse;
+                        }
+                    }
+                    stp = &evolved;
                 }
                 const auto& st = *stp;
                 if (! st.on) continue;
@@ -1489,7 +1547,8 @@ File BruteCatProcessor::renderWav()
     int usedPatterns = 1;
     if (song) { usedPatterns = 0; for (auto& pt : patterns) { bool u = false; for (auto& t : pt.tracks) for (auto& st : t.steps) u |= st.on; usedPatterns += u ? 1 : 0; } usedPatterns = jmax (1, usedPatterns); }
     const double bpm = jlimit (40.0, 300.0, (double) p ("tempo"));
-    const int loopLen = (int) std::round ((double) bars * (song ? usedPatterns : 1) * 4.0 * 60.0 / bpm * rate);
+    const int totalBars = jmin (32, bars * (song ? usedPatterns : 1));   // at most 32 bars, so a drag never hangs
+    const int loopLen = (int) std::round ((double) totalBars * 4.0 * 60.0 / bpm * rate);
     // play it twice, keep the second time round: the echoes and the room of the end are already ringing at the start
     AudioBuffer<float> buf (2, block), out (2, loopLen);
     MidiBuffer none;
@@ -1506,7 +1565,7 @@ File BruteCatProcessor::renderWav()
     dir.createDirectory();
     const auto name = String (getProgramName (jmax (0, currentPreset.load()))).replaceCharacters ("/\\:", "---");
     auto f = dir.getNonexistentChildFile ((currentPreset.load() >= 0 ? name : String ("Brute-Cat")) + " " + String (roundToInt (bpm)) + "bpm "
-                                          + String (bars * (song ? usedPatterns : 1)) + " bars", ".wav");
+                                          + String (totalBars) + " bars", ".wav");
     WavAudioFormat wav;
     std::unique_ptr<OutputStream> os (f.createOutputStream());
     if (os != nullptr)

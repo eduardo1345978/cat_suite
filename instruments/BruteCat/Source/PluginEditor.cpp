@@ -395,6 +395,7 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     mk ("tempo", "TEMPO", "TEMPO for the own clock (in a DAW the song's tempo wins).");
     mk ("dlyfb", "DELAY FB", "DELAY FEEDBACK of the ping-pong delay (send it from each voice with DELAY).");
     mk ("revsize", "REVERB", "REVERB SIZE (send it from each voice with REVERB).");
+    mk ("evolve", "EVOLVE", "EVOLVE: the drums keep changing by themselves - every 2 bars new ghost notes, rolls, dropped hits and moved notes. The groove stays, it just never plays twice the same. 0 = exactly as written.");
     mk ("pad", "PAD", "PAD: a soft ambient chord under the beat, in PAD KEY, changing every 2 bars. 0 = off.");
     mk ("buzzhz", "BUZZ SPEED", "BUZZ SPEED: how fast the BUZZ rolls go. Low = a roll you can still count, high = a buzzing tone.");
     mk ("volume", "VOLUME", "VOLUME after the clipper.");
@@ -593,8 +594,8 @@ void BruteCatEditor::paint (Graphics& g)
             "chopped breaks at full speed", "little machines going wrong", "dusty, soft and swung", "fragile tunes over drill", "clean, precise layers",
             "drill'n'bass in the red", "squelchy and funky", "chopped and funky", "breaks made of metal", "soft analogue drums on tape", "160 BPM stabs",
             "amen breaks and sub", "2-step shuffle", "four on the floor", "Rephlex breaks and toms", "chords drowning in echo", "slow, dusty and nostalgic",
-            "tiny clicks in a huge space", "toms and hand drums in 6/8" };
-        const int st = jlimit (0, 23, roundToInt (processor.p ("style")));
+            "tiny clicks in a huge space", "toms and hand drums in 6/8", "a beat that never plays twice the same" };
+        const int st = jlimit (0, BruteCatProcessor::numStyles - 1, roundToInt (processor.p ("style")));
         g.setColour (dim); g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 10.0f, Font::plain));
         g.drawText (about[st], 34, 42, 180, 14, Justification::left);
     }
@@ -722,7 +723,7 @@ void BruteCatEditor::resized()
 
     // master
     auto m = masterArea.reduced (14).withTrimmedTop (16);
-    for (int i = 0; i < masterKnobs.size(); ++i) masterKnobs[i]->setBounds (m.removeFromLeft (i == 0 ? 112 : 98));
+    for (int i = 0; i < masterKnobs.size(); ++i) masterKnobs[i]->setBounds (m.removeFromLeft (i == 0 ? 100 : 90));
     m.removeFromLeft (12);
     {   // two columns of small boxes: clip / delay time / auto fill  and  pad key / pad chords
         auto c1 = m.removeFromLeft (m.getWidth() / 2).reduced (3, 4), c2 = m.reduced (3, 4);
