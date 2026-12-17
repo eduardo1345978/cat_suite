@@ -178,7 +178,7 @@ private:
         // Per-chunk values
         float f0 = 110.0f, voicing = 0.0f, aspiration = 0.0f, purrDepth = 0.0f;
         float gainL = 0.7f, gainR = 0.7f, send = 0.2f, lpCoef = 1.0f;
-        float lpState = 0.0f, dcX = 0.0f, dcY = 0.0f, mouthOpen = 0.0f, mouthWidth = 0.6f;
+        float lpState = 0.0f, lpState2 = 0.0f, lpState3 = 0.0f, dcX = 0.0f, dcY = 0.0f, mouthOpen = 0.0f, mouthWidth = 0.6f;
         // Spaced microphone pair: per-channel arrival delay (samples, smoothed)
         std::array<float, 128> micBuf {};
         int micPos = 0;
@@ -193,7 +193,7 @@ private:
         int seqLen = 0;
         float seqT = 0.0f;
         float consVoice = 1.0f, consVoiceTarget = 1.0f, aspExtra = 0.0f;
-        float fricTarget = 0.0f, fric = 0.0f, fricColour = 0.5f, fHp = 0.0f, fLast = 0.0f;
+        float fricTarget = 0.0f, fric = 0.0f, fricColour = 0.5f, fHp = 0.0f, fLast = 0.0f, fLp1 = 0.0f, fLp2 = 0.0f;
         int fricIndex = -1;
         float fricGain = 0.0f;   // how hard the air is pushed (the hiss stays when the voice is whispered)
     };

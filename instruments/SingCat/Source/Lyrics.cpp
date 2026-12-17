@@ -109,7 +109,10 @@ namespace
                     goto nextLetter;
                 }
 
-            if (c == 'c')
+            // a 'j' between two vowels is sung as a 'y' (halleluja, Slovak "moja"), never as the English "dj" buzz
+            if (c == 'j' && i > 0 && isVowelLetter (w[i - 1]) && isVowelLetter (next))
+                u.push_back ({ false, "y" });
+            else if (c == 'c')
                 u.push_back ({ false, (next == 'e' || next == 'i' || next == 'y') ? "s" : "k" });
             else if (c >= 'a' && c <= 'z')
                 u.push_back ({ false, juce::String::charToString (c) });
@@ -308,6 +311,10 @@ std::vector<Syllable> parseLyrics (const juce::String& text)
         juce::StringArray parts;
         parts.addTokens (token, "-", "");
         parts.removeEmptyStrings();
+        for (int i = 1; i < parts.size(); ++i)   // "hal-le-lu-jah": the j after a vowel is a y here too
+            if (parts[i].length() > 1 && parts[i][0] == 'j' && isVowelLetter (parts[i][1])
+                && parts[i - 1].isNotEmpty() && isVowelLetter (parts[i - 1].getLastCharacter()))
+                parts.set (i, "y" + parts[i].substring (1));
         for (int i = 0; i < parts.size(); ++i)
             addSyllablesForWord (parts[i], out, parts.size() > 1, i == parts.size() - 1);
         if (out.size() > 512) break;

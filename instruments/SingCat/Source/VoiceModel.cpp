@@ -65,7 +65,7 @@ void Glottis::reset (uint32_t seed) noexcept
     phase = noise.uni();
     periodScale = ampScale = 1.0f;
     hp = lp = lastNoise = 0.0f;
-    tilt = tilt2 = noiseLp = 0.0f;
+    tilt = tilt2 = noiseLp = noiseLp2 = 0.0f;
     newPeriod();
 }
 
@@ -126,12 +126,12 @@ float Glottis::process (float f0, float sampleRate) noexcept
     // LF model). That acts like a gentle low-pass on the source - about -6 dB/octave more above f0 / (2 pi Ta) -
     // and it is most of why a real voice isn't buzzy. Lax voices close slowly (darker), pressed ones fast (brighter).
     {
-        const float taFrac = 0.05f + (0.011f - 0.05f) * std::clamp (tenseness, 0.0f, 1.0f);   // Ta as a part of the period
+        const float taFrac = 0.06f + (0.022f - 0.06f) * std::clamp (tenseness, 0.0f, 1.0f);   // Ta as a part of the period
         const float fc = std::min (0.45f * sampleRate, f0 / (2.0f * pi * taFrac));
         const float a = 1.0f - std::exp (-2.0f * pi * fc / sampleRate);
         tilt += a * (d - tilt);
         // a second, much gentler pole high up: the soft tissue of the folds, so the very top doesn't fizz
-        const float a2 = 1.0f - std::exp (-2.0f * pi * std::min (0.45f * sampleRate, 5200.0f) / sampleRate);
+        const float a2 = 1.0f - std::exp (-2.0f * pi * std::min (0.45f * sampleRate, 3200.0f) / sampleRate);
         tilt2 += a2 * (tilt - tilt2);
         d = tilt2 * (1.0f + 0.6f * (1.0f - std::clamp (tenseness, 0.0f, 1.0f)));   // keep the loudness of lax voices
     }
@@ -142,10 +142,12 @@ float Glottis::process (float f0, float sampleRate) noexcept
     lastNoise = white;
     lp += 0.55f * (hp - lp);
     noiseLp += 0.45f * (lp - noiseLp);                 // a softer, breathier hiss (less 'sss', more 'hhh')
+    // a third pole near 3.5 kHz: breath is a warm 'hhh' that lives under the formants, not a bright fizz on top
+    noiseLp2 += (1.0f - std::exp (-2.0f * pi * 3500.0f / sampleRate)) * (noiseLp - noiseLp2);
     const float v = std::min (1.0f, voicing);
     const float mod = (1.0f - v) + v * (0.08f + 0.92f * flow * flow);
 
-    return 0.12f * d * ampScale * voicing + noiseLp * 1.3f * mod * aspiration;
+    return 0.12f * d * ampScale * voicing + noiseLp2 * 1.6f * mod * aspiration;
 }
 
 //==============================================================================
@@ -281,7 +283,7 @@ float Tract::step (float glottalIn, float noise, int noiseIndex) noexcept
     // Radiated sound follows the volume velocity through the lips / nostrils (pressure x area)
     float out = 0.4f * (R[(size_t) n - 1] * area[(size_t) n - 1] + nR[(size_t) nn - 1] * nArea[(size_t) nn - 1]);
     if (noiseIndex >= n - 1)          // f / v / p bursts: the turbulence is right at the lips
-        out += 0.25f * noise;
+        out += 0.08f * noise;   // only a puff: most of a lip burst is heard through the tube, not as raw hiss
     return out;
 }
 

@@ -222,7 +222,7 @@ void Engine::prepareTract (Singer& s)
     s.tract.prepare ((int) std::lround (cm * stepRate / speedOfSound));
     s.tract.setStepRate (stepRate);
     s.glottis.reset (s.rnd.s);
-    s.lpState = s.dcX = s.dcY = 0.0f;
+    s.lpState = s.lpState2 = s.lpState3 = s.dcX = s.dcY = 0.0f;
 }
 
 int Engine::registerOf (int index) const
@@ -1044,6 +1044,7 @@ void Engine::render (float* left, float* right, int numSamples)
     const float attInc = 1.0f / juce::jmax (1.0f, attackMs * 0.001f * (float) sampleRate);
     const float relCoef = std::exp (-6.9f / juce::jmax (1.0f, settings.releaseMs * 0.001f * (float) sampleRate));
     const float dryGain = 1.0f - 0.45f * settings.micDist;
+    const float topCoef = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 10500.0f / (float) sampleRate);
     const float wetGain = settings.roomMix * (0.35f + 0.9f * settings.micDist);
 
     int done = 0;
@@ -1106,13 +1107,19 @@ void Engine::render (float* left, float* right, int numSamples)
                     const float a = 0.85f - 0.6f * s.fricColour;            // brighter = higher cut-off
                     s.fHp = a * (s.fHp + white - s.fLast);
                     s.fLast = white;
-                    noise = (s.fHp * (0.5f + s.fricColour) + white * (1.0f - s.fricColour) * 0.4f) * s.fric * s.fricGain * s.env * 0.9f;
+                    const float raw = s.fHp * (0.5f + s.fricColour) + white * (1.0f - s.fricColour) * 0.4f;
+                    // real turbulence (s, sh, f, bursts) has almost nothing above ~9 kHz: white noise up there is the 'tssss'
+                    // hiss that sits on top of every word, so two gentle poles take it away (an 's' keeps its 4-8 kHz bite)
+                    const float nlp = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 8000.0f / (float) sampleRate);
+                    s.fLp1 += nlp * (raw - s.fLp1);
+                    s.fLp2 += nlp * (s.fLp1 - s.fLp2);
+                    noise = s.fLp2 * 1.25f * s.fric * s.fricGain * s.env * 0.9f;
                 }
 
                 s.glottis.voicing = s.voicing * s.env * purrMod * s.consVoice;
                 // the breath follows how hard the air is pushed (fricGain), not the voiced part - so a whisper still has air
                 s.glottis.aspiration = s.aspiration * s.env * s.fricGain * 0.24f * purrMod * (0.3f + 0.7f * s.consVoice) + inhaleNoise
-                                     + s.aspExtra * s.fricGain * s.env * 0.6f;
+                                     + s.aspExtra * s.fricGain * s.env * 0.22f;   // an 'h' is a soft breath, well under the vowel
 
                 float x = 0.0f;
                 for (int k = 0; k < stepsPerSample; ++k)
@@ -1124,7 +1131,11 @@ void Engine::render (float* left, float* right, int numSamples)
                 s.dcX = x;
                 s.dcY = y;
                 s.lpState += s.lpCoef * (y - s.lpState);
-                const float v = s.lpState * norm;
+                // A voice has almost nothing above ~10 kHz. What the model makes up there is the click of a tongue or the lips
+                // snapping shut and the top of the hiss - so two more gentle poles (about -12 dB at 16 kHz) keep the air, lose the fizz.
+                s.lpState2 += topCoef * (s.lpState - s.lpState2);
+                s.lpState3 += topCoef * (s.lpState2 - s.lpState3);
+                const float v = s.lpState3 * norm;
                 // Spaced pair: each capsule hears the singer a little later / earlier
                 s.micBuf[(size_t) s.micPos] = v;
                 s.delayL += (s.targetDelayL - s.delayL) * 0.002f;
