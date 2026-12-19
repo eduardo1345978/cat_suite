@@ -232,7 +232,9 @@ int main (int argc, char** argv)
                         for (auto tok : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_SEQ", ""), " ", ""))
                         {
                             const double len = tok.fromFirstOccurrenceOf (":", false, false).getDoubleValue() * beat;
-                            if (! tok.startsWith ("r")) { seq.push_back ({ (int) at, tok.getIntValue() }); seq.push_back ({ (int) (at + len * 0.92), -tok.getIntValue() }); }
+                            if (! tok.startsWith ("r"))   // "62:1" is one note, "62+65+69:4" a chord
+                                for (auto pitch : StringArray::fromTokens (tok.upToFirstOccurrenceOf (":", false, false), "+", ""))
+                                { seq.push_back ({ (int) at, pitch.getIntValue() }); seq.push_back ({ (int) (at + len * 0.92), -pitch.getIntValue() }); }
                             at += len;
                         }
                     }
