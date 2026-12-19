@@ -247,6 +247,13 @@ BruteCatEditor::BruteCatEditor (BruteCatProcessor& p) : processor (p), grid (p, 
     buzz = std::make_unique<cat::ParamToggle> (processor.apvts, "buzz", "BUZZ", &processor.midiLearn);
     buzz->setTooltip ("BUZZ: every step with a ratchet (x2-x4) becomes a roll so fast it buzzes like a tone, swelling into the next hit. Off = normal ratchets. Speed: 'Buzz Speed' in your DAW (12-80 Hz).");
     addAndMakeVisible (*buzz);
+    buzzAmount.setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
+    buzzAmount.setTextBoxStyle (Slider::NoTextBox, false, 0, 0);
+    buzzAmount.setColour (Slider::rotarySliderFillColourId, blood);
+    buzzAmount.setTooltip ("BUZZ AMOUNT: less = only a few rolls buzz, and quieter; more = every roll buzzes, loud. Drag up/down.");
+    buzzAmount.setPopupDisplayEnabled (true, true, this);
+    buzzAmountAttach = std::make_unique<AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "buzzamt", buzzAmount);
+    addAndMakeVisible (buzzAmount);
     diceBeat.setColour (TextButton::buttonColourId, blood);
     diceBeat.setColour (TextButton::textColourOffId, Colours::black);
     diceBeat.setTooltip ("DICE BEAT: a whole new kit, beat and tempo in the chosen style.");
@@ -654,7 +661,8 @@ void BruteCatEditor::resized()
 
     play->setBounds (516, 14, 70, 32);
     drumsOnly->setBounds (730, 14, 120, 32);
-    buzz->setBounds (858, 14, 80, 32);
+    buzz->setBounds (858, 14, 54, 32);
+    buzzAmount.setBounds (912, 10, 40, 40);
     // patterns, modes, pages
     for (int i = 0; i < patternButtons.size(); ++i) patternButtons[i]->setBounds (16 + i * 40, 62, 36, 32);
     copyButton.setBounds (16 + 8 * 40, 62, 70, 32);

@@ -78,6 +78,8 @@ private:
     LaneGrid grid;
     std::unique_ptr<cat::ParamCombo> style;
     std::unique_ptr<cat::ParamToggle> play, drumsOnly, buzz;
+    juce::Slider buzzAmount;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> buzzAmountAttach;
     juce::TextButton diceBeat { "DICE BEAT" }, mutateButton { "MUTATE" }, fillButton { "FILL" }, midiButton { "MIDI" }, wavButton { "WAV" };
     std::unique_ptr<cat::ParamCombo> autoFill, padKey, padChords;
     float catBob = 0;   // the dancing cat
