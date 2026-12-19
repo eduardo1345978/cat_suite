@@ -39,97 +39,48 @@ void CatFace::mouseUp (const MouseEvent&) { if (petNote >= 0) processor.keyboard
 
 void CatFace::paint (Graphics& g)
 {
+    // minimal: a cat drawn in one thin line - ears, two eyes, a mouth that opens with the vowel
     const auto b = getLocalBounds().toFloat();
-    const auto c = b.getCentre().translated (0, 18.0f);
-    const float R = jmin (b.getWidth(), b.getHeight()) * 0.36f;
+    const auto c = b.getCentre().translated (0, 10.0f);
+    const float R = jmin (b.getWidth(), b.getHeight()) * 0.3f;
     const int call = processor.engine.lastCall.load();
     const bool purring = call == meow::Purr && level > 0.02f, hissing = call == meow::Hiss && level > 0.02f;
-
-    // sound rings coming out of the mouth
-    for (int i = 0; i < 3; ++i)
-    {
-        const float ph = std::fmod (time * 0.9f + (float) i / 3.0f, 1.0f);
-        g.setColour (cream.withAlpha (0.25f * level * (1.0f - ph)));
-        const float rr = R * (1.05f + ph * 0.9f);
-        g.drawEllipse (c.x - rr, c.y - rr * 0.8f, rr * 2, rr * 1.6f, 2.0f);
-    }
+    const auto line = cream.withAlpha (0.85f);
+    const PathStrokeType stroke (1.6f, PathStrokeType::curved, PathStrokeType::rounded);
 
     Graphics::ScopedSaveState ss (g);
-    g.addTransform (AffineTransform::rotation (tilt * 0.018f, c.x, c.y + R));   // the head tilts with the melody
-
-    // ears (they flatten when it hisses)
-    const float earUp = hissing ? 0.45f : 1.0f;
+    g.addTransform (AffineTransform::rotation (tilt * 0.015f, c.x, c.y + R));
+    // the head and ears in one line (the ears fold back when it hisses)
+    const float ear = hissing ? 0.55f : 1.0f;
+    Path head;
+    head.startNewSubPath (c.x - R * 0.92f, c.y - R * 0.2f);
+    head.lineTo (c.x - R * 0.78f, c.y - R * (0.2f + 0.95f * ear));
+    head.lineTo (c.x - R * 0.32f, c.y - R * 0.72f);
+    head.quadraticTo (c.x, c.y - R * 0.82f, c.x + R * 0.32f, c.y - R * 0.72f);
+    head.lineTo (c.x + R * 0.78f, c.y - R * (0.2f + 0.95f * ear));
+    head.lineTo (c.x + R * 0.92f, c.y - R * 0.2f);
+    head.cubicTo (c.x + R * 1.05f, c.y + R * 0.75f, c.x - R * 1.05f, c.y + R * 0.75f, c.x - R * 0.92f, c.y - R * 0.2f);
+    g.setColour (line); g.strokePath (head, stroke);
+    // eyes: dots, happy arcs when it purrs, a short line when it blinks
     for (int sgn : { -1, 1 })
     {
-        Path ear;
-        ear.addTriangle (c.x + sgn * R * 0.85f, c.y - R * 0.35f,
-                         c.x + sgn * R * 0.72f, c.y - R * (0.35f + 0.85f * earUp),
-                         c.x + sgn * R * 0.2f, c.y - R * 0.8f);
-        g.setColour (fur); g.fillPath (ear);
-        Path inner;
-        inner.addTriangle (c.x + sgn * R * 0.72f, c.y - R * 0.45f, c.x + sgn * R * 0.68f, c.y - R * (0.4f + 0.62f * earUp), c.x + sgn * R * 0.35f, c.y - R * 0.75f);
-        g.setColour (pink.withAlpha (0.8f)); g.fillPath (inner);
+        const Point<float> e (c.x + sgn * R * 0.38f, c.y - R * 0.12f);
+        if (purring) { Path a; a.addCentredArc (e.x, e.y + 4.0f, 9.0f, 7.0f, 0.0f, -1.2f, 1.2f, true); g.strokePath (a, stroke); }
+        else if (blink > 0.5f) g.drawLine (e.x - 8.0f, e.y, e.x + 8.0f, e.y, 1.6f);
+        else { g.setColour (fur); g.fillEllipse (Rectangle<float> (hissing ? 5.0f : 8.0f + 4.0f * level, 8.0f + 4.0f * level).withCentre (e)); g.setColour (line); }
     }
-    // head
-    g.setColour (fur); g.fillEllipse (c.x - R, c.y - R * 0.85f, R * 2, R * 1.75f);
-    // tabby stripes on the forehead
-    g.setColour (stripe.withAlpha (0.7f));
-    for (int i = -1; i <= 1; ++i)
-        g.fillRoundedRectangle (c.x + (float) i * R * 0.18f - R * 0.04f, c.y - R * 0.82f, R * 0.08f, R * (i == 0 ? 0.36f : 0.26f), R * 0.04f);
-    // cheeks
-    g.setColour (cream); g.fillEllipse (c.x - R * 0.62f, c.y + R * 0.05f, R * 1.24f, R * 0.72f);
-
-    // eyes: open, blinking, or happy slits when it purrs
-    for (int sgn : { -1, 1 })
-    {
-        const auto ec = Point<float> (c.x + sgn * R * 0.42f, c.y - R * 0.18f);
-        const float er = R * 0.19f;
-        if (purring || blink > 0.5f)
-        {
-            Path lid; lid.startNewSubPath (ec.x - er, ec.y); lid.quadraticTo (ec.x, ec.y + (purring ? -er * 0.7f : er * 0.2f), ec.x + er, ec.y);
-            g.setColour (ink); g.strokePath (lid, PathStrokeType (R * 0.045f, PathStrokeType::curved, PathStrokeType::rounded));
-        }
-        else
-        {
-            g.setColour (eye); g.fillEllipse (ec.x - er, ec.y - er, er * 2, er * 2);
-            const float pw = er * (hissing ? 0.18f : 0.35f + 0.4f * level);          // pupils open wide when it sings
-            g.setColour (ink); g.fillEllipse (ec.x - pw, ec.y - er * 0.85f, pw * 2, er * 1.7f);
-            g.setColour (Colours::white.withAlpha (0.85f)); g.fillEllipse (ec.x + er * 0.25f, ec.y - er * 0.55f, er * 0.35f, er * 0.35f);
-        }
-    }
-    // nose
-    Path nose; nose.addTriangle (c.x - R * 0.09f, c.y + R * 0.12f, c.x + R * 0.09f, c.y + R * 0.12f, c.x, c.y + R * 0.23f);
-    g.setColour (pink); g.fillPath (nose);
-    // mouth: opens with the vowel (i: a slit, a: wide open, u: a small round o)
-    const float open = jlimit (0.0f, 1.0f, mouth);
-    const auto mc = Point<float> (c.x, c.y + R * 0.38f);
-    if (open > 0.03f)
-    {
-        const float mw = R * (0.16f + 0.12f * open), mh = R * (0.05f + 0.33f * open);
-        g.setColour (ink); g.fillEllipse (mc.x - mw, mc.y - mh * 0.3f, mw * 2, mh);
-        g.setColour (pink.darker (0.2f)); g.fillEllipse (mc.x - mw * 0.55f, mc.y + mh * 0.25f, mw * 1.1f, mh * 0.42f);   // the tongue
-        if (hissing) { g.setColour (cream); g.fillRect (mc.x - mw * 0.7f, mc.y - mh * 0.3f, mw * 0.25f, mh * 0.35f); g.fillRect (mc.x + mw * 0.45f, mc.y - mh * 0.3f, mw * 0.25f, mh * 0.35f); }
-    }
-    else
-    {
-        Path m; m.startNewSubPath (mc.x - R * 0.2f, mc.y - R * 0.02f);
-        m.quadraticTo (mc.x - R * 0.1f, mc.y + R * 0.08f, mc.x, mc.y - R * 0.05f);
-        m.quadraticTo (mc.x + R * 0.1f, mc.y + R * 0.08f, mc.x + R * 0.2f, mc.y - R * 0.02f);
-        g.setColour (ink); g.strokePath (m, PathStrokeType (R * 0.03f, PathStrokeType::curved, PathStrokeType::rounded));
-    }
-    // whiskers (they tremble when it purrs)
-    const float tremble = purring ? std::sin (time * 60.0f) * R * 0.01f : 0.0f;
-    g.setColour (cream.withAlpha (0.9f));
-    for (int sgn : { -1, 1 })
-        for (int i = 0; i < 3; ++i)
-            g.drawLine (c.x + sgn * R * 0.35f, c.y + R * (0.2f + 0.07f * (float) i) + tremble,
-                        c.x + sgn * R * 1.15f, c.y + R * (0.05f + 0.15f * (float) i) - tremble, 1.6f);
-
-    if (purring)   // little zzz-like purr marks
-    {
-        g.setColour (cream.withAlpha (0.7f)); g.setFont (cat::catFont (16.0f));
-        g.drawText ("prrr", Rectangle<float> (c.x + R * 0.9f, c.y - R * 0.9f, 80, 24), Justification::left);
-    }
+    // the mouth: a line when quiet, an open oval when it sings (wide on "a", small and round on "u")
+    const Point<float> m (c.x, c.y + R * 0.32f);
+    if (mouth > 0.03f) { g.setColour (fur); g.drawEllipse (Rectangle<float> (R * (0.14f + 0.12f * mouth), R * (0.04f + 0.3f * mouth)).withCentre (m), 1.8f); }
+    else { Path w; w.startNewSubPath (m.x - 10.0f, m.y - 2.0f); w.quadraticTo (m.x - 5.0f, m.y + 4.0f, m.x, m.y - 1.0f); w.quadraticTo (m.x + 5.0f, m.y + 4.0f, m.x + 10.0f, m.y - 2.0f); g.strokePath (w, stroke); }
+    // whiskers
+    g.setColour (line.withAlpha (0.4f));
+    for (int sgn : { -1, 1 }) for (int i = 0; i < 2; ++i)
+        g.drawLine (c.x + sgn * R * 0.3f, c.y + R * (0.22f + 0.08f * (float) i), c.x + sgn * R * 1.05f, c.y + R * (0.12f + 0.16f * (float) i), 1.0f);
+    // the sound: one thin ring that grows out of it while it sings
+    const float ph = std::fmod (time * 0.8f, 1.0f);
+    g.setColour (fur.withAlpha (0.5f * level * (1.0f - ph)));
+    g.drawEllipse (Rectangle<float> (R * (2.4f + ph), R * (2.0f + ph)).withCentre (c), 1.0f);
 }
 
 //==============================================================================
@@ -151,13 +102,16 @@ MeowCatEditor::MeowCatEditor (MeowCatProcessor& p) : processor (p)
     };
     for (auto& t : ts)
     {
-        t.s->setColours (furDark, fur);
+        t.s->setColours (cream.withAlpha (0.25f), fur);
         t.s->getSlider().setTooltip (t.tip);
         addAndMakeVisible (*t.s);
     }
     keys.setLowestVisibleKey (48);
     keys.setColour (MidiKeyboardComponent::keyDownOverlayColourId, fur.withAlpha (0.75f));
     keys.setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, fur.withAlpha (0.25f));
+    keys.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xff1c1c20));
+    keys.setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff3a3a40));
+    keys.setColour (MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff111113));
     addAndMakeVisible (keys);
     setSize (designW, designH);
     startTimerHz (30);
@@ -167,18 +121,10 @@ MeowCatEditor::~MeowCatEditor() { stopTimer(); }
 
 void MeowCatEditor::paint (Graphics& g)
 {
-    const auto b = getLocalBounds().toFloat();
-    g.setGradientFill (ColourGradient (sky, b.getCentreX(), 0.0f, skyLow, b.getCentreX(), b.getBottom(), false));
-    g.fillAll();
-    // a moon in the window
-    g.setColour (cream.withAlpha (0.08f)); g.fillEllipse (720, 90, 120, 120);
-    g.setColour (cream.withAlpha (0.18f)); g.fillEllipse (745, 115, 70, 70);
-    g.setColour (fur);
-    g.setFont (cat::displayFont (28.0f));
-    g.drawText ("MEOW-CAT", 36, 20, 300, 36, Justification::centredLeft);
-    g.setColour (dim);
-    g.setFont (cat::catFont (11.0f));
-    g.drawText ("every key is a cat  -  play a melody, or click the cat to pet it", 38, 54, 520, 16, Justification::centredLeft);
+    g.fillAll (Colour (0xff111113));
+    g.setColour (cream.withAlpha (0.85f)); g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 18.0f, Font::plain));
+    g.drawText ("meow-cat", 36, 24, 300, 24, Justification::centredLeft);
+    g.setColour (fur); g.fillEllipse (36.0f, 54.0f, 6.0f, 6.0f);
 }
 
 void MeowCatEditor::resized()

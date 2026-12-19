@@ -7,34 +7,11 @@ namespace
 constexpr int designW = 900, designH = 620;
 const Colour patina (0xff3f5a52), patinaDark (0xff22332e), rustC (0xffb8572a), rustLight (0xffd9874f), brass (0xffc9a45a),
              cream (0xffefe3c8), ink (0xff1b1712), lamp (0xffffd27a);
-
-void drawGear (Graphics& g, Point<float> c, float r, int teeth, float angle, Colour col)
-{
-    Path p;
-    for (int i = 0; i < teeth * 2; ++i)
-    {
-        const float a0 = angle + MathConstants<float>::twoPi * (float) i / (float) (teeth * 2);
-        const float a1 = angle + MathConstants<float>::twoPi * (float) (i + 1) / (float) (teeth * 2);
-        const float rr = i % 2 == 0 ? r : r * 0.82f;
-        if (i == 0) p.startNewSubPath (c.getPointOnCircumference (rr, a0));
-        p.lineTo (c.getPointOnCircumference (rr, a0)); p.lineTo (c.getPointOnCircumference (rr, a1));
-    }
-    p.closeSubPath();
-    g.setColour (col); g.fillPath (p);
-    g.setColour (col.darker (0.4f)); g.strokePath (p, PathStrokeType (1.5f));
-    g.setColour (patinaDark); g.fillEllipse (Rectangle<float> (r * 0.5f, r * 0.5f).withCentre (c));
-    for (int k = 0; k < 4; ++k)   // spokes
-    {
-        const float a = angle + MathConstants<float>::halfPi * (float) k;
-        g.setColour (col.darker (0.25f));
-        g.drawLine (Line<float> (c.getPointOnCircumference (r * 0.25f, a), c.getPointOnCircumference (r * 0.72f, a)), 3.0f);
-    }
-}
 }
 
 Workshop::Workshop (RustCatProcessor& p) : processor (p)
 {
-    setTooltip ("Click the tin cat and it plays you a little tune.");
+    setTooltip ("Click the gear and the machine plays you a little tune.");
 }
 
 void Workshop::tick()
@@ -59,70 +36,32 @@ void Workshop::timerCallback()
 
 void Workshop::paint (Graphics& g)
 {
+    // minimal: one gear drawn in a thin line, turning while it plays, and a line that wobbles with the machine
     const auto b = getLocalBounds().toFloat();
-    // patina sheet metal with rivets and rust stains
-    g.setGradientFill (ColourGradient (patina, 0, 0, patinaDark, 0, b.getHeight(), false)); g.fillRect (b);
-    Random r (7);
-    for (int i = 0; i < 14; ++i)
+    const Point<float> c (b.getCentreX(), b.getCentreY() - 20.0f);
+    const float a = processor.engine.gear.load() * MathConstants<float>::twoPi, r = 80.0f;
+    Path p;
+    const int teeth = 12;
+    for (int i = 0; i < teeth * 2; ++i)
     {
-        g.setColour (rustC.withAlpha (0.12f + 0.12f * r.nextFloat()));
-        const float x = r.nextFloat() * b.getWidth(), y = r.nextFloat() * b.getHeight(), w = 30 + 90 * r.nextFloat();
-        g.fillEllipse (x, y, w, w * (0.3f + 0.5f * r.nextFloat()));
+        const float a0 = a + MathConstants<float>::twoPi * (float) i / (float) (teeth * 2), a1 = a + MathConstants<float>::twoPi * (float) (i + 1) / (float) (teeth * 2);
+        const float rr = i % 2 == 0 ? r : r * 0.86f;
+        if (i == 0) p.startNewSubPath (c.getPointOnCircumference (rr, a0));
+        p.lineTo (c.getPointOnCircumference (rr, a0)); p.lineTo (c.getPointOnCircumference (rr, a1));
     }
-    g.setColour (Colours::black.withAlpha (0.25f));
-    for (float y : { 14.0f, b.getHeight() - 14.0f })
-        for (float x = 18.0f; x < b.getWidth(); x += 60.0f)
-        {
-            g.fillEllipse (x - 4, y - 4, 8, 8);
-            g.setColour (cream.withAlpha (0.25f)); g.fillEllipse (x - 2.5f, y - 3, 3, 3); g.setColour (Colours::black.withAlpha (0.25f));
-        }
-    // gears: they turn while it plays (and creep when it does not)
-    const float a = processor.engine.gear.load() * MathConstants<float>::twoPi;
-    drawGear (g, { 120.0f, 150.0f }, 70.0f, 14, a, brass);
-    drawGear (g, { 215.0f, 92.0f }, 42.0f, 9, -a * 14.0f / 9.0f + 0.2f, rustLight);
-    drawGear (g, { 230.0f, 215.0f }, 36.0f, 8, -a * 14.0f / 8.0f, brass.darker (0.2f));
-
-    // the tin robot cat
-    const float cx = b.getCentreX() + 40.0f, cy = b.getCentreY() + 10.0f;
-    const float bob = level * 4.0f * std::sin (time * 9.0f);
-    g.setColour (Colour (0xff9aa3a0)); g.fillRoundedRectangle (cx - 60, cy, 120, 90, 14);              // body
-    g.setColour (Colour (0xff7b8481));
-    for (int i = 0; i < 3; ++i) g.fillRoundedRectangle (cx - 40 + 30 * (float) i, cy + 50, 18, 26, 4);  // a little grille
-    const float hy = cy - 66 + bob;
-    Path head; head.addRoundedRectangle (cx - 54, hy, 108, 72, 20);
-    head.addTriangle (cx - 50, hy + 14, cx - 40, hy - 26, cx - 14, hy + 4);
-    head.addTriangle (cx + 50, hy + 14, cx + 40, hy - 26, cx + 14, hy + 4);
-    g.setColour (Colour (0xffb7bfbb)); g.fillPath (head);
-    g.setColour (Colours::black.withAlpha (0.3f)); g.strokePath (head, PathStrokeType (2.0f));
-    // rivets on the head
-    g.setColour (Colour (0xff7b8481)); for (float rx : { -42.0f, 42.0f }) g.fillEllipse (cx + rx - 3, hy + 56, 6, 6);
-    // eyes: two little lamps
-    for (int sgn : { -1, 1 })
+    p.closeSubPath();
+    g.setColour (rustLight.withAlpha (0.35f + 0.65f * level)); g.strokePath (p, PathStrokeType (1.5f));
+    g.drawEllipse (Rectangle<float> (r * 0.5f, r * 0.5f).withCentre (c), 1.5f);
+    // the wobble: a thin line under it that sways with the rust and swells with the sound
+    Path w;
+    const float y0 = b.getBottom() - 46.0f, x0 = b.getCentreX() - 200.0f;
+    for (int i = 0; i <= 100; ++i)
     {
-        g.setColour (ink); g.fillEllipse (cx + sgn * 22.0f - 12, hy + 22, 24, 24);
-        g.setColour (lamp.withAlpha (0.35f + 0.65f * blink)); g.fillEllipse (cx + sgn * 22.0f - 7, hy + 27, 14, 14);
+        const float x = x0 + 4.0f * (float) i;
+        const float y = y0 + std::sin ((float) i * 0.18f + time * 3.0f) * (2.0f + 26.0f * std::abs (wob) + 12.0f * level);
+        if (i == 0) w.startNewSubPath (x, y); else w.lineTo (x, y);
     }
-    // antenna with a light that blinks to the music
-    g.setColour (Colour (0xff7b8481)); g.drawLine (cx, hy, cx + 6 * std::sin (time * 2.0f), hy - 34, 3.0f);
-    g.setColour (rustC.brighter (blink)); g.fillEllipse (cx + 6 * std::sin (time * 2.0f) - 7, hy - 46, 14, 14);
-    // whiskers made of wire
-    g.setColour (ink.withAlpha (0.6f));
-    for (int sgn : { -1, 1 }) for (int i = 0; i < 2; ++i) g.drawLine (cx + sgn * 30.0f, hy + 52 + 6 * (float) i, cx + sgn * 76.0f, hy + 46 + 12 * (float) i, 1.5f);
-
-    // the wobble gauge
-    const Point<float> gc (b.getRight() - 120.0f, 150.0f);
-    g.setColour (cream); g.fillEllipse (Rectangle<float> (130, 130).withCentre (gc));
-    g.setColour (brass); g.drawEllipse (Rectangle<float> (130, 130).withCentre (gc), 6.0f);
-    g.setColour (ink.withAlpha (0.6f));
-    for (int i = -4; i <= 4; ++i)
-    {
-        const float an = -MathConstants<float>::pi * 0.5f + (float) i * 0.22f;   // ticks across the top
-        g.drawLine (Line<float> (gc.getPointOnCircumference (52, an + MathConstants<float>::halfPi), gc.getPointOnCircumference (60, an + MathConstants<float>::halfPi)), 1.5f);
-    }
-    g.setFont (cat::catFont (11.0f)); g.drawText ("WOBBLE", Rectangle<float> (gc.x - 40, gc.y + 18, 80, 14), Justification::centred);
-    const float needle = jlimit (-1.0f, 1.0f, wob) * 0.9f;
-    g.setColour (rustC); g.drawLine (Line<float> (gc, gc.getPointOnCircumference (52.0f, needle)), 3.0f);
-    g.setColour (ink); g.fillEllipse (Rectangle<float> (10, 10).withCentre (gc));
+    g.setColour (cream.withAlpha (0.35f)); g.strokePath (w, PathStrokeType (1.2f));
 }
 
 //==============================================================================
@@ -142,9 +81,12 @@ RustCatEditor::RustCatEditor (RustCatProcessor& p) : processor (p)
         { &room, "ROOM: a small tin room .. a big old hall" },
         { &output, "OUTPUT: the level" },
     };
-    for (auto& t : ts) { t.s->setColours (rustC, rustLight); t.s->getSlider().setTooltip (t.tip); addAndMakeVisible (*t.s); }
+    for (auto& t : ts) { t.s->setColours (cream.withAlpha (0.25f), rustLight); t.s->getSlider().setTooltip (t.tip); addAndMakeVisible (*t.s); }
     keys.setLowestVisibleKey (48);
     keys.setColour (MidiKeyboardComponent::keyDownOverlayColourId, rustLight.withAlpha (0.75f));
+    keys.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xff1c1c20));
+    keys.setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff3a3a40));
+    keys.setColour (MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff111113));
     addAndMakeVisible (keys);
     setSize (designW, designH);
     startTimerHz (30);
@@ -154,11 +96,10 @@ RustCatEditor::~RustCatEditor() { stopTimer(); }
 
 void RustCatEditor::paint (Graphics& g)
 {
-    g.fillAll (Colour (0xff171310));
-    g.setColour (rustLight); g.setFont (cat::displayFont (28.0f));
-    g.drawText ("RUST-CAT", 36, 16, 300, 36, Justification::centredLeft);
-    g.setColour (cream.withAlpha (0.55f)); g.setFont (cat::catFont (11.0f));
-    g.drawText ("little old machines that play music", 38, 48, 520, 16, Justification::centredLeft);
+    g.fillAll (Colour (0xff111113));
+    g.setColour (cream.withAlpha (0.85f)); g.setFont (FontOptions (Font::getDefaultMonospacedFontName(), 18.0f, Font::plain));
+    g.drawText ("rust-cat", 36, 24, 300, 24, Justification::centredLeft);
+    g.setColour (rustLight); g.fillEllipse (36.0f, 54.0f, 6.0f, 6.0f);
 }
 
 void RustCatEditor::resized()

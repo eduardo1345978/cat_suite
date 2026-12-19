@@ -5,8 +5,7 @@
 #include "CatWidgets.h"
 #include "PresetBar.h"
 
-/** The workshop: riveted patina metal, gears that turn while it plays, a tin robot cat whose antenna lights up,
-    and a gauge whose needle shows how much the old machine wobbles. Click the cat: it plays a little phrase. */
+/** One thin gear that turns while it plays, and a line that wobbles with the machine. Click it: it plays a little tune. */
 class Workshop : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
 {
 public:
