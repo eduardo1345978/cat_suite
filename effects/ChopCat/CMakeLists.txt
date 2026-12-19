@@ -16,3 +16,11 @@ cat_add_fx_plugin(ChopCat
         Source/ChopEngine.cpp
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp)
+
+# GateCat lives inside this Cat as its second mode (Shared/Source/MergedCat.h)
+set(_guest ${CMAKE_CURRENT_SOURCE_DIR}/../GateCat)
+cat_plugin_targets(_merged ChopCat)
+foreach(_t IN LISTS _merged)
+    target_sources(${_t} PRIVATE ${_guest}/Source/GateEngine.cpp ${_guest}/Source/PluginProcessor.cpp ${_guest}/Source/PluginEditor.cpp)
+endforeach()
+set_source_files_properties(${_guest}/Source/GateEngine.cpp ${_guest}/Source/PluginProcessor.cpp ${_guest}/Source/PluginEditor.cpp PROPERTIES COMPILE_DEFINITIONS CAT_AS_GUEST)

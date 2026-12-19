@@ -151,6 +151,30 @@ int main (int argc, char** argv)
             }
     }
     // (after DEMO_PROP, because loading a state resets every knob)
+    // DEMO_MERGED=1: a two-in-one Cat (Shared/Source/MergedCat.h) switches its second section on
+    if (SystemStats::getEnvironmentVariable ("DEMO_MERGED", "") == "1")
+    {
+        MemoryBlock mb; p->getStateInformation (mb);
+        const auto* d = static_cast<const uint8*> (mb.getData());
+        bool done = false;
+        if (mb.getSize() > 8 && ByteOrder::littleEndianInt (d) == 0x21324356)
+            if (auto outer = parseXML (String::fromUTF8 ((const char*) d + 8, (int) jmin ((size_t) ByteOrder::littleEndianInt (d + 4), mb.getSize() - 8))))
+                if (auto* comp = outer->getChildByName ("IComponent"))
+                {
+                    MemoryBlock inner; inner.fromBase64Encoding (comp->getAllSubText().trim());
+                    auto text = inner.toString();
+                    if (text.startsWith ("CATMERGE"))
+                    {
+                        text = text.replaceFirstOccurrenceOf ("on=\"0\"", "on=\"1\"");
+                        MemoryBlock out (text.toRawUTF8(), text.getNumBytesAsUTF8());
+                        comp->deleteAllTextElements(); comp->addTextElement (out.toBase64Encoding());
+                        MemoryBlock all; AudioProcessor::copyXmlToBinary (*outer, all);
+                        p->setStateInformation (all.getData(), (int) all.getSize());
+                        done = true; std::cout << "merged: second Cat on\n";
+                    }
+                }
+        if (! done) std::cout << "DEMO_MERGED: not a two-in-one Cat\n";
+    }
     for (auto kv : StringArray::fromTokens (SystemStats::getEnvironmentVariable ("DEMO_SET", ""), ",", ""))
         if (auto* q = findParam (kv.upToFirstOccurrenceOf ("=", false, false).trim())) q->setValueNotifyingHost (kv.fromFirstOccurrenceOf ("=", false, false).getFloatValue());
     { // silence whatever the warm-up started, so the demo begins clean

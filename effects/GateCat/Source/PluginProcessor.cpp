@@ -181,8 +181,10 @@ AudioProcessorEditor* GateCatProcessor::createEditor()
 }
 
 #ifndef GATE_CHECK
+#ifndef CAT_AS_GUEST   // (inside another Cat this file is a guest, not a plug-in)
 AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return cat::makePlugin<GateCatProcessor>();
 }
+#endif
 #endif

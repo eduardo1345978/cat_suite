@@ -21,3 +21,12 @@ cat_add_fx_plugin(EchoCat
         Source/EchoEngine.cpp
         Source/PluginProcessor.cpp
         Source/PluginEditor.cpp)
+
+# Molten lives inside this Cat as its second mode (Shared/Source/MergedCat.h)
+set(_guest ${CMAKE_CURRENT_SOURCE_DIR}/../Molten)
+cat_plugin_targets(_merged EchoCat)
+foreach(_t IN LISTS _merged)
+    target_sources(${_t} PRIVATE ${_guest}/Source/MoltenEngine.cpp ${_guest}/Source/LavaSim.cpp ${_guest}/Source/PluginProcessor.cpp ${_guest}/Source/PluginEditor.cpp)
+    target_link_libraries(${_t} PRIVATE juce::juce_dsp)
+endforeach()
+set_source_files_properties(${_guest}/Source/MoltenEngine.cpp ${_guest}/Source/LavaSim.cpp ${_guest}/Source/PluginProcessor.cpp ${_guest}/Source/PluginEditor.cpp PROPERTIES COMPILE_DEFINITIONS CAT_AS_GUEST)

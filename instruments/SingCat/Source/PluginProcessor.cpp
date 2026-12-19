@@ -1,6 +1,8 @@
 #include "ProEditor.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "../../TalkCat/Source/PluginProcessor.h"
+#include "../../TalkCat/Source/PluginEditor.h"
 #include "ScaledEditor.h"
 #include "Surprise.h"
 
@@ -294,6 +296,14 @@ SingCatProcessor::SingCatProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
+    slot.guest = std::make_unique<TalkCatProcessor>();
+    slot.order = cat::GuestSlot::Layered;
+    // the lead sings the choir's words: whenever Sing-Cat's lyrics change, the lead gets them too
+    slot.onSync = [this]
+    {
+        const auto words = getLyricsText();
+        if (words != leadWords) { leadWords = words; static_cast<TalkCatProcessor*> (slot.guest.get())->setLiveLyrics (words); }
+    };
     {
         cat::LinkClient::Caps caps;
         caps.receiveChords = true;
@@ -322,6 +332,7 @@ bool SingCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void SingCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    slot.prepare (*this, sampleRate, samplesPerBlock);
     hostSync.prepare (sampleRate);
     engine.setSettings (readSettings());
     engine.prepare (sampleRate, samplesPerBlock);
@@ -449,7 +460,7 @@ void SingCatProcessor::handleMidi (const juce::MidiMessage& m)
     }
 }
 
-void SingCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void SingCatProcessor::hostProcess (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     presetManager.linkClient->processInput (midi, buffer.getNumSamples());     // Cat Link: Chord-Cat's chord
@@ -594,7 +605,7 @@ void SingCatProcessor::resetStage()
 }
 
 //==============================================================================
-void SingCatProcessor::getStateInformation (juce::MemoryBlock& destData)
+void SingCatProcessor::hostGetState (juce::MemoryBlock& destData)
 {
     juce::ValueTree root ("SINGCAT");
     root.setProperty ("preset", currentPreset.load(), nullptr);
@@ -617,7 +628,7 @@ void SingCatProcessor::getStateInformation (juce::MemoryBlock& destData)
         copyXmlToBinary (*xml, destData);
 }
 
-void SingCatProcessor::setStateInformation (const void* data, int sizeInBytes)
+void SingCatProcessor::hostSetState (const void* data, int sizeInBytes)
 {
     auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr) return;
@@ -662,10 +673,39 @@ void SingCatProcessor::setStateInformation (const void* data, int sizeInBytes)
 
 juce::AudioProcessorEditor* SingCatProcessor::createEditor()
 {
-    return new cat::ScaledEditor (*this, std::make_unique<SingCatEditor> (*this), "Sing-Cat");
+    return new cat::ScaledEditor (*this, std::make_unique<cat::IntegratedEditor> (slot, std::make_unique<SingCatEditor> (*this),
+        std::make_unique<TalkCatEditor> (*static_cast<TalkCatProcessor*> (slot.guest.get())), static_cast<TalkCatProcessor*> (slot.guest.get())->apvts,
+        std::vector<cat::IntegratedEditor::Control> {
+            { "volume", "LEAD", "LEAD: the solo singer's level against the choir" },
+            { "style", "style", "STYLE: how the lead sings" },
+            { "size", "VOICE", "VOICE SIZE: a child .. a big man" },
+            { "cat", "CAT", "CAT: how much of a cat the lead is" },
+            { "vibDepth", "VIBRATO", "VIBRATO: how much the lead's voice waves" },
+            { "breath", "BREATH", "BREATH: air in the lead's voice" } },
+        "LEAD SINGER", "LEAD SINGER (was Talk-Cat): one solo voice that sings the same notes and words in front of the choir - OPEN for its score and lyrics", juce::Colour (0xff7fe3c8)), "Sing-Cat");
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return cat::makePlugin<SingCatProcessor>();
+}
+
+void SingCatProcessor::getStateInformation (juce::MemoryBlock& dest)
+{
+    if (slot.onSync) slot.onSync();   // the lead's words are saved as the choir's
+    juce::MemoryBlock own;
+    hostGetState (own);
+    slot.save (dest, own);
+}
+
+void SingCatProcessor::setStateInformation (const void* data, int size)
+{
+    slot.load (data, size, [this] (const void* d, int n) { hostSetState (d, n); });
+    if (slot.onSync) slot.onSync();
+}
+
+void SingCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    // the TalkCat section plays together with this Cat (layered) when it is on
+    slot.run (*this, buffer, midi, [this] (juce::AudioBuffer<float>& b, juce::MidiBuffer& m) { hostProcess (b, m); });
 }

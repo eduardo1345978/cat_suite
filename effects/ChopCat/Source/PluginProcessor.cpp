@@ -1,6 +1,8 @@
 #include "ProEditor.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "../../GateCat/Source/PluginProcessor.h"
+#include "../../GateCat/Source/PluginEditor.h"
 #include "ScaledEditor.h"
 #include <map>
 
@@ -158,6 +160,8 @@ ChopCatProcessor::ChopCatProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", AudioChannelSet::stereo(), true).withOutput ("Output", AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "ChopCat", createLayout())
 {
+    slot.guest = std::make_unique<GateCatProcessor>();
+    slot.order = cat::GuestSlot::After;
     applyPreset (1);
 }
 
@@ -170,6 +174,7 @@ bool ChopCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void ChopCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    slot.prepare (*this, sampleRate, samplesPerBlock);
     engine.prepare (sampleRate, samplesPerBlock);
     limiter.prepare (sampleRate);
 }
@@ -185,7 +190,7 @@ chop::Settings ChopCatProcessor::settings() const
     return s;
 }
 
-void ChopCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
+void ChopCatProcessor::hostProcess (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     modWheel.process (midi);
     ScopedNoDenormals noDenormals;
@@ -205,7 +210,7 @@ void ChopCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     else limiter.process (buffer.getWritePointer (0), buffer.getWritePointer (0), buffer.getNumSamples());
 }
 
-void ChopCatProcessor::getStateInformation (MemoryBlock& dest)
+void ChopCatProcessor::hostGetState (MemoryBlock& dest)
 {
     auto state = apvts.copyState();
     state.setProperty ("preset", currentPreset.load(), nullptr);
@@ -213,7 +218,7 @@ void ChopCatProcessor::getStateInformation (MemoryBlock& dest)
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
-void ChopCatProcessor::setStateInformation (const void* data, int size)
+void ChopCatProcessor::hostSetState (const void* data, int size)
 {
     if (auto xml = getXmlFromBinary (data, size); xml != nullptr && xml->hasTagName (apvts.state.getType()))
     {
@@ -228,7 +233,16 @@ void ChopCatProcessor::setStateInformation (const void* data, int size)
 
 AudioProcessorEditor* ChopCatProcessor::createEditor()
 {
-    return new cat::ScaledEditor (*this, std::make_unique<ChopCatEditor> (*this), "Chop-Cat");
+    return new cat::ScaledEditor (*this, std::make_unique<cat::IntegratedEditor> (slot, std::make_unique<ChopCatEditor> (*this),
+        std::make_unique<GateCatEditor> (*static_cast<GateCatProcessor*> (slot.guest.get())), static_cast<GateCatProcessor*> (slot.guest.get())->apvts,
+        std::vector<cat::IntegratedEditor::Control> {
+            { "steps", "pattern", "STEPS: the rhythm pattern" },
+            { "rate", "RATE", "RATE: how fast the steps go" },
+            { "swing", "SWING", "SWING: lazy off-beats" },
+            { "depth", "DEPTH", "DEPTH: how far the gaps close" },
+            { "filter", "FILTER", "FILTER: each step can also close a filter" },
+            { "mix", "MIX", "MIX: gated against dry" } },
+        "GATE", "GATE (was Gate-Cat): chops the sound into a 16-step rhythm AFTER the glitches - OPEN to draw the steps", juce::Colour (0xffffd23f)), "Chop-Cat");
 }
 
 #ifndef CHOP_CHECK
@@ -237,3 +251,21 @@ AudioProcessor* JUCE_CALLTYPE createPluginFilter()
     return cat::makePlugin<ChopCatProcessor>();
 }
 #endif
+
+void ChopCatProcessor::getStateInformation (juce::MemoryBlock& dest)
+{
+    juce::MemoryBlock own;
+    hostGetState (own);
+    slot.save (dest, own);
+}
+
+void ChopCatProcessor::setStateInformation (const void* data, int size)
+{
+    slot.load (data, size, [this] (const void* d, int n) { hostSetState (d, n); });
+}
+
+void ChopCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    // the GateCat section plays together with this Cat (after) when it is on
+    slot.run (*this, buffer, midi, [this] (juce::AudioBuffer<float>& b, juce::MidiBuffer& m) { hostProcess (b, m); });
+}

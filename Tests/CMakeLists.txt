@@ -19,17 +19,14 @@ target_compile_definitions(CatSuiteHostTest PRIVATE
     LIFECAT_VST3="$<TARGET_FILE_DIR:LifeCat_VST3>/../../../Life-Cat.vst3"
     BASSCAT_VST3="$<TARGET_FILE_DIR:BassCat_VST3>/../../../Bass-Cat.vst3"
     GLIDECAT_VST3="$<TARGET_FILE_DIR:GlideCat_VST3>/../../../Glide-Cat.vst3"
-    TALKCAT_VST3="$<TARGET_FILE_DIR:TalkCat_VST3>/../../../Talk-Cat.vst3"
     ECHOCAT_VST3="$<TARGET_FILE_DIR:EchoCat_VST3>/../../../Echo-Cat.vst3"
     MICROCAT_VST3="$<TARGET_FILE_DIR:MicroCat_VST3>/../../../Micro-Cat.vst3"
     GLITCHCAT_VST3="$<TARGET_FILE_DIR:GlitchCat_VST3>/../../../Glitch-Cat.vst3"
-    MOLTEN_VST3="$<TARGET_FILE_DIR:Molten_VST3>/../../../Molten.vst3"
     SWARM_VST3="$<TARGET_FILE_DIR:Swarm_VST3>/../../../Swarm.vst3"
     NEGATIVE_VST3="$<TARGET_FILE_DIR:Negative_VST3>/../../../Negative.vst3"
     VORTEX_VST3="$<TARGET_FILE_DIR:Vortex_VST3>/../../../Vortex.vst3"
     CRYPT_VST3="$<TARGET_FILE_DIR:Crypt_VST3>/../../../Crypt.vst3"
     CRYPTFX_VST3="$<TARGET_FILE_DIR:CryptFX_VST3>/../../../Crypt-FX.vst3"
-    GATECAT_VST3="$<TARGET_FILE_DIR:GateCat_VST3>/../../../Gate-Cat.vst3"
     CHOPCAT_VST3="$<TARGET_FILE_DIR:ChopCat_VST3>/../../../Chop-Cat.vst3"
     MASTERCAT_VST3="$<TARGET_FILE_DIR:MasterCat_VST3>/../../../Master-Cat.vst3"
     FATCAT_VST3="$<TARGET_FILE_DIR:FatCat_VST3>/../../../Fat-Cat.vst3"
@@ -40,7 +37,7 @@ target_link_libraries(CatSuiteHostTest PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 
-add_dependencies(CatSuiteHostTest ChordCat_VST3 PattCat_VST3 BendCat_VST3 DrumCat_VST3 OrbitCat_VST3 SingCat_VST3 BassCat_VST3 GlideCat_VST3 TalkCat_VST3 LifeCat_VST3 EchoCat_VST3 MicroCat_VST3 GlitchCat_VST3 Molten_VST3 Swarm_VST3 Negative_VST3 Vortex_VST3 Crypt_VST3 CryptFX_VST3 GateCat_VST3 ChopCat_VST3 MasterCat_VST3 FatCat_VST3 PhaseCat_VST3)
+add_dependencies(CatSuiteHostTest ChordCat_VST3 PattCat_VST3 BendCat_VST3 DrumCat_VST3 OrbitCat_VST3 SingCat_VST3 BassCat_VST3 GlideCat_VST3 LifeCat_VST3 EchoCat_VST3 MicroCat_VST3 GlitchCat_VST3 Swarm_VST3 Negative_VST3 Vortex_VST3 Crypt_VST3 CryptFX_VST3 ChopCat_VST3 MasterCat_VST3 FatCat_VST3 PhaseCat_VST3)
 
 if(CAT_BUILD_RETIRED)
     target_compile_definitions(CatSuiteHostTest PRIVATE
@@ -51,6 +48,17 @@ if(CAT_BUILD_RETIRED)
         PINBALLCAT_VST3="$<TARGET_FILE_DIR:PinballCat_VST3>/../../../Pinball-Cat.vst3")
     add_dependencies(CatSuiteHostTest HumCat_VST3 PolyBoard_VST3 HaloCat_VST3 HeroCat_VST3 PinballCat_VST3)
 endif()
+
+# Cats that became a section of another Cat: tested here only when they are built (CAT_BUILD_RETIRED)
+foreach(_r "TalkCat;TALKCAT;Talk-Cat" "Molten;MOLTEN;Molten" "GateCat;GATECAT;Gate-Cat")
+    list(GET _r 0 _t)
+    list(GET _r 1 _m)
+    list(GET _r 2 _n)
+    if(TARGET ${_t}_VST3)
+        target_compile_definitions(CatSuiteHostTest PRIVATE ${_m}_VST3="$<TARGET_FILE_DIR:${_t}_VST3>/../../../${_n}.vst3")
+        add_dependencies(CatSuiteHostTest ${_t}_VST3)
+    endif()
+endforeach()
 
 if(MSVC)
     target_compile_options(CatSuiteHostTest PRIVATE /utf-8)

@@ -1,6 +1,8 @@
 #include "ProEditor.h"
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "../../Molten/Source/PluginProcessor.h"
+#include "../../Molten/Source/PluginEditor.h"
 
 using namespace echocat;
 
@@ -130,6 +132,8 @@ EchoCatProcessor::EchoCatProcessor()
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout())
 {
+    slot.guest = std::make_unique<MoltenProcessor>();
+    slot.order = cat::GuestSlot::Before;
     for (auto* prm : getParameters())
         if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
             refs[r->getParameterID().toStdString()] = apvts.getRawParameterValue (r->getParameterID());
@@ -230,12 +234,13 @@ bool EchoCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void EchoCatProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    slot.prepare (*this, sampleRate, samplesPerBlock);
     engine.prepare (sampleRate, juce::jmax (32, samplesPerBlock));
     limiter.prepare (sampleRate);
     monoRight.assign ((size_t) juce::jmax (32, samplesPerBlock) * 2, 0.0f);
 }
 
-void EchoCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void EchoCatProcessor::hostProcess (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     modWheel.process (midi);
     juce::ScopedNoDenormals noDenormals;
@@ -283,14 +288,14 @@ void EchoCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 }
 
 //==============================================================================
-void EchoCatProcessor::getStateInformation (juce::MemoryBlock& dest)
+void EchoCatProcessor::hostGetState (juce::MemoryBlock& dest)
 {
     auto state = apvts.copyState();
     state.setProperty ("preset", currentPreset.load(), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
-void EchoCatProcessor::setStateInformation (const void* data, int size)
+void EchoCatProcessor::hostSetState (const void* data, int size)
 {
     auto xml = getXmlFromBinary (data, size);
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
@@ -302,10 +307,37 @@ void EchoCatProcessor::setStateInformation (const void* data, int size)
 
 juce::AudioProcessorEditor* EchoCatProcessor::createEditor()
 {
-    return new cat::ScaledEditor (*this, std::make_unique<EchoCatEditor> (*this), "Echo-Cat");
+    return new cat::ScaledEditor (*this, std::make_unique<cat::IntegratedEditor> (slot, std::make_unique<EchoCatEditor> (*this),
+        std::make_unique<MoltenEditor> (*static_cast<MoltenProcessor*> (slot.guest.get())), static_cast<MoltenProcessor*> (slot.guest.get())->apvts,
+        std::vector<cat::IntegratedEditor::Control> {
+            { "heat", "HEAT", "HEAT: how hot the valves glow - warm dirt" },
+            { "drip", "DRIP", "DRIP: echoes that fall in pitch as they drip" },
+            { "wobble", "WOBBLE", "WOBBLE: tape wow and flutter" },
+            { "body", "BODY", "BODY: low warmth" },
+            { "dripTime", "drip time", "DRIP TIME: how far apart the drips are" },
+            { "mix", "MIX", "MIX: how much of the melted sound" } },
+        "MELT", "MELT (was Molten): warm valve dirt, dripping echoes that fall and tape wobble - BEFORE the echo, so the echoes melt too", juce::Colour (0xffff6a2a)), "Echo-Cat");
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return cat::makePlugin<EchoCatProcessor>();
+}
+
+void EchoCatProcessor::getStateInformation (juce::MemoryBlock& dest)
+{
+    juce::MemoryBlock own;
+    hostGetState (own);
+    slot.save (dest, own);
+}
+
+void EchoCatProcessor::setStateInformation (const void* data, int size)
+{
+    slot.load (data, size, [this] (const void* d, int n) { hostSetState (d, n); });
+}
+
+void EchoCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    // the Molten section plays together with this Cat (before) when it is on
+    slot.run (*this, buffer, midi, [this] (juce::AudioBuffer<float>& b, juce::MidiBuffer& m) { hostProcess (b, m); });
 }

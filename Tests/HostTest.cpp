@@ -2,6 +2,19 @@
 // Loads the built .vst3 bundles (exactly what Cubase loads), feeds MIDI with a
 // 120 BPM 4/4 transport and checks timing, routing, MPE output and note balance.
 
+// Cats that became a section of another Cat (Shared/Source/MergedCat.h) are only built with CAT_BUILD_RETIRED
+#ifndef TALKCAT_VST3
+ #define TALKCAT_VST3 ""
+ #define TALKCAT_RETIRED 1
+#endif
+#ifndef MOLTEN_VST3
+ #define MOLTEN_VST3 ""
+ #define MOLTEN_RETIRED 1
+#endif
+#ifndef GATECAT_VST3
+ #define GATECAT_VST3 ""
+ #define GATECAT_RETIRED 1
+#endif
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <map>
 #include <set>
@@ -970,7 +983,7 @@ void testPresetPrograms()
 {
     std::cout << "\nFactory presets exposed to the host" << std::endl;
     struct P { const char* path; const char* name; int minCount; };
-    for (const auto& pl : { P { BENDCAT_VST3, "Bend-Cat", 25 }, P { DRUMCAT_VST3, "Drum-Cat", 24 }, P { ORBITCAT_VST3, "Orbit-Cat", 32 }, P { SINGCAT_VST3, "Sing-Cat", 48 }, P { BASSCAT_VST3, "Bass-Cat", 24 }, P { GLIDECAT_VST3, "Glide-Cat", 40 }, P { TALKCAT_VST3, "Talk-Cat", 30 }, P { LIFECAT_VST3, "Life-Cat", 27 } })
+    for (const auto& pl : { P { BENDCAT_VST3, "Bend-Cat", 25 }, P { DRUMCAT_VST3, "Drum-Cat", 24 }, P { ORBITCAT_VST3, "Orbit-Cat", 32 }, P { SINGCAT_VST3, "Sing-Cat", 48 }, P { BASSCAT_VST3, "Bass-Cat", 24 }, P { GLIDECAT_VST3, "Glide-Cat", 40 }, P { LIFECAT_VST3, "Life-Cat", 27 } })
     {
         auto plug = loadPlugin (pl.path);
         if (plug == nullptr) { ++failures; continue; }
@@ -1263,6 +1276,9 @@ void testGlideCat()
 
 void testTalkCatSinger()
 {
+#ifdef TALKCAT_RETIRED
+    std::cout << "\nTalk-Cat: retired - it is the LEAD SINGER inside Sing-Cat now" << std::endl; return;
+#endif
     std::cout << "\nTalk-Cat: singer with lyrics (piano roll + live)" << std::endl;
     auto talk = loadPlugin (TALKCAT_VST3);
     if (talk == nullptr) { ++failures; return; }
@@ -1682,6 +1698,9 @@ void pumpMessages (int ms) { juce::MessageManager::getInstance()->runDispatchLoo
 
 void testCatLink2()
 {
+#ifdef TALKCAT_RETIRED
+    std::cout << "\nCat Link 2: skipped (it used Talk-Cat, now inside Sing-Cat)" << std::endl; return;
+#endif
     std::cout << "\nCat Link: key, chords and Life-Cat events between Cats" << std::endl;
     auto chord = loadPlugin (CHORDCAT_VST3), life = loadPlugin (LIFECAT_VST3), talk = loadPlugin (TALKCAT_VST3), drum = loadPlugin (DRUMCAT_VST3);
     if (chord == nullptr || life == nullptr || talk == nullptr || drum == nullptr) { ++failures; return; }
@@ -1860,6 +1879,9 @@ void testGlitchCat()
 /** Molten: loads as a VST3 audio effect, reports its latency, melts a sound without making it louder. */
 void testMolten()
 {
+#ifdef MOLTEN_RETIRED
+    std::cout << "\nMolten: retired - it is the MELT section inside Echo-Cat now" << std::endl; return;
+#endif
     std::cout << "\n== Molten ==" << std::endl;
     auto fx = loadPlugin (MOLTEN_VST3);
     if (fx == nullptr) { ++failures; return; }
@@ -1961,6 +1983,9 @@ void testVortex()
 /** Gate-Cat: a stereo effect that chops a steady sound into on / off steps. */
 void testGateCat()
 {
+#ifdef GATECAT_RETIRED
+    std::cout << "\nGate-Cat: retired - it is the GATE section inside Chop-Cat now" << std::endl; return;
+#endif
     std::cout << "\n== Gate-Cat ==" << std::endl;
     auto fx = loadPlugin (GATECAT_VST3);
     if (fx == nullptr) { ++failures; return; }

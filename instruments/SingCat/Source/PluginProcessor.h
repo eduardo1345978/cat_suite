@@ -1,4 +1,5 @@
 #pragma once
+#include "MergedCat.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "ComputerKeyboard.h"
@@ -42,6 +43,11 @@ public:
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock&) override;
+    void hostGetState (juce::MemoryBlock&);
+    void hostSetState (const void*, int);
+    cat::GuestSlot slot;   // the second Cat, now a section of this one
+    void hostProcess (juce::AudioBuffer<float>&, juce::MidiBuffer&);
+    juce::String leadWords;
     void setStateInformation (const void*, int) override;
 
     //==============================================================================
