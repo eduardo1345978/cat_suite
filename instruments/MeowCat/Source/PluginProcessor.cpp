@@ -34,7 +34,7 @@ AudioProcessorValueTreeState::ParameterLayout MeowCatProcessor::createLayout()
 
 const std::vector<MeowCatProcessor::Preset>& MeowCatProcessor::presets()
 {
-    // call: 0 Meow, 1 Mew, 2 Mrrp, 3 Yowl, 4 Purr, 5 Hiss, 6 Random
+    // call: 0 Meow, 1 Mew, 2 Mrrp, 3 Yowl, 4 Purr, 5 Hiss, 6 Chirp, 7 Chatter, 8 Random
     static const std::vector<Preset> list {
         { "Hungry Cat",        {} },
         { "Kitten Choir",      { { "call", 1 }, { "size", 0.1f }, { "choir", 1.0f }, { "room", 0.5f }, { "drama", 0.6f } } },
@@ -44,9 +44,11 @@ const std::vector<MeowCatProcessor::Preset>& MeowCatProcessor::presets()
         { "Angry Hiss",        { { "call", 5 }, { "size", 0.5f }, { "room", 0.2f } } },
         { "Lion Hour",         { { "call", 0 }, { "size", 0.95f }, { "drama", 0.4f }, { "breath", 0.35f }, { "room", 0.45f }, { "length", 1.4f } } },
         { "Cat Orchestra",     { { "call", 0 }, { "size", 0.45f }, { "choir", 1.0f }, { "room", 0.7f }, { "length", 1.3f } } },
-        { "Random Cats",       { { "call", 6 }, { "choir", 0.35f }, { "room", 0.4f } } },
+        { "Random Cats",       { { "call", 8 }, { "choir", 0.35f }, { "room", 0.4f } } },
         { "Tiny Staccato",     { { "call", 1 }, { "size", 0.05f }, { "length", 0.5f }, { "drama", 0.3f }, { "room", 0.25f } } },
         { "Opera Tom",         { { "call", 3 }, { "size", 0.72f }, { "drama", 1.0f }, { "length", 1.8f }, { "room", 0.8f } } },
+        { "Bird Watcher",      { { "call", 7 }, { "size", 0.4f }, { "drama", 0.6f }, { "room", 0.2f } } },
+        { "Happy Chirps",      { { "call", 6 }, { "size", 0.35f }, { "choir", 0.35f }, { "room", 0.35f } } },
         { "Robot Meow",        { { "call", 0 }, { "drama", 0.0f }, { "breath", 0.0f }, { "size", 0.5f }, { "room", 0.2f } } },
     };
     return list;
@@ -100,7 +102,8 @@ void MeowCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
     ScopedNoDenormals noDenormals;
     keyboard.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
     buffer.clear();
-    const auto s = settings();
+    auto s = settings();
+    s.bend = bendSemis; s.mod = modWheel;
     // sample-accurate: render up to each note, then start it
     int pos = 0;
     for (const auto meta : midi)
@@ -111,6 +114,9 @@ void MeowCatProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& mid
         if (m.isNoteOn()) engine.noteOn (m.getNoteNumber(), m.getFloatVelocity(), s);
         else if (m.isNoteOff()) engine.noteOff (m.getNoteNumber());
         else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.allOff();
+        else if (m.isPitchWheel()) bendSemis = ((float) m.getPitchWheelValue() - 8192.0f) / 8192.0f * 2.0f;
+        else if (m.isControllerOfType (1)) modWheel = (float) m.getControllerValue() / 127.0f;
+        s.bend = bendSemis; s.mod = modWheel;
     }
     if (pos < buffer.getNumSamples()) engine.process (buffer, pos, buffer.getNumSamples() - pos, s);
     if (buffer.getNumChannels() > 1) limiter.process (buffer.getWritePointer (0), buffer.getWritePointer (1), buffer.getNumSamples());

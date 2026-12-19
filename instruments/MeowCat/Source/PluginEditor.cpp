@@ -138,7 +138,7 @@ MeowCatEditor::MeowCatEditor (MeowCatProcessor& p) : processor (p)
     addAndMakeVisible (presetBar);
     addAndMakeVisible (face);
     addAndMakeVisible (call);
-    call.getCombo().setTooltip ("CALL: what the cat says - Meow (mi-a-u), Mew (short and high), Mrrp (the rolled hello), Yowl (the long night song), Purr (while you hold), Hiss, or Random");
+    call.getCombo().setTooltip ("CALL: what the cat says - Meow (mi-a-u), Mew (short and high), Mrrp (the rolled hello), Yowl (the long night song), Purr (while you hold), Hiss, Chirp (the 'brrp' at birds), Chatter (ek-ek-ek at the window, while you hold), or Random. Pitch wheel bends, mod wheel trembles");
     struct T { cat::LineSlider* s; const char* tip; };
     const T ts[] = {
         { &size, "SIZE: from a tiny kitten (a small mouth: high and squeaky) to a lion (a big, low, growly mouth)" },

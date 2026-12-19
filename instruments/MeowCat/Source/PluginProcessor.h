@@ -55,6 +55,7 @@ private:
     float p (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
     meow::Settings settings() const;
     cat::SafetyLimiter limiter;
+    float bendSemis = 0.0f, modWheel = 0.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MeowCatProcessor)
 };

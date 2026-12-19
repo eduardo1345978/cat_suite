@@ -12,7 +12,7 @@
     SIZE moves all the resonances (a kitten's tiny mouth is high, a lion's big one low) and adds growl. */
 namespace meow
 {
-    enum Call { Meow, Mew, Mrrp, Yowl, Purr, Hiss, RandomCall, numCalls };
+    enum Call { Meow, Mew, Mrrp, Yowl, Purr, Hiss, Chirp, Chatter, RandomCall, numCalls };
     juce::StringArray callNames();
 
     struct Settings
@@ -25,6 +25,8 @@ namespace meow
         float length = 1.0f;     // multiplies every call's length
         float room = 0.3f;
         float outDb = 0.0f;
+        float bend = 0.0f;       // pitch wheel, semitones
+        float mod = 0.0f;        // mod wheel: a nervous vibrato
     };
 
     class Engine
@@ -49,7 +51,7 @@ namespace meow
             int note = -1, call = Meow, delay = 0;
             float baseHz = 440, vel = 1, t = 0, len = 0.7f, rel = 1, size = 0.5f, drama = 0.5f, pan = 0, detune = 1;
             double phase = 0, subPhase = 0;
-            float tilt = 0, noiseLp = 0, purrPh = 0, wander = 0, wanderTarget = 0;
+            float tilt = 0, noiseLp = 0, purrPh = 0, wander = 0, wanderTarget = 0, jit = 0, shim = 1, shimT = 1;
             Svf f[3];
             uint32_t seed = 1;
             float rnd() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return (float) (seed & 0xffffff) / (float) 0x800000 - 1.0f; }

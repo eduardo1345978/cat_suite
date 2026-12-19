@@ -2,7 +2,7 @@
 
 namespace meow
 {
-juce::StringArray callNames() { return { "Meow", "Mew", "Mrrp", "Yowl", "Purr", "Hiss", "Random" }; }
+juce::StringArray callNames() { return { "Meow", "Mew", "Mrrp", "Yowl", "Purr", "Hiss", "Chirp", "Chatter", "Random" }; }
 
 namespace
 {
@@ -11,7 +11,7 @@ namespace
     // the mouth shapes: three resonances (Hz) for a house cat. A cat's mouth is small - about a child's.
     struct Vowel { float f1, f2, f3; };
     const Vowel vI { 360, 2700, 3700 }, vE { 560, 2300, 3400 }, vA { 950, 1750, 3100 }, vO { 620, 1150, 3000 },
-                vU { 420, 900, 2900 }, vR { 480, 1350, 2500 }, vPurr { 300, 800, 2400 }, vHiss { 2900, 5400, 7800 };
+                vU { 420, 900, 2900 }, vR { 480, 1350, 2500 }, vM { 260, 1250, 2400 }, vPurr { 300, 800, 2400 }, vHiss { 2900, 5400, 7800 };
     struct Key { float u; Vowel v; };
 
     Vowel lerp (const Vowel& a, const Vowel& b, float x)
@@ -31,8 +31,10 @@ namespace
         return k[N - 1].v;
     }
     // the vowel path of each call: "mi-a-u" really is the word
-    const Key meowPath[] { { 0.0f, vI }, { 0.22f, vE }, { 0.42f, vA }, { 0.72f, vA }, { 1.0f, vU } };
-    const Key mewPath[]  { { 0.0f, vI }, { 0.5f, vE }, { 1.0f, vI } };
+    // every meow and mew starts with closed lips - the 'm' - then the mouth opens
+    const Key meowPath[] { { 0.0f, vM }, { 0.1f, vI }, { 0.24f, vE }, { 0.42f, vA }, { 0.72f, vA }, { 1.0f, vU } };
+    const Key mewPath[]  { { 0.0f, vM }, { 0.14f, vI }, { 0.5f, vE }, { 1.0f, vI } };
+    const Key chirpPath[] { { 0.0f, vR }, { 0.5f, vE }, { 1.0f, vI } };
     const Key mrrpPath[] { { 0.0f, vR }, { 0.45f, vR }, { 0.7f, vA }, { 1.0f, vO } };
     const Key yowlPath[] { { 0.0f, vU }, { 0.3f, vA }, { 0.6f, vO }, { 0.85f, vA }, { 1.0f, vU } };
 
@@ -44,6 +46,8 @@ namespace
             case Mrrp: return 0.45f;
             case Yowl: return 1.7f;
             case Hiss: return 0.9f;
+            case Chirp: return 0.22f;
+            case Chatter: return 1000.0f;
             case Purr: return 1000.0f;   // until you let go
             default:   return 0.75f;
         }
@@ -89,8 +93,8 @@ void Engine::noteOn (int note, float vel, const Settings& s)
     int call = s.call;
     if (call == RandomCall)
     {
-        static const int pool[] { Meow, Meow, Meow, Mew, Mew, Mrrp, Mrrp, Yowl };
-        call = pool[random.nextInt (8)];
+        static const int pool[] { Meow, Meow, Meow, Mew, Mew, Mrrp, Mrrp, Yowl, Chirp, Chirp };
+        call = pool[random.nextInt (10)];
     }
     lastCall = call;
     const int cats = 1 + juce::roundToInt (s.choir * 3.0f);
@@ -121,6 +125,7 @@ float Engine::render (Voice& v, const Settings& s, float& mouthOut, float& bendO
             st = u < 0.35f ? 3.0f * std::sin (0.5f * pi * u / 0.35f)
                            : 3.0f - 7.5f * std::pow ((u - 0.35f) / 0.65f, 1.6f);
             st *= d * 1.2f;
+            if (u > 0.65f) st += d * 0.7f * std::sin (2.0f * pi * 4.5f * v.t);   // real cats waver at the end
             break;
         case Mew:  st = d * (4.5f * std::sin (pi * 0.5f * juce::jmin (1.0f, u / 0.6f)) - 2.0f * juce::jmax (0.0f, u - 0.6f) / 0.4f); break;
         case Mrrp:
@@ -146,23 +151,42 @@ float Engine::render (Voice& v, const Settings& s, float& mouthOut, float& bendO
             st = -12.0f;                                                          // a purr lives an octave down
             break;
         }
+        case Chirp:   // a quick rolled 'brrp' that jumps up - the sound a cat makes at birds or when it greets you
+            st = d * (-1.0f + 9.0f * std::sqrt (u)) + 4.0f;
+            trill = 0.5f + 0.5f * std::sin (v.purrPh);
+            v.purrPh += 2.0f * pi * 32.0f * dt;
+            break;
+        case Chatter: // 'ek-ek-ek-ek' at the window: short bursts, about 9 a second, while you hold
+        {
+            const float period = 0.11f, ph = std::fmod (v.t, period) / period;
+            trill = ph < 0.42f ? std::sin (pi * ph / 0.42f) : 0.0f;
+            st = 9.0f + d * 2.0f * std::sin (2.0f * pi * 0.7f * v.t);
+            break;
+        }
         default: break;
     }
+    // the player's hands: the pitch wheel, and the mod wheel for a nervous trembling vibrato
+    st += s.bend + s.mod * 0.9f * std::sin (2.0f * pi * 6.5f * v.t);
+    // a living voice never holds still: tiny pitch jitter and loudness shimmer
+    v.jit += 0.002f * (v.rnd() * 0.5f - v.jit * 0.5f);
+    st += v.jit * 2.0f;
+    if (v.rnd() > 0.9985f) v.shimT = 0.88f + 0.12f * (v.rnd() * 0.5f + 0.5f);
+    v.shim += 0.002f * (v.shimT - v.shim);
     bendOut = st;
     const float hz = juce::jlimit (20.0f, (float) sr * 0.45f, v.baseHz * v.detune * std::pow (2.0f, st / 12.0f));
 
     // ---- the envelope: a call swells and fades; a purr and a hiss last while you hold ----
     float env = 1.0f;
     const float att = juce::jmin (1.0f, v.t / (v.call == Hiss ? 0.06f : 0.018f));
-    if (v.call == Purr) env = att;
+    if (v.call == Purr || v.call == Chatter) env = att;
     else if (v.call == Hiss) env = att * (1.0f - 0.35f * u) * (u > 0.85f ? (1.0f - u) / 0.15f : 1.0f);
     else
     {
         env = att * std::pow (std::sin (pi * juce::jlimit (0.0f, 1.0f, 0.12f + 0.88f * u)), 0.55f);
         if (v.call == Yowl) env *= 0.6f + 0.4f * u;                              // a yowl grows
     }
-    if (v.released) { v.rel -= dt / (v.call == Purr || v.call == Hiss ? 0.15f : 0.08f); env *= juce::jmax (0.0f, v.rel); }
-    if (v.call != Purr && v.call != Hiss && u >= 1.0f) v.active = false;
+    if (v.released) { v.rel -= dt / (v.call == Purr || v.call == Hiss || v.call == Chatter ? 0.15f : 0.08f); env *= juce::jmax (0.0f, v.rel); }
+    if (v.call != Purr && v.call != Hiss && v.call != Chatter && u >= 1.0f) v.active = false;
     if (v.call == Hiss && u >= 1.0f) v.active = false;
     if (v.rel <= 0.0f) v.active = false;
 
@@ -201,9 +225,11 @@ float Engine::render (Voice& v, const Settings& s, float& mouthOut, float& bendO
         case Yowl: vw = path (yowlPath, u); break;
         case Purr: vw = vPurr; break;
         case Hiss: vw = vHiss; break;
+        case Chirp: vw = path (chirpPath, u); break;
+        case Chatter: vw = lerp (vE, vA, 0.3f); break;
         default:   vw = path (meowPath, u); break;
     }
-    const float scale = std::pow (1.38f, (0.5f - v.size) * 2.0f);                // kitten: a small mouth, high; lion: big and low
+    const float scale = 1.18f * std::pow (1.38f, (0.5f - v.size) * 2.0f);                // kitten: a small mouth, high; lion: big and low
     const float fs[3] { vw.f1 * scale, vw.f2 * scale, vw.f3 * scale };
     const float bw[3] { 90.0f, 140.0f, 230.0f }, gain[3] { 1.0f, 0.55f, 0.28f };
     float out = 0.0f;
@@ -215,6 +241,8 @@ float Engine::render (Voice& v, const Settings& s, float& mouthOut, float& bendO
         const float g = std::tan (pi * fc * dt);
         out += v.f[i].band (src, g, k) * k * gain[i];
     }
+    if ((v.call == Meow || v.call == Mew) && u < 0.12f) out *= 0.3f + 0.7f * (u / 0.12f);   // the hummed 'm' before the mouth opens
+    out *= v.shim;
     mouthOut = juce::jlimit (0.0f, 1.0f, (vw.f1 - 360.0f) / 590.0f);
 
     v.t += dt;
