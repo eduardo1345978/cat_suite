@@ -51,7 +51,7 @@ void BarSlider::paint (juce::Graphics& g)
     g.fillRoundedRectangle (r, 4.0f);
     g.setColour (Colours::textDim);
     g.setFont (catFont (12.5f));
-    g.drawText (captionText, r.withWidth ((float) captionW).withTrimmedLeft (6.0f), juce::Justification::centredLeft);
+    g.drawFittedText (captionText, r.withWidth ((float) captionW).withTrimmedLeft (6.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.6f);
 }
 
 LineSlider::LineSlider (APVTS& state, const juce::String& paramID, const juce::String& caption, MidiLearnManager* learn,
@@ -74,10 +74,14 @@ void LineSlider::paint (juce::Graphics& g)
     auto r = getLocalBounds().toFloat();
     auto bar = r.removeFromBottom (juce::jmin (12.0f, r.getHeight() * 0.4f)).withSizeKeepingCentre (r.getWidth(), 4.0f);
     g.setFont (catFont (12.5f));
+    // the value takes the room it needs (never more than half), the caption gets the rest - they never draw over each other
+    const auto valueText = slider.getTextFromValue (slider.getValue());
+    const float valueW = juce::jmin (r.getWidth() * 0.5f, juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), valueText) + 4.0f);
+    auto valueArea = r.removeFromRight (valueW);
     g.setColour (Colours::text.withAlpha (0.85f));
-    g.drawText (captionText, r, juce::Justification::centredLeft);
+    g.drawFittedText (captionText, r.withTrimmedRight (6.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.6f);
     g.setColour (to);
-    g.drawText (slider.getTextFromValue (slider.getValue()), r, juce::Justification::centredRight);
+    g.drawFittedText (valueText, valueArea.toNearestInt(), juce::Justification::centredRight, 1, 0.6f);
 
     g.setColour (juce::Colours::white.withAlpha (0.12f));
     g.fillRoundedRectangle (bar, 2.0f);
@@ -118,7 +122,7 @@ void ParamCombo::paint (juce::Graphics& g)
     {
         g.setColour (Colours::textDim);
         g.setFont (catFont (12.5f));
-        g.drawText (captionText, getLocalBounds().withWidth (captionW), juce::Justification::centredLeft);
+        g.drawFittedText (captionText, getLocalBounds().withWidth (captionW), juce::Justification::centredLeft, 1, 0.6f);
     }
 }
 
@@ -181,7 +185,7 @@ void Stepper::paint (juce::Graphics& g)
     {
         const float cw = captionW >= 0 ? (float) captionW : area.getWidth() * 0.42f;
         g.setColour (Colours::textDim);
-        g.drawText (captionText, area.removeFromLeft (cw), juce::Justification::centredLeft);
+        g.drawFittedText (captionText, area.removeFromLeft (cw).toNearestInt(), juce::Justification::centredLeft, 1, 0.6f);
     }
 
     auto left = area.removeFromLeft (14.0f);

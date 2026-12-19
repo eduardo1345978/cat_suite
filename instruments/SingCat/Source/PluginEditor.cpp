@@ -1085,9 +1085,9 @@ void SingCatEditor::paint (juce::Graphics& g)
         g.drawRoundedRectangle (sign.reduced (1.0f), 8.0f, 2.0f);
         g.setFont (cat::displayFont (30.0f).withExtraKerningFactor (0.15f));
         g.setColour (red.withAlpha (0.45f));
-        g.drawText ("ON AIR", sign.translated (0.0f, 1.0f).expanded (1.0f), juce::Justification::centred);
+        g.drawFittedText ("ON AIR", sign.translated (0.0f, 1.0f).expanded (1.0f).toNearestInt(), juce::Justification::centred, 1, 0.5f);   // fits whatever font the system gives
         g.setColour (juce::Colour (0xffff6676));
-        g.drawText ("ON AIR", sign, juce::Justification::centred);
+        g.drawFittedText ("ON AIR", sign.reduced (6.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.5f);
         g.setColour (juce::Colour (0xff8c93ae));
         g.setFont (cat::catFont (10.0f, true).withExtraKerningFactor (0.3f));
         g.drawText ("SING-CAT", juce::Rectangle<float> (136.0f, 12.0f, 80.0f, 32.0f), juce::Justification::centredLeft);
@@ -1125,8 +1125,8 @@ void SingCatEditor::resized()
         auto top = r.removeFromTop (40);
         auto logo = top.removeFromLeft (250);
         catView.setBounds (logo.removeFromRight (40).expanded (0, 6));
-        row (top, { juce::FlexItem().withFlex (1.0f), item (*presetStepper, 330), juce::FlexItem().withFlex (1.0f),
-                    item (mode, 150), item (*singers, 112), item (surpriseControls, 122) });
+        row (top, { juce::FlexItem().withFlex (1.0f), item (*presetStepper, 310), juce::FlexItem().withFlex (1.0f),
+                    item (mode, 140), item (*singers, 140), item (surpriseControls, 122) });
     }
     r.removeFromTop (8);
 

@@ -262,6 +262,11 @@ FxCatEditor::FxCatEditor (FxCatProcessor& p) : processor (p)
     keys.setOctaveForMiddleC (4);
     keys.setKeyWidth (22.0f);
     keys.setLowestVisibleKey (36);
+    // dark keys, like the rest of the screen (a white keyboard glares under a dark panel)
+    keys.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xff202026));
+    keys.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff3c3c44));
+    keys.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff111114));
+    keys.setColour (juce::MidiKeyboardComponent::textLabelColourId, juce::Colour (0xff8a8a94));
     addAndMakeVisible (keys);
 
     setSize (W, H);

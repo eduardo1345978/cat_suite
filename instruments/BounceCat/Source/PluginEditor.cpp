@@ -117,6 +117,9 @@ BounceCatEditor::BounceCatEditor (BounceCatProcessor& p) : processor (p)
     for (auto& t : ts) { t.s->setColours (accent.darker (0.3f), accent); t.s->getSlider().setTooltip (t.tip); addAndMakeVisible (*t.s); }
     keys.setLowestVisibleKey (36);
     keys.setColour (MidiKeyboardComponent::keyDownOverlayColourId, accent.withAlpha (0.7f));
+    keys.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xff1c1c20));
+    keys.setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff3a3a40));
+    keys.setColour (MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff111113));
     addAndMakeVisible (keys);
     setSize (designW, designH);
     startTimerHz (60);

@@ -418,7 +418,7 @@ void CatLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, boo
     if (b.isColourSpecified (juce::TextButton::textColourOnId)) onText = b.findColour (juce::TextButton::textColourOnId);
     const auto colour = b.getToggleState() ? onText : b.findColour (juce::TextButton::textColourOffId);
     g.setColour (colour.withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.4f));
-    g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (4, 2), juce::Justification::centred, 1, 0.8f);
+    g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (3, 2), juce::Justification::centred, 1, 0.6f);   // squeeze a long word rather than cut it ("Afrobe...")
 }
 
 juce::Font CatLookAndFeel::getTextButtonFont (juce::TextButton&, int h)

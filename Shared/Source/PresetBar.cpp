@@ -221,7 +221,7 @@ void PresetBar::resized()
 void PresetBar::timerCallback()
 {
     auto n = manager.currentName();
-    if (n.isEmpty()) n = "-";
+    if (n.isEmpty()) n = "init";   // nothing chosen yet: the starting sound, not a lonely dash
     if (manager.favouritesOnly) n = juce::String::fromUTF8 ("\xe2\x98\x85 ") + n;
     if (n != shownName)
     {
