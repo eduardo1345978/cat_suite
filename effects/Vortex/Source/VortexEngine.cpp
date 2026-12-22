@@ -65,6 +65,8 @@ void Engine::prepare (double sampleRate, int)
     fbMask = fbSize - 1;
     for (auto& r : fbRing) r.assign ((size_t) fbSize, 0.0f);
 
+    bassA = (float) (1.0 - std::exp (-MathConstants<double>::twoPi * 150.0 / sr));
+    bassLp1 = {}; bassLp2 = {};
     for (auto* s : { &mixS, &outS, &genS, &fbS, &widthS, &focusS }) s->reset (sr, 0.05);
     reset();
 }
@@ -286,11 +288,30 @@ void Engine::process (AudioBuffer<float>& buffer, const Settings& s)
             g[1] *= 0.16f * gen;
         }
 
+        float ys[2] {};
         for (int ch = 0; ch < chans; ++ch)
         {
             float y = wet[ch] * wetGain + g[chans == 1 ? 0 : ch];
             if (useLp) { lp[(size_t) ch] += lpA * (y - lp[(size_t) ch]); y = lp[(size_t) ch]; }
             if (useHp) { hpState[(size_t) ch] += hpA * (y - hpState[(size_t) ch]); y -= hpState[(size_t) ch]; }
+            ys[ch] = y;
+        }
+        if (chans == 2)
+        {
+            // bass stays in the middle: the wide copies read the right side later, which made the low end
+            // cancel itself in mono (club, phone). Below ~150 Hz both sides get the same (their average).
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                bassLp1[(size_t) ch] += bassA * (ys[ch] - bassLp1[(size_t) ch]);
+                bassLp2[(size_t) ch] += bassA * (bassLp1[(size_t) ch] - bassLp2[(size_t) ch]);
+            }
+            const float bassMid = 0.5f * (bassLp2[0] + bassLp2[1]);
+            ys[0] += bassMid - bassLp2[0];
+            ys[1] += bassMid - bassLp2[1];
+        }
+        for (int ch = 0; ch < chans; ++ch)
+        {
+            const float y = ys[ch];
             const float out = (x[ch] * (1.0f - mix) + y * mix) * outG;
             peakOut = jmax (peakOut, std::abs (out));
             buffer.setSample (ch, i, out);

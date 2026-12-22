@@ -224,7 +224,7 @@ void PhaseCatEditor::resized()
     playButton.setBounds (top.removeFromRight (110));
     top.removeFromRight (10);
     channel.setBounds (top.removeFromRight (120));
-    infoArea = getLocalBounds().removeFromBottom (22).reduced (16, 0);
+    infoArea = getLocalBounds().removeFromBottom (22).reduced (16, 0).withTrimmedLeft (110);   // the zoom buttons sit bottom-left
     r.removeFromBottom (18);
     r.removeFromTop (12);
 

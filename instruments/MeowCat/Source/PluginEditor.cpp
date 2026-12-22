@@ -110,6 +110,8 @@ MeowCatEditor::MeowCatEditor (MeowCatProcessor& p) : processor (p)
     keys.setColour (MidiKeyboardComponent::keyDownOverlayColourId, fur.withAlpha (0.75f));
     keys.setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, fur.withAlpha (0.25f));
     keys.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xff1c1c20));
+    keys.setColour (MidiKeyboardComponent::upDownButtonBackgroundColourId, Colour (0xff1a1a20));
+    keys.setColour (MidiKeyboardComponent::upDownButtonArrowColourId, Colour (0xff8a8a94));
     keys.setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff3a3a40));
     keys.setColour (MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff111113));
     addAndMakeVisible (keys);

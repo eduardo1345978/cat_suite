@@ -147,6 +147,8 @@ DriftCatEditor::DriftCatEditor (DriftCatProcessor& p) : processor (p)
     keys.setKeyWidth (22.0f);
     keys.setLowestVisibleKey (36);
     // dark keys, like the rest of the screen (a white keyboard glares under a dark panel)
+    keys.setColour (juce::MidiKeyboardComponent::upDownButtonBackgroundColourId, juce::Colour (0xff1a1a20));
+    keys.setColour (juce::MidiKeyboardComponent::upDownButtonArrowColourId, juce::Colour (0xff8a8a94));
     keys.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xff202026));
     keys.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff3c3c44));
     keys.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff111114));

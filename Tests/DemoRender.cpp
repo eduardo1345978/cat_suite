@@ -327,6 +327,7 @@ int main (int argc, char** argv)
     mix.applyGainRamp (0, total - (int) sr, (int) sr, 1.0f, 0.0f);     // the last second (works for any DEMO_SECONDS)
     mix.applyGainRamp (1, total - (int) sr, (int) sr, 1.0f, 0.0f);
     const float peak = mix.getMagnitude (0, total);
+    std::cout << "RAWPEAK " << juce::Decibels::gainToDecibels (peak) << "\n";
     if (peak > 1.0e-4f) mix.applyGain (0.89f / peak);
     out.deleteFile();
     WavAudioFormat wav;

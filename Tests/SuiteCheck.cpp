@@ -173,7 +173,7 @@ int main (int argc, char** argv)
             if (bad) note (res, true, "automating every parameter makes NaN/inf");
         }
         std::cout << "\n== " << res.name << (synth ? " (instrument)" : "") << ": " << progs << " presets, "
-                  << res.problems << " problem(s), " << res.warnings << " warning(s), worst CPU " << String (worstCpu, 1) << " %\n";
+                  << res.problems << " problem(s), " << res.warnings << " warning(s), worst CPU " << String (worstCpu, 1) << " % (" << worstCpuName << ")\n";
         for (auto& s : res.notes) std::cout << "   " << s << "\n";
         totalProblems += res.problems;
         std::cout.flush();

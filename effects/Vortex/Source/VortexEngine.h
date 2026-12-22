@@ -97,6 +97,8 @@ private:
 
     // tone, auto gain
     std::array<float, 2> lp {}, hpState {};
+    std::array<float, 2> bassLp1 {}, bassLp2 {};   // the low end, kept mono
+    float bassA = 0.02f;
     double inPow = 0.0, wetPow = 0.0;
     float wetGain = 1.0f;
 

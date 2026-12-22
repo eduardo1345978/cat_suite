@@ -118,6 +118,8 @@ BounceCatEditor::BounceCatEditor (BounceCatProcessor& p) : processor (p)
     keys.setLowestVisibleKey (36);
     keys.setColour (MidiKeyboardComponent::keyDownOverlayColourId, accent.withAlpha (0.7f));
     keys.setColour (MidiKeyboardComponent::whiteNoteColourId, Colour (0xff1c1c20));
+    keys.setColour (MidiKeyboardComponent::upDownButtonBackgroundColourId, Colour (0xff1a1a20));
+    keys.setColour (MidiKeyboardComponent::upDownButtonArrowColourId, Colour (0xff8a8a94));
     keys.setColour (MidiKeyboardComponent::blackNoteColourId, Colour (0xff3a3a40));
     keys.setColour (MidiKeyboardComponent::keySeparatorLineColourId, Colour (0xff111113));
     addAndMakeVisible (keys);

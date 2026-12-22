@@ -846,6 +846,13 @@ FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
     keys.setLowestVisibleKey (36);
     keys.setColour (MidiKeyboardComponent::keyDownOverlayColourId, orange);
     keys.setColour (MidiKeyboardComponent::mouseOverKeyOverlayColourId, orange.withAlpha (0.3f));
+    // dark keys, like the rest of the screen
+    keys.setColour (juce::MidiKeyboardComponent::upDownButtonBackgroundColourId, juce::Colour (0xff1a1a20));
+    keys.setColour (juce::MidiKeyboardComponent::upDownButtonArrowColourId, juce::Colour (0xff8a8a94));
+    keys.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xff202026));
+    keys.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff3c3c44));
+    keys.setColour (juce::MidiKeyboardComponent::keySeparatorLineColourId, juce::Colour (0xff111114));
+    keys.setColour (juce::MidiKeyboardComponent::textLabelColourId, juce::Colour (0xff8a8a94));
     addAndMakeVisible (keys);
     resized();
     showFilter (false);

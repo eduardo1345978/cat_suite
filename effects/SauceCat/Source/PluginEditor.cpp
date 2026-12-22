@@ -45,6 +45,31 @@ void SauceKnob::paint (Graphics& g)
     g.setColour (sauceRed.interpolatedWith (ink, 0.25f * glow));
     g.drawLine ({ base, tip }, 5.0f);
 
+    // the range around the knob: a faint track and the amount of sauce in red (it glows with the music)
+    const float ar = r + size * 0.06f;
+    Path track, amount;
+    track.addCentredArc (c.x, c.y, ar, ar, 0.0f, startAngle, endAngle, true);
+    g.setColour (faint);
+    g.strokePath (track, PathStrokeType (2.0f, PathStrokeType::curved, PathStrokeType::rounded));
+    if (v > 0.001f)
+    {
+        amount.addCentredArc (c.x, c.y, ar, ar, 0.0f, startAngle, angle, true);
+        g.setColour (sauceRed.withAlpha (0.25f + 0.35f * glow));
+        g.strokePath (amount, PathStrokeType (7.0f, PathStrokeType::curved, PathStrokeType::rounded));
+        g.setColour (sauceRed);
+        g.strokePath (amount, PathStrokeType (3.0f, PathStrokeType::curved, PathStrokeType::rounded));
+    }
+
+    // what it is and how much: the name on top, the amount in the middle
+    g.setColour (ink.withAlpha (0.55f));
+    g.setFont (FontOptions (size * 0.045f).withStyle ("Bold"));
+    g.drawText ("S A U C E - C A T", Rectangle<float> (b.getX(), c.y - r - size * 0.135f, b.getWidth(), size * 0.05f), Justification::centred);
+    g.setColour (ink);
+    g.setFont (FontOptions (size * 0.11f));
+    g.drawText (String (roundToInt (v * 100.0f)) + "%", Rectangle<float> (r * 0.85f, size * 0.12f).withCentre (c.translated (0.0f, r * 0.05f)), Justification::centred);
+    g.setColour (ink.withAlpha (0.4f));
+    g.setFont (FontOptions (size * 0.04f));
+    g.drawText ("drag up for more", Rectangle<float> (b.getX(), c.y + r + size * 0.07f, b.getWidth(), size * 0.05f), Justification::centred);
 }
 
 void SauceKnob::mouseDown (const MouseEvent&) { startValue = sauce.getValue(); dragging = false; }
