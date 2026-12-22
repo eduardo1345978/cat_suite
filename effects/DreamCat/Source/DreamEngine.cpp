@@ -42,7 +42,7 @@ void Engine::analyseGrain (int g)
     float prev = 0.5f * (m[s0] + m2[s0]);
     for (int i = 0; i < grainLen; ++i)
     {
-        const float x = 0.5f * (m[s0 + i] + m2[s0 + i]);
+        const double x = 0.5f * (m[s0 + i] + m2[s0 + i]);
         const bool cross = (x >= 0) != (prev >= 0);
         sq += x * x; zc += cross;
         if (i < q) { hs += x * x; hz += cross; }
