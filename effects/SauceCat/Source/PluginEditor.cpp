@@ -5,7 +5,7 @@ using namespace juce;
 
 namespace
 {
-constexpr int designW = 300, designH = 300;
+constexpr int designW = 300, designH = 336, rowH = 36;
 const Colour bg (0xff0e0b0a), ink (0xfff3e6d8), faint (0xff3a302b), sauceRed (0xffe0442f);
 constexpr float startAngle = MathConstants<float>::pi * 1.25f, endAngle = MathConstants<float>::pi * 2.75f;
 }
@@ -105,9 +105,54 @@ void SauceKnob::mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w)
 }
 
 //==============================================================================
+RecipeRow::RecipeRow (SauceCatProcessor& p) : processor (p), recipe (*p.apvts.getParameter ("recipe")),
+    names (sauce::recipeNames()), hints (sauce::recipeHints())
+{
+    setMouseCursor (MouseCursor::PointingHandCursor);
+}
+
+int RecipeRow::current() const { return roundToInt (recipe.convertFrom0to1 (recipe.getValue())); }
+
+int RecipeRow::indexAt (float x) const
+{
+    return jlimit (0, names.size() - 1, (int) (x / ((float) getWidth() / (float) names.size())));
+}
+
+void RecipeRow::paint (Graphics& g)
+{
+    const int n = names.size(), cur = current();
+    const float w = (float) getWidth() / (float) n;
+    g.setFont (FontOptions (12.0f).withStyle ("Bold"));
+    for (int i = 0; i < n; ++i)
+    {
+        auto r = Rectangle<float> (w * (float) i, 0.0f, w, (float) getHeight());
+        g.setColour (i == cur ? sauceRed : ink.withAlpha (i == hover ? 0.75f : 0.4f));
+        g.drawFittedText (names[i].toLowerCase(), r.toNearestInt(), Justification::centred, 1, 0.7f);
+        if (i == cur) g.fillRect (r.getCentreX() - 8.0f, r.getBottom() - 7.0f, 16.0f, 2.0f);
+    }
+}
+
+void RecipeRow::mouseMove (const MouseEvent& e)
+{
+    hover = indexAt ((float) e.x);
+    setTooltip (hints[hover]);
+    repaint();
+}
+
+void RecipeRow::mouseDown (const MouseEvent& e)
+{
+    const int i = indexAt ((float) e.x);
+    recipe.beginChangeGesture();
+    recipe.setValueNotifyingHost (recipe.convertTo0to1 ((float) i));
+    recipe.endChangeGesture();
+    repaint();
+}
+
+//==============================================================================
 SauceCatEditor::SauceCatEditor (SauceCatProcessor& p) : processor (p)
 {
     addAndMakeVisible (knob);
+    addAndMakeVisible (recipes);
     setSize (designW, designH);
     startTimerHz (30);
 }
@@ -121,7 +166,9 @@ void SauceCatEditor::paint (Graphics& g)
 
 void SauceCatEditor::resized()
 {
-    knob.setBounds (getLocalBounds());
+    auto r = getLocalBounds();
+    recipes.setBounds (r.removeFromBottom (rowH).reduced (10, 0));
+    knob.setBounds (r);
 }
 
 void SauceCatEditor::timerCallback()
@@ -130,4 +177,5 @@ void SauceCatEditor::timerCallback()
     const float dt = lastTick == 0 ? 1.0f / 30.0f : jlimit (0.005f, 0.1f, (float) (now - lastTick) / 1000.0f);
     lastTick = now;
     knob.tick (dt);
+    if (recipes.current() != lastRecipe) { lastRecipe = recipes.current(); recipes.repaint(); }   // a preset or the host changed it
 }

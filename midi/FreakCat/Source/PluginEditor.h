@@ -21,8 +21,10 @@ public:
 
 private:
     void timerCallback() override;
-    struct Section { juce::String title; juce::Rectangle<int> r; };
+    struct Section { juce::String title; juce::Rectangle<int> r; juce::Colour colour; };
     std::vector<Section> sections;
+    void tintKnobs();
+    float lastModTargets = -1.0f;
     FreakCatProcessor& processor;
     FreakLaf laf;
     cat::PresetBar presetBar { processor.presetManager, "" };

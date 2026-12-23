@@ -1,3 +1,4 @@
+#include <set>
 #include "PluginEditor.h"
 #include <complex>
 
@@ -754,6 +755,12 @@ FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
     browser.onClose = [this] { browser.setVisible (false); oled.refresh(); };
     if (SystemStats::getEnvironmentVariable ("FAT_SHOW_BROWSER", {}).isNotEmpty()) { browser.refresh(); browser.setVisible (true); }   // for the docs screenshot
     addAndMakeVisible (undoButton);
+    simpleButton.setClickingTogglesState (false);
+    simpleButton.setColour (TextButton::buttonColourId, body2);
+    simpleButton.setColour (TextButton::textColourOffId, amber);
+    simpleButton.setTooltip ("SIMPLE: only the big knobs (macros, filter, envelope, effects). FULL: every control of the synth.");
+    simpleButton.onClick = [this] { setSimple (! simple); };
+    addAndMakeVisible (simpleButton);
 
     for (auto w : { String ("a"), String ("b") })
     {
@@ -856,6 +863,7 @@ FatCatEditor::FatCatEditor (FatCatProcessor& p) : processor (p)
     addAndMakeVisible (keys);
     resized();
     showFilter (false);
+    if ((bool) processor.apvts.state.getProperty ("simpleUi", false)) setSimple (true);
     browser.toFront (false);   // the browser lies over everything when it is open
     oled.refresh();
     startTimerHz (30);
@@ -897,6 +905,35 @@ void FatCatEditor::showFilter (bool two)
     for (auto id : { "f2Type", "f2Route", "f2Cutoff", "f2Reso" }) if (auto* c = byId[id]) c->setVisible (two);
     f1Tab.setToggleState (! two, dontSendNotification);
     f2Tab.setToggleState (two, dontSendNotification);
+}
+
+void FatCatEditor::setSimple (bool on)
+{
+    if (on == simple) return;
+    simple = on;
+    if (on)
+    {
+        // what stays on the simple page; everything else hides (and comes back exactly as it was)
+        std::set<Component*> keep { &presetBar, &browseButton, &spicyButton, &meter, &randomButton, &undoButton, &simpleButton,
+                                    &keys, &strip, &oled, &ampView, &filterView, &xy, &diceButton, &setA, &setB, &morphOnButton, &browser };
+        for (auto& b : categoryButtons) keep.insert (&b);
+        for (auto id : { "macroBright", "macroFat", "macroMotion", "macroSpace", "morph", "fType", "cutoff", "reso", "fDrive", "envAmt",
+                         "aA", "aD", "aS", "aR", "chorus", "delay", "reverb", "width", "output", "spice", "chord", "scale", "scaleRoot", "xyXDest", "xyYDest" })
+            if (auto* c = byId[id]) keep.insert (c);
+        showFilter (false);
+        for (auto* c : getChildren())
+            if (c->isVisible() && keep.count (c) == 0) { c->setVisible (false); hiddenBySimple.add (c); }
+    }
+    else
+    {
+        for (auto* c : hiddenBySimple) c->setVisible (true);
+        hiddenBySimple.clear();
+        showFilter (filterTwo);
+    }
+    simpleButton.setButtonText (on ? "FULL" : "SIMPLE");
+    processor.apvts.state.setProperty ("simpleUi", on, nullptr);
+    resized();
+    repaint();
 }
 
 void FatCatEditor::timerCallback()
@@ -950,7 +987,7 @@ void FatCatEditor::paint (Graphics& g)
         const auto names = fat::oscKnobNames (roundToInt (processor.apvts.getRawParameterValue (w + "Type")->load()));
         int i = 0;
         for (auto id : { "Wave", "Timbre", "Shape" })
-            if (auto* c = byId[w + id]) g.drawText (names[i++], c->getBounds().translated (0, -13).withHeight (12).expanded (14, 0), Justification::centred);
+            if (auto* c = byId[w + id]; c != nullptr && c->isVisible()) g.drawText (names[i++], c->getBounds().translated (0, -13).withHeight (12).expanded (14, 0), Justification::centred);
     }
 }
 
@@ -974,6 +1011,61 @@ void FatCatEditor::resized()
     meter.setBounds (1132, 17, 34, 16);
     randomButton.setBounds (1170, 10, 80, 30);
     undoButton.setBounds (1254, 10, 56, 30);
+
+    simpleButton.setBounds (160, 12, 90, 26);
+    if (simple)
+    {
+        oled.setBounds (12, 52, 560, 250);
+        {
+            auto r = panel ("MACROS", 580, 52, 728, 250);
+            r.removeFromTop (10);
+            const int kw = r.getWidth() / 4;
+            for (auto id : { "macroBright", "macroFat", "macroMotion", "macroSpace" }) place (id, r.removeFromLeft (kw).reduced (16, 0));
+        }
+        {
+            auto r = panel ("FILTER", 12, 310, 420, 250);
+            place ("fType", r.removeFromTop (24).withWidth (170));
+            r.removeFromTop (6);
+            filterView.setBounds (r.removeFromTop (66));
+            r.removeFromTop (8);
+            const int kw = r.getWidth() / 4;
+            for (auto id : { "cutoff", "reso", "fDrive", "envAmt" }) place (id, r.removeFromLeft (kw).reduced (3, 0));
+        }
+        {
+            auto r = panel ("AMP ENVELOPE", 440, 310, 440, 250);
+            ampView.setBounds (r.removeFromTop (96));
+            r.removeFromTop (8);
+            const int kw = r.getWidth() / 4;
+            for (auto id : { "aA", "aD", "aS", "aR" }) place (id, r.removeFromLeft (kw).reduced (3, 0));
+        }
+        {
+            auto r = panel ("EFFECTS", 888, 310, 420, 250);
+            r.removeFromTop (6);
+            for (auto id : { "chorus", "delay", "reverb", "width", "output" }) { place (id, r.removeFromTop (32)); r.removeFromTop (8); }
+        }
+        {
+            auto r = panel ("MORPH", 12, 568, 300, 248);
+            auto col = r.removeFromLeft (76);
+            setA.setBounds (col.removeFromTop (34).reduced (0, 3)); setB.setBounds (col.removeFromTop (34).reduced (0, 3)); morphOnButton.setBounds (col.removeFromTop (34).reduced (0, 3));
+            place ("morph", r.withTrimmedLeft (8));
+        }
+        {
+            auto r = panel ("PLAY", 320, 568, 988, 248);
+            auto left = r.removeFromLeft (250);
+            left.removeFromTop (6);
+            place ("chord", left.removeFromTop (26)); left.removeFromTop (10);
+            auto sc = left.removeFromTop (26); place ("scaleRoot", sc.removeFromRight (56)); place ("scale", sc.withTrimmedRight (4)); left.removeFromTop (10);
+            auto xyRow = left.removeFromTop (26); place ("xyXDest", xyRow.removeFromLeft (xyRow.getWidth() / 2).withTrimmedRight (2)); place ("xyYDest", xyRow.withTrimmedLeft (2)); left.removeFromTop (10);
+            diceButton.setBounds (left.removeFromTop (28).withWidth (100));
+            place ("spice", r.removeFromLeft (150).reduced (10, 0));
+            r.removeFromLeft (10);
+            xy.setBounds (r.reduced (0, 2));
+        }
+        strip.setBounds (12, 824, 120, 66);
+        keys.setBounds (140, 824, 1168, 66);
+        keys.setKeyWidth (1168.0f / 36.0f);
+        return;
+    }
 
     // row 1: OSC A | screen | OSC B | MIX
     for (auto w : { String ("a"), String ("b") })

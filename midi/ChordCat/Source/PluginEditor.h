@@ -246,6 +246,10 @@ private:
 
     // Toolbar
     juce::TextButton padsViewButton { "Pads" }, rollViewButton { "Roll" };
+    // SIMPLE: just the pads, the key and the keyboard (no browser, toolbar or edit tabs)
+    juce::TextButton simpleButton { "Simple" };
+    bool simple = false;
+    void setSimple (bool on);
     juce::TextButton generateButton { "Generate" };
     cat::ParamCombo genreCombo, moodCombo;
     juce::TextButton diceRoot { "Dice Root" }, diceType { "Dice Type" }, diceVoicing { "Dice Voicing" };

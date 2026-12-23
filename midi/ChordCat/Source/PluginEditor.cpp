@@ -1267,7 +1267,12 @@ ChordCatEditor::ChordCatEditor (ChordCatProcessor& p)
     addAndMakeVisible (surpriseControls);
     addAndMakeVisible (bootScreen);   // last: drawn over everything until it fades out
 
+    simpleButton.setTooltip ("Simple: only the pads, the key and the keyboard. Full: browser, generator, edit / perform / strum tabs.");
+    simpleButton.onClick = [this] { setSimple (! simple); };
+    addAndMakeVisible (simpleButton);
+
     setSize (1180, 840);
+    if ((bool) processor.apvts.state.getProperty ("simpleUi", false)) setSimple (true);
 
     refreshFromProcessor();
     startTimerHz (30);
@@ -1297,7 +1302,7 @@ juce::Colour ChordCatEditor::colourForChord (const ChordDefinition& c)
 void ChordCatEditor::paint (juce::Graphics& g)
 {
     cat::paintBackdrop (g, getLocalBounds());
-    cat::CatLookAndFeel::drawLogo (g, juce::Rectangle<float> (242.0f, 6.0f, 170.0f, 32.0f), "CHORD", "-cat");
+    cat::CatLookAndFeel::drawLogo (g, juce::Rectangle<float> (simple ? 10.0f : 242.0f, 6.0f, 170.0f, 32.0f), "CHORD", "-cat");
 }
 
 void ChordCatEditor::setRollView (bool shouldShowRoll)
@@ -1309,9 +1314,51 @@ void ChordCatEditor::setRollView (bool shouldShowRoll)
     rollViewButton.setToggleState (rollVisible, juce::dontSendNotification);
 }
 
+void ChordCatEditor::setSimple (bool on)
+{
+    simple = on;
+    for (auto* c : std::initializer_list<juce::Component*> { &browser, &tabs, &padsViewButton, &rollViewButton, &generateButton, &genreCombo, &moodCombo,
+                                                              &surpriseControls, &diceRoot, &diceType, &diceVoicing })
+        c->setVisible (! on);
+    if (on) setRollView (false);
+    simpleButton.setButtonText (on ? "Full" : "Simple");
+    processor.apvts.state.setProperty ("simpleUi", on, nullptr);
+    resized();
+    repaint();
+}
+
 void ChordCatEditor::resized()
 {
     auto r = getLocalBounds().reduced (8);
+
+    if (simple)
+    {
+        // one big screen of pads: the key on top, the keyboard below
+        auto top = r.removeFromTop (36);
+        auto logoZone = top.removeFromLeft (170);
+        catView.setBounds (logoZone.removeFromRight (44).expanded (0, 5));
+        juce::FlexBox fb;
+        fb.alignItems = juce::FlexBox::AlignItems::center;
+        auto item = [] (juce::Component& c, float w) { return juce::FlexItem (c).withWidth (w).withHeight (28.0f).withMargin ({ 0, 3, 0, 3 }); };
+        fb.items.add (item (keyCombo, 64));
+        fb.items.add (item (scaleCombo, 150));
+        fb.items.add (item (*padsStepper, 110));
+        fb.items.add (juce::FlexItem().withFlex (1.0f));
+        fb.items.add (item (*presetBar, 300));
+        fb.items.add (item (simpleButton, 64));
+        fb.items.add (item (aButton, 32));
+        fb.items.add (item (bButton, 32));
+        fb.items.add (item (dragButton, 96));
+        fb.performLayout (top);
+        r.removeFromTop (10);
+        keyboard.setBounds (r.removeFromBottom (80));
+        r.removeFromBottom (10);
+        padArea.setBounds (r);
+        roll.setBounds (r);
+        layoutPads();
+        bootScreen.setBounds (getLocalBounds());
+        return;
+    }
 
     {
         auto left = r.removeFromLeft (220);
@@ -1333,6 +1380,7 @@ void ChordCatEditor::resized()
         fb.items.add (item (scaleCombo, 150));
         fb.items.add (item (*padsStepper, 110));
         fb.items.add (juce::FlexItem().withFlex (1.0f));
+        fb.items.add (item (simpleButton, 64));
         // (undo / redo now live in the preset bar, for the whole plug-in, like in every Cat)
         fb.items.add (item (aButton, 32));
         fb.items.add (item (bButton, 32));

@@ -35,6 +35,9 @@ ScaledEditor::ScaledEditor (juce::AudioProcessor& p, std::unique_ptr<juce::Compo
             addKeyListener (keyboardBar.get());
             setWantsKeyboardFocus (true);
         }
+    // every Cat gets the same thin footer under its own screen: the Cat Suite badge, size, A / B, bend.
+    // (it used to float over the Cat and covered keys / labels in the bottom-left corner)
+    barHeight += footerHeight;
     const int fullHeight = designHeight + barHeight;
 
     // Read before setting limits: JUCE resizes (and calls resized()) while limits are applied
@@ -52,6 +55,8 @@ ScaledEditor::ScaledEditor (juce::AudioProcessor& p, std::unique_ptr<juce::Compo
     sizeButton.setAlpha (0.55f);
     sizeButton.onClick = [this] { showSizeMenu(); };
     addAndMakeVisible (sizeButton);
+    addAndMakeVisible (badge);
+    badge.setAlpha (0.75f);
     for (auto* b : { &aButton, &bButton })
     {
         b->setAlpha (0.55f);
@@ -215,6 +220,12 @@ ScaledEditor::~ScaledEditor()
 void ScaledEditor::paint (juce::Graphics& g)
 {
     g.fillAll (Colours::background);
+    // the footer: one dark strip with a hairline, the same in every Cat
+    auto foot = getLocalBounds().removeFromBottom (juce::roundToInt ((float) footerHeight * currentScale));
+    g.setColour (juce::Colour (0xff111114));
+    g.fillRect (foot);
+    g.setColour (juce::Colour (0xffff8a3d).withAlpha (0.35f));
+    g.fillRect (foot.removeFromTop (1));
 }
 
 void ScaledEditor::resized()
@@ -222,19 +233,24 @@ void ScaledEditor::resized()
     currentScale = juce::jlimit (minScale, maxScale, (float) getWidth() / (float) designWidth);
     content->setBounds (0, 0, designWidth, designHeight);
     sizeButton.setButtonText (juce::String (juce::roundToInt (currentScale * 100.0f)) + " %");
-    sizeButton.setBounds (2, getHeight() - 18, 44, 16);
+    // the shared corner: the Cat Suite badge, then window size, A / B and pitch bend
+    const int bx = sizeButton.isVisible() ? 0 : -86;
+    const int footPx = juce::roundToInt ((float) footerHeight * currentScale);
+    const int fy = getHeight() - footPx + juce::jmax (0, (footPx - 16) / 2);   // centred in the footer
+    badge.setBounds (4, fy, 70, 16); badge.toFront (false);
+    sizeButton.setBounds (74, fy, 44, 16);
     sizeButton.toFront (false);
-    aButton.setBounds (48, getHeight() - 18, 18, 16); aButton.toFront (false);
-    bButton.setBounds (68, getHeight() - 18, 18, 16); bButton.toFront (false);
+    aButton.setBounds (120 + bx, fy, 18, 16); aButton.toFront (false);
+    bButton.setBounds (140 + bx, fy, 18, 16); bButton.toFront (false);
     if (bendParam != nullptr)
     {
         bendButton.setButtonText ("Bend " + bendParam->getCurrentValueAsText().upToFirstOccurrenceOf (" ", false, false));
-        bendButton.setBounds (88, getHeight() - 18, 52, 16); bendButton.toFront (false);
+        bendButton.setBounds (160, fy, 52, 16); bendButton.toFront (false);
     }
     content->setTransform (juce::AffineTransform::scale (currentScale));
     if (keyboardBar != nullptr)
     {
-        keyboardBar->setBounds (0, designHeight, designWidth, barHeight);
+        keyboardBar->setBounds (0, designHeight, designWidth, barHeight - footerHeight);
         keyboardBar->setTransform (juce::AffineTransform::scale (currentScale));
     }
 }

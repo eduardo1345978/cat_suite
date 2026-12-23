@@ -15,6 +15,37 @@ namespace cat
     corner to resize; the aspect ratio is kept. The chosen scale is remembered per
     plug-in (and combines with Windows display scaling, which JUCE applies on top).
 */
+/** The one thing every Cat shares on screen: a little cat head + CAT SUITE, bottom-left.
+    Each Cat keeps its own look; this says they belong together (like a label on a record). */
+class SuiteBadge : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    SuiteBadge() { setTooltip ("Cat Suite"); }
+    void paint (juce::Graphics& g) override
+    {
+        const auto b = getLocalBounds().toFloat();
+        const auto col = juce::Colour (0xffff8a3d);
+        // the head: a rounded face with two ears
+        const float s = b.getHeight() - 4.0f, x = b.getX() + 2.0f, y = b.getY() + 2.0f;
+        juce::Path head;
+        head.startNewSubPath (x, y + s);
+        head.lineTo (x, y + s * 0.25f);
+        head.lineTo (x + s * 0.28f, y + s * 0.45f);
+        head.lineTo (x + s * 0.72f, y + s * 0.45f);
+        head.lineTo (x + s, y + s * 0.25f);
+        head.lineTo (x + s, y + s);
+        head.closeSubPath();
+        g.setColour (col);
+        g.fillPath (head);
+        g.setColour (juce::Colours::black.withAlpha (0.8f));
+        g.fillEllipse (x + s * 0.24f, y + s * 0.62f, s * 0.14f, s * 0.14f);
+        g.fillEllipse (x + s * 0.62f, y + s * 0.62f, s * 0.14f, s * 0.14f);
+        g.setColour (col.withAlpha (0.85f));
+        g.setFont (juce::FontOptions (9.0f).withStyle ("Bold"));
+        g.drawText ("CAT SUITE", b.withTrimmedLeft (s + 6.0f), juce::Justification::centredLeft);
+    }
+};
+
 class ScaledEditor : public juce::AudioProcessorEditor, private juce::Timer, private juce::KeyListener
 {
 public:
@@ -61,6 +92,7 @@ private:
     std::unique_ptr<juce::Component> content;
     std::unique_ptr<ComputerKeyboardBar> keyboardBar;     // standalone apps only
     int barHeight = 0;
+    static constexpr int footerHeight = 22;   // design pixels, scaled with the window
     juce::String name;
     int designWidth, designHeight;
     float currentScale = 1.0f;
@@ -69,6 +101,7 @@ private:
     void setScale (float scale);
     // A / B: two versions of the whole sound to compare (click the other letter; the first visit copies the current one)
     juce::TextButton aButton { "A" }, bButton { "B" };
+    SuiteBadge badge;
     std::array<juce::MemoryBlock, 2> abSlots;
     int abActive = 0;
     void switchAB (int to);

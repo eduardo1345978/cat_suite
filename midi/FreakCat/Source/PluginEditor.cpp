@@ -13,7 +13,7 @@ namespace
     const Colour accent  (0xffff8a3d);
 }
 
-void FreakLaf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float start, float end, Slider&)
+void FreakLaf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float start, float end, Slider& slider)
 {
     const auto b = Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (4.0f);
     const float r = jmin (b.getWidth(), b.getHeight()) * 0.5f;
@@ -28,8 +28,10 @@ void FreakLaf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float 
         g.drawLine (Line<float> (at (a, r - 1.0f), at (a, r - (i % 5 == 0 ? 5.0f : 3.0f))), 1.0f);
     }
     Path arc; arc.addCentredArc (c.x, c.y, inner + 3.0f, inner + 3.0f, 0, start, ang, true);
-    g.setColour (accent);
-    g.strokePath (arc, PathStrokeType (1.5f, PathStrokeType::curved, PathStrokeType::butt));
+    // each section has its own colour, so the eye finds OSC / FILTER / MOTION at once
+    const Colour col = slider.isColourSpecified (Slider::rotarySliderFillColourId) ? slider.findColour (Slider::rotarySliderFillColourId) : accent;
+    g.setColour (col);
+    g.strokePath (arc, PathStrokeType (2.0f, PathStrokeType::curved, PathStrokeType::butt));
     g.setColour (line.brighter (0.35f));
     g.drawEllipse (Rectangle<float> (inner * 2, inner * 2).withCentre (c), 1.0f);
     g.setColour (text);
@@ -105,7 +107,19 @@ void FreakCatEditor::timerCallback()
     if (processor.lastCc.load() >= 0) s << "to MicroFreak: CC " << processor.lastCc.load() << " = " << processor.lastValue.load() << "   (" << sent << " sent)";
     else s << "nothing sent yet";
     s << "      from MicroFreak: " << (rec > 0 ? String (rec) + " knob moves" + (hearing ? "  (live)" : "") : String ("nothing yet - set this track's MIDI input to the MicroFreak to see its knobs here"));
+    float offs = 0.0f;
+    for (int m = 1; m <= 3; ++m) offs += processor.apvts.getRawParameterValue ("m" + String (m) + "tgt")->load() * (float) (m * 37)
+                                     + (std::abs (processor.apvts.getRawParameterValue ("m" + String (m) + "depth")->load()) < 0.01f ? 0.5f * (float) m : 0.0f);
+    if (offs != lastModTargets) { lastModTargets = offs; repaint(); }
     if (s != status || sent != lastSentCount) { status = s; lastSentCount = sent; repaint (0, 50, W, 22); }
+}
+
+void FreakCatEditor::tintKnobs()
+{
+    for (auto* k : knobs)
+        for (auto& sec : sections)
+            if (sec.r.contains (k->getBounds().getCentre()))
+                k->getSlider().setColour (Slider::rotarySliderFillColourId, sec.colour);
 }
 
 void FreakCatEditor::paint (Graphics& g)
@@ -125,9 +139,25 @@ void FreakCatEditor::paint (Graphics& g)
         g.fillRoundedRectangle (s.r.toFloat(), 8.0f);
         g.setColour (line);
         g.drawRoundedRectangle (s.r.toFloat().reduced (0.5f), 8.0f, 1.0f);
-        g.setColour (dim);
+        g.setColour (s.colour.withAlpha (0.8f));
+        g.fillRect ((float) s.r.getX() + 10.0f, (float) s.r.getY(), (float) s.r.getWidth() - 20.0f, 2.0f);
+        g.setColour (s.colour);
         g.setFont (FontOptions (10.5f, Font::bold).withKerningFactor (0.15f));
         g.drawText (s.title, s.r.reduced (12, 6).withHeight (14), Justification::left);
+    }
+    // a modulator set to Off says what it would do, instead of sitting there dead
+    g.setFont (FontOptions (11.0f));
+    for (int m = 1; m <= 3; ++m)
+    {
+        auto* tgt = byId["m" + String (m) + "tgt"];
+        if (tgt == nullptr) continue;
+        const bool off = processor.apvts.getRawParameterValue ("m" + String (m) + "tgt")->load() < 0.5f;
+        const bool still = std::abs (processor.apvts.getRawParameterValue ("m" + String (m) + "depth")->load()) < 0.01f;
+        const auto name = FreakCatProcessor::modTargetName (roundToInt (processor.apvts.getRawParameterValue ("m" + String (m) + "tgt")->load()));
+        g.setColour (off || still ? dim : Colour (0xff4fd8ff));
+        g.drawText (off ? "off - pick a knob here and it starts to move by itself"
+                        : still ? name + " - turn DEPTH up to make it move" : "moving " + name,
+                    tgt->getBounds().translated (0, 30).withHeight (14).withWidth (460), Justification::left);
     }
 }
 
@@ -140,7 +170,7 @@ void FreakCatEditor::resized()
     auto row = [] (Rectangle<int> r, int n) { return r.getWidth() / n; };
 
     auto osc = Rectangle<int> (16, 80, 560, 160);
-    sections.push_back ({ "OSCILLATOR", osc });
+    sections.push_back ({ "OSCILLATOR", osc, Colour (0xffff8a3d) });
     {
         auto r = osc.reduced (12).withTrimmedTop (18);
         place ("type", r.removeFromLeft (190).withSizeKeepingCentre (190, 32));
@@ -149,35 +179,35 @@ void FreakCatEditor::resized()
         for (auto* id : { "wave", "timbre", "shape" }) place (id, r.removeFromLeft (kw));
     }
     auto fil = Rectangle<int> (588, 80, W - 604, 160);
-    sections.push_back ({ "FILTER", fil });
+    sections.push_back ({ "FILTER", fil, Colour (0xffffc23d) });
     {
         auto r = fil.reduced (12).withTrimmedTop (18);
         const int kw = row (r, 3);
         for (auto* id : { "cutoff", "reso", "fenv" }) place (id, r.removeFromLeft (kw));
     }
     auto env = Rectangle<int> (16, 252, 330, 150);
-    sections.push_back ({ "ENVELOPE", env });
+    sections.push_back ({ "ENVELOPE", env, Colour (0xff9be15d) });
     {
         auto r = env.reduced (12).withTrimmedTop (18);
         const int kw = row (r, 3);
         for (auto* id : { "attack", "decay", "sustain" }) place (id, r.removeFromLeft (kw));
     }
     auto cyc = Rectangle<int> (358, 252, 420, 150);
-    sections.push_back ({ "CYCLING ENVELOPE", cyc });
+    sections.push_back ({ "CYCLING ENVELOPE", cyc, Colour (0xffff5fa2) });
     {
         auto r = cyc.reduced (12).withTrimmedTop (18);
         const int kw = row (r, 4);
         for (auto* id : { "cycrise", "cycfall", "cychold", "cycamt" }) place (id, r.removeFromLeft (kw));
     }
     auto mot = Rectangle<int> (790, 252, W - 806, 150);
-    sections.push_back ({ "MOTION", mot });
+    sections.push_back ({ "MOTION", mot, Colour (0xff4fd8ff) });
     {
         auto r = mot.reduced (12).withTrimmedTop (18);
         const int kw = row (r, 4);
         for (auto* id : { "lfo", "arp", "glide", "spice" }) place (id, r.removeFromLeft (kw));
     }
     auto mor = Rectangle<int> (16, 414, 300, 300);
-    sections.push_back ({ "MORPH", mor });
+    sections.push_back ({ "MORPH", mor, Colour (0xffc792ff) });
     {
         auto r = mor.reduced (12).withTrimmedTop (18);
         auto left = r.removeFromLeft (130);
@@ -187,7 +217,7 @@ void FreakCatEditor::resized()
         place ("morph", r.reduced (6));
     }
     auto mods = Rectangle<int> (328, 414, 640, 300);
-    sections.push_back ({ "MODULATORS", mods });
+    sections.push_back ({ "MODULATORS", mods, Colour (0xff4fd8ff) });
     {
         auto r = mods.reduced (12).withTrimmedTop (18);
         const int rh = r.getHeight() / 3;
@@ -204,11 +234,12 @@ void FreakCatEditor::resized()
         }
     }
     auto mid = Rectangle<int> (980, 414, W - 996, 300);
-    sections.push_back ({ "MIDI", mid });
+    sections.push_back ({ "MIDI", mid, Colour (0xff8a8f9a) });
     {
         auto r = mid.reduced (12).withTrimmedTop (18);
         place ("channel", r.removeFromTop (90));
         thruToggle->setBounds (r.removeFromTop (40).reduced (0, 4));
         sendButton.setBounds (r.removeFromTop (40).reduced (0, 4));
     }
+    tintKnobs();
 }

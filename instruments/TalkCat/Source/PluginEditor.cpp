@@ -1215,10 +1215,16 @@ namespace
             knobs[1]->slider.setTooltip ("Glide time into this note (Global = the PITCH tab setting)");
             knobs[5]->slider.setTooltip ("Length of the consonants of this note (100% = normal)");
 
-            help.setFont (cat::catFont (11.0f));
-            help.setColour (juce::Label::textColourId, C::textDim);
-            help.setJustificationType (juce::Justification::topLeft);
-            help.setText (phonemeHelp().joinIntoString ("\n"), juce::dontSendNotification);
+            help.setMultiLine (true, true);
+            help.setReadOnly (true);
+            help.setScrollbarsShown (true);
+            help.setCaretVisible (false);
+            help.setFont (cat::catFont (12.5f));
+            help.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+            help.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+            help.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+            help.setColour (juce::TextEditor::textColourId, juce::Colour (0xff9fdc95));   // the green of the screen
+            help.setText (phonemeHelp().joinIntoString ("\n"), false);
             addAndMakeVisible (help);
             startTimerHz (10);
             load();
@@ -1365,7 +1371,7 @@ namespace
         juce::TextEditor lyricEd, phonEd;
         juce::ComboBox langBox;
         juce::OwnedArray<NoteKnob> knobs;
-        juce::Label help;
+        juce::TextEditor help;   // the phoneme cheat sheet: wraps and scrolls, so it stays readable
         juce::String info;
         bool loading = false, pendingCommit = false;
         std::vector<int> lastIds;

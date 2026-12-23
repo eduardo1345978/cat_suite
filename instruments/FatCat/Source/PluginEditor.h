@@ -177,6 +177,11 @@ private:
     void loadSample();
     void showFilter (bool two);
     bool filterTwo = false;
+    // SIMPLE: only the big things (macros, filter, envelope, effects, playing) - less to look at
+    juce::TextButton simpleButton { "SIMPLE" };
+    bool simple = false;
+    juce::Array<juce::Component*> hiddenBySimple;
+    void setSimple (bool on);
     XYPad xy { processor };
     PresetBrowser browser { processor };
     OledView oled { processor };

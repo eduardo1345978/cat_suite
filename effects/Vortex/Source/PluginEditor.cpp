@@ -167,7 +167,7 @@ void LadderView::paint (Graphics& g)
     const int modeIndex = roundToInt (processor.apvts.getRawParameterValue ("mode")->load());
     const float focus = processor.apvts.getRawParameterValue ("focus")->load();
     const double pos = processor.engine.screenPos.load();
-    const auto area = b.withTrimmedTop (22.0f).withTrimmedBottom (8.0f);
+    const auto area = b.withTrimmedTop (22.0f).withTrimmedBottom (modeIndex == 1 ? 8.0f : 58.0f);
 
     g.setFont (cat::catFont (10.5f));
     g.setColour (dim);
@@ -200,9 +200,15 @@ void LadderView::paint (Graphics& g)
     // 4 copies on an octave ladder (-2.5 .. +1.5); the line is the sound as it came in
     const float pw = vortex::pitchPower (focus);
     auto yOf = [&] (double o) { return area.getBottom() - (float) ((o - vortex::pitchLow) / vortex::pitchSpan) * area.getHeight(); };
-    g.setColour (dim.withAlpha (0.45f));
-    g.drawLine (area.getX(), yOf (0.0), area.getRight(), yOf (0.0), 1.0f);
-    g.drawText ("0", (int) area.getRight() - 20, (int) yOf (0.0) - 15, 20, 14, Justification::centredRight);
+    // an octave grid, so you can read where each copy is: 0 = your sound as it came in
+    g.setFont (cat::catFont (9.5f));
+    for (int o = (int) std::ceil (vortex::pitchLow); o <= (int) std::floor (vortex::pitchLow + vortex::pitchSpan); ++o)
+    {
+        g.setColour (dim.withAlpha (o == 0 ? 0.6f : 0.18f));
+        g.drawLine (area.getX() + 8.0f, yOf (o), area.getRight(), yOf (o), o == 0 ? 1.2f : 0.8f);
+        g.setColour (dim.withAlpha (o == 0 ? 0.9f : 0.55f));
+        g.drawText (o == 0 ? String ("you") : (o > 0 ? "+" : "") + String (o) + " oct", (int) area.getRight() - 44, (int) yOf (o) - 13, 44, 12, Justification::centredRight);
+    }
     for (int i = 0; i < vortex::pitchLayers; ++i)
     {
         const double o = vortex::layerOctave (i, pos);
@@ -212,6 +218,11 @@ void LadderView::paint (Graphics& g)
         g.setColour (hue ((float) t).withAlpha (0.25f + 0.75f * w));
         g.fillRoundedRectangle (area.getX() + 10.0f, y - 3.0f, 4.0f + w * (area.getWidth() - 14.0f), 6.0f, 3.0f);
     }
+    // what this panel is
+    g.setColour (dim.withAlpha (0.75f));
+    g.setFont (cat::catFont (9.5f));
+    g.drawFittedText ("4 copies of your sound, an octave apart. Long bar = loud.",
+                      b.withTrimmedTop (b.getHeight() - 52.0f).toNearestInt().reduced (8, 0), Justification::bottomLeft, 4, 0.9f);
 }
 
 //==============================================================================
