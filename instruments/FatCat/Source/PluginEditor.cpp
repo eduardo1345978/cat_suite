@@ -7,7 +7,7 @@ using namespace juce;
 namespace
 {
 constexpr int designW = 1320, designH = 898;
-const Colour body (0xff1d1c1f), body2 (0xff2a282d), panelC (0xff242226), edgeC (0xff3b383f), orange (0xffff7a1a), amber (0xffffb347),
+const Colour body (0xff15161a), body2 (0xff1a1b20), panelC (0xff1f2026), edgeC (0xff2b2d34), orange (0xffff7a1a), amber (0xffffb347),
              cream (0xfff1e9dc), dim (0xff9a9298), oledBg (0xff05070a), oledInk (0xff8ff7ff), pinkC (0xffff4f8b), green (0xff7dff8a);
 
 const char* dstShort[] = { "", "PIT", "AWV", "ATM", "ASH", "BTM", "BSH", "CUT", "RES", "AMP", "PAN", "RATE", "DET", "NOI" };
@@ -315,42 +315,25 @@ void TouchStrip::mouseUp (const MouseEvent&) { processor.engine.touch = 0.0f; re
 //==============================================================================
 void FatLaf::drawRotarySlider (Graphics& g, int x, int y, int w, int h, float pos, float start, float end, Slider& sl)
 {
+    // Pigments-like: a thin dark track, the value as a glowing ring in the section colour, a flat disc with a dot
     const auto col = sl.findColour (Slider::rotarySliderFillColourId);
-    const float d = (float) jmin (w, h) - 6.0f;
+    const float d = (float) jmin (w, h) - 4.0f;
     const Point<float> c ((float) x + (float) w * 0.5f, (float) y + (float) h * 0.5f);
-    const float r = d * 0.5f, ang = start + pos * (end - start);
-    // the scale: 11 ticks round the knob
-    for (int i = 0; i <= 10; ++i)
-    {
-        const float a = start + (float) i / 10.0f * (end - start);
-        g.setColour (Colour (0xff57525c));
-        g.drawLine (c.x + std::sin (a) * (r + 1.0f), c.y - std::cos (a) * (r + 1.0f), c.x + std::sin (a) * (r + 3.5f), c.y - std::cos (a) * (r + 3.5f), 1.0f);
-    }
-    // the track and the value arc (from the middle for knobs that go - / +)
+    const float r = d * 0.5f, ang = start + pos * (end - start), ring = r - 2.5f;
     const bool bipolar = sl.getMinimum() < 0.0 && sl.getMaximum() > 0.0;
     const float from = bipolar ? (start + end) * 0.5f : start;
-    Path track; track.addCentredArc (c.x, c.y, r - 2.0f, r - 2.0f, 0, start, end, true);
-    g.setColour (Colour (0xff141316)); g.strokePath (track, PathStrokeType (3.5f, PathStrokeType::curved, PathStrokeType::rounded));
-    Path arc; arc.addCentredArc (c.x, c.y, r - 2.0f, r - 2.0f, 0, jmin (from, ang), jmax (from, ang), true);
-    g.setColour (col.withAlpha (0.3f)); g.strokePath (arc, PathStrokeType (7.0f, PathStrokeType::curved, PathStrokeType::rounded));
-    g.setColour (col); g.strokePath (arc, PathStrokeType (3.5f, PathStrokeType::curved, PathStrokeType::rounded));
-    // the cap: shadow, knurled rim, a slightly lit top
-    const float cr = r - 7.0f;
-    g.setColour (Colours::black.withAlpha (0.5f)); g.fillEllipse (c.x - cr, c.y - cr + 2.0f, cr * 2, cr * 2);
-    g.setGradientFill (ColourGradient (Colour (0xff4a4650), c.x, c.y - cr, Colour (0xff1c1b1f), c.x, c.y + cr, false));
+    Path track; track.addCentredArc (c.x, c.y, ring, ring, 0, start, end, true);
+    g.setColour (Colour (0xff2c2e36)); g.strokePath (track, PathStrokeType (3.0f, PathStrokeType::curved, PathStrokeType::rounded));
+    Path arc; arc.addCentredArc (c.x, c.y, ring, ring, 0, jmin (from, ang), jmax (from, ang), true);
+    g.setColour (col.withAlpha (0.18f)); g.strokePath (arc, PathStrokeType (8.0f, PathStrokeType::curved, PathStrokeType::rounded));
+    g.setColour (col); g.strokePath (arc, PathStrokeType (3.0f, PathStrokeType::curved, PathStrokeType::rounded));
+    const float cr = r - 8.0f;
+    g.setGradientFill (ColourGradient (Colour (0xff34363e), c.x, c.y - cr, Colour (0xff24262c), c.x, c.y + cr, false));
     g.fillEllipse (c.x - cr, c.y - cr, cr * 2, cr * 2);
-    g.setColour (Colour (0xff111013));
-    for (int i = 0; i < 24; ++i)
-    {
-        const float a = (float) i / 24.0f * MathConstants<float>::twoPi;
-        g.drawLine (c.x + std::sin (a) * (cr - 2.0f), c.y - std::cos (a) * (cr - 2.0f), c.x + std::sin (a) * cr, c.y - std::cos (a) * cr, 1.0f);
-    }
-    const float tr = cr * 0.72f;
-    g.setGradientFill (ColourGradient (Colour (0xff3d3a42), c.x, c.y - tr, Colour (0xff262429), c.x, c.y + tr, false));
-    g.fillEllipse (c.x - tr, c.y - tr, tr * 2, tr * 2);
-    // the pointer
-    g.setColour (Colour (0xfff1e9dc));
-    g.drawLine (c.x + std::sin (ang) * cr * 0.25f, c.y - std::cos (ang) * cr * 0.25f, c.x + std::sin (ang) * (cr - 1.5f), c.y - std::cos (ang) * (cr - 1.5f), 2.2f);
+    g.setColour (Colours::white.withAlpha (0.06f)); g.drawEllipse (c.x - cr, c.y - cr, cr * 2, cr * 2, 1.0f);
+    const float pr = cr * 0.68f;
+    g.setColour (sl.isMouseOverOrDragging() ? col : Colour (0xffeceef2));
+    g.fillEllipse (c.x + std::sin (ang) * pr - 2.2f, c.y - std::cos (ang) * pr - 2.2f, 4.4f, 4.4f);
 }
 
 void FatLaf::drawComboBox (Graphics& g, int w, int h, bool, int, int, int, int, ComboBox& box)
@@ -955,11 +938,10 @@ void FatCatEditor::timerCallback()
 
 void FatCatEditor::paint (Graphics& g)
 {
-    g.setGradientFill (ColourGradient (body2, 0, 0, body, 0, (float) designH, false));
-    g.fillAll();
-    // brushed metal
-    Random r (7);
-    for (int y = 0; y < designH; y += 2) { g.setColour (Colours::white.withAlpha (0.006f + r.nextFloat() * 0.01f)); g.drawHorizontalLine (y, 0, (float) designW); }
+    g.fillAll (body);
+    // the top bar, like Arturia's: one dark strip with the name, the preset in the middle, the actions on the right
+    g.setColour (Colour (0xff101114)); g.fillRect (0, 0, designW, 46);
+    g.setColour (edgeC); g.fillRect (0, 46, designW, 1);
     // the top bar: the name
     g.setFont (cat::catFont (30.0f, true));
     g.setColour (orange); g.drawText ("FAT", 16, 6, 70, 36, Justification::centredLeft);
@@ -970,15 +952,12 @@ void FatCatEditor::paint (Graphics& g)
     for (auto& pnl : panels)
     {
         auto pr = pnl.r.toFloat();
-        g.setColour (Colours::black.withAlpha (0.35f)); g.fillRoundedRectangle (pr.translated (0, 2), 7.0f);
-        g.setColour (panelC); g.fillRoundedRectangle (pr, 7.0f);
-        g.setColour (edgeC); g.drawRoundedRectangle (pr.reduced (0.5f), 7.0f, 1.0f);
-        g.setColour (pnl.accent); g.fillRect (pr.getX() + 12.0f, pr.getY() + 9.0f, 3.0f, 12.0f);
-        g.setColour (pnl.accent.withAlpha (0.55f)); g.fillRect (pr.getX() + 7.0f, pr.getY(), pr.getWidth() - 14.0f, 1.5f);
-        g.setColour (Colours::black.withAlpha (0.25f)); g.drawHorizontalLine ((int) pr.getY() + 28, pr.getX() + 8.0f, pr.getRight() - 8.0f);
-        g.setColour (cream); g.setFont (cat::catFont (12.5f, true));
-        g.drawText (pnl.title, pr.getX() + 20.0f, pr.getY() + 6.0f, 200.0f, 18.0f, Justification::centredLeft);
-        screws (g, pr);
+        // a flat card (Pigments): rounded, one shade lighter than the background, the title in the section's colour
+        g.setColour (panelC); g.fillRoundedRectangle (pr, 10.0f);
+        g.setColour (edgeC); g.drawRoundedRectangle (pr.reduced (0.5f), 10.0f, 1.0f);
+        g.setColour (pnl.accent); g.fillRoundedRectangle (pr.getX() + 14.0f, pr.getY() + 11.0f, 6.0f, 6.0f, 3.0f);
+        g.setColour (pnl.accent); g.setFont (FontOptions (12.0f).withStyle ("Bold").withKerningFactor (0.08f));
+        g.drawText (pnl.title, pr.getX() + 26.0f, pr.getY() + 5.0f, 260.0f, 18.0f, Justification::centredLeft);
     }
     // what WAVE / TIMBRE / SHAPE mean for this kind of oscillator
     g.setFont (cat::catFont (10.0f, true)); g.setColour (orange);
@@ -1003,10 +982,11 @@ void FatCatEditor::resized()
         panels.push_back ({ t, { x, y, w, h }, acc }); return Rectangle<int> (x, y, w, h).reduced (12, 0).withTrimmedTop (28).withTrimmedBottom (10); };
 
     // top bar
-    presetBar.setBounds (290, 10, 300, 30);
-    browseButton.setBounds (598, 12, 70, 26);
-    for (int i = 0; i < 8; ++i) categoryButtons[(size_t) i].setBounds (672 + i * 48, 12, 45, 26);
-    spicyButton.setBounds (1058, 10, 70, 30);
+    // the preset sits in the middle of the bar; click its name = the preset browser (search, type, style, favourites)
+    presetBar.setBounds (designW / 2 - 230, 8, 460, 30);
+    browseButton.setVisible (false);
+    for (auto& b : categoryButtons) b.setVisible (false);
+    spicyButton.setBounds (1058, 8, 70, 30);
     browser.setBounds (getLocalBounds());
     meter.setBounds (1132, 17, 34, 16);
     randomButton.setBounds (1170, 10, 80, 30);

@@ -1,4 +1,5 @@
 #include "PresetBar.h"
+#include "PresetBrowser.h"
 
 namespace cat
 {
@@ -168,8 +169,8 @@ PresetBar::PresetBar (PresetManager& m, const juce::String& c) : manager (m), ca
     star.onClick = [this] { manager.toggleFavourite (manager.currentKey()); timerCallback(); };
     prev.onClick = [this] { manager.step (-1, manager.favouritesOnly); timerCallback(); };
     next.onClick = [this] { manager.step (1, manager.favouritesOnly); timerCallback(); };
-    name.setTooltip ("Presets: factory, yours and favourites");
-    name.onClick = [this] { showMenu(); };
+    name.setTooltip ("Presets: click to browse (search, type, style, favourites). Right-click for the menu.");
+    name.onClick = [this] { if (juce::ModifierKeys::currentModifiers.isPopupMenu()) showMenu(); else PresetBrowser::open (*this, manager, this); };
     save.setTooltip ("Save everything as your own preset");
     save.onClick = [this] { askSaveName(); };
     for (auto* b : { &star, &prev, &next, &name, &save })

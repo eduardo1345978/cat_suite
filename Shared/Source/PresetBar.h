@@ -114,9 +114,10 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
+    void showMenu();                    // the full menu (chains, save, delete, folder ...)
+
 private:
     void timerCallback() override;
-    void showMenu();
     void askSaveName();
     void askSearch();                   // SEARCH: type part of a name, pick from what matches
     void showMatches (const juce::String& text);
