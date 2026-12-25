@@ -66,7 +66,7 @@ private:
     cat::PresetBar presetBar { processor.presetManager, "" };
     MemoryView memory { processor };
     LfoScope scope1 { processor, 0 }, scope2 { processor, 1 };
-    juce::TextButton diceButton { "DICE" };
+    juce::TextButton diceButton { "SURPRISE" };
     juce::TextButton sampleButton { "LOAD SAMPLE" }, clearButton { "LIVE INPUT" };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::OwnedArray<cat::ParamToggle> toggles;

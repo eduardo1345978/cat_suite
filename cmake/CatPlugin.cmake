@@ -60,6 +60,43 @@ function(_cat_formats out_var makes_sound)
     set(${out_var} ${_f} PARENT_SCOPE)
 endfunction()
 
+
+# Cubase shows a picture of the plug-in in its browser (instead of the grey keyboard icon) when the VST3
+# bundle has Contents/Resources/Snapshots/<CID>_snapshot.png. CID = the class id JUCE gives the plug-in:
+# ABCDEF01 9182FAEB + manufacturer code + plug-in code, each 4 letters written as hex.
+# The pictures live in snapshots/<Product Name>.png (made by tools/make_snapshots.sh from the stress screenshots).
+function(_cat_snapshot target name code)
+    if(NOT TARGET ${target}_VST3)
+        return()
+    endif()
+    set(_png "${CMAKE_SOURCE_DIR}/snapshots/${name}.png")
+    if(NOT EXISTS "${_png}")
+        return()
+    endif()
+    string(HEX "CatS" _m)
+    string(HEX "${code}" _c)
+    string(TOUPPER "ABCDEF019182FAEB${_m}${_c}" _cid)
+    get_target_property(_bundle ${target}_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+    set(_dir "${_bundle}/Contents/Resources/Snapshots")
+    add_custom_command(TARGET ${target}_VST3 PRE_LINK
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${_dir}"
+        COMMAND ${CMAKE_COMMAND} -E copy "${_png}" "${_dir}/${_cid}_snapshot.png"
+        VERBATIM)
+    set(_two 0)
+    set(_png2 "${CMAKE_SOURCE_DIR}/snapshots/${name}@2x.png")
+    if(EXISTS "${_png2}")
+        set(_two 1)
+        add_custom_command(TARGET ${target}_VST3 PRE_LINK
+            COMMAND ${CMAKE_COMMAND} -E copy "${_png2}" "${_dir}/${_cid}_snapshot_2.0x.png"
+            VERBATIM)
+    endif()
+    # after JUCE has written moduleinfo.json: list the picture there too (Cubase reads it from that file)
+    add_custom_command(TARGET ${target}_VST3 POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -DINFO=${_bundle}/Contents/Resources/moduleinfo.json -DCID=${_cid} -DTWO=${_two}
+                -P "${CMAKE_SOURCE_DIR}/cmake/SnapshotModuleInfo.cmake"
+        VERBATIM)
+endfunction()
+
 # SOUND: the plug-in also makes its own sound (Life-Cat) -> gets a standalone app.
 function(cat_add_midi_plugin target)
     cmake_parse_arguments(ARG "SOUND" "PRODUCT_NAME;PLUGIN_CODE;DESCRIPTION" "SOURCES" ${ARGN})
@@ -97,6 +134,7 @@ function(cat_add_midi_plugin target)
             EDITOR_WANTS_KEYBOARD_FOCUS FALSE
             VST3_CATEGORIES            ${_vst3_categories}
             COPY_PLUGIN_AFTER_BUILD    ${CAT_COPY_AFTER_BUILD})
+        _cat_snapshot(${_t} "${_name}" ${_code})
 
         target_sources(${_t} PRIVATE ${ARG_SOURCES})
         target_include_directories(${_t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
@@ -164,6 +202,7 @@ function(cat_add_synth_plugin target)
             EDITOR_WANTS_KEYBOARD_FOCUS FALSE
             VST3_CATEGORIES            ${_synth_cats}
             COPY_PLUGIN_AFTER_BUILD    ${CAT_COPY_AFTER_BUILD})
+        _cat_snapshot(${_t} "${_name}" ${_code})
 
         target_sources(${_t} PRIVATE ${ARG_SOURCES})
         target_include_directories(${_t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
@@ -236,6 +275,7 @@ function(cat_add_fx_plugin target)
             EDITOR_WANTS_KEYBOARD_FOCUS FALSE
             VST3_CATEGORIES            ${_cats}
             COPY_PLUGIN_AFTER_BUILD    ${CAT_COPY_AFTER_BUILD})
+        _cat_snapshot(${_t} "${_name}" ${_code})
 
         target_sources(${_t} PRIVATE ${ARG_SOURCES})
         target_include_directories(${_t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)

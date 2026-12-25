@@ -349,8 +349,8 @@ void DrumCatEditor::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white.withAlpha (0.35f));
     g.drawHorizontalLine (juce::roundToInt (well.getBottom()) + 1, well.getX() + 12.0f, well.getRight() - 12.0f);
 
-    g.setColour (juce::Colour (0xff8f908a));
-    g.setFont (cat::catFont (11.0f));
+    g.setColour (juce::Colour (0xff4a4b46));
+    g.setFont (cat::catFont (12.0f));
     g.drawText ("Pads: click to mute  -  grid: click empty space to add a hit, drag up / down for velocity, click a hit to remove it",
                 wellBounds.getX(), wellBounds.getBottom() + 4, wellBounds.getWidth(), 16, juce::Justification::centredLeft);
 }

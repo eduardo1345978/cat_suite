@@ -52,7 +52,7 @@ private:
     PrismLaf laf;
     cat::PresetBar presetBar { processor.presetManager, "" };
     CrystalView crystal { processor };
-    juce::TextButton diceButton { "DICE" };
+    juce::TextButton diceButton { "SURPRISE" };
     juce::OwnedArray<cat::Knob> knobs;
     juce::MidiKeyboardComponent keys { processor.keyboard, juce::MidiKeyboardComponent::horizontalKeyboard };
     void add (const char* id, const char* caption);

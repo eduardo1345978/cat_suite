@@ -296,7 +296,7 @@ void OrbitCatEditor::resized()
     auto r = getLocalBounds().reduced (22);
 
     // the glass side panel: system controls
-    asideBounds = r.removeFromRight (250);
+    asideBounds = r.removeFromRight (310);   // wide enough for the preset name (it was cut to "Quiet...")
     r.removeFromRight (18);
     {
         auto a = asideBounds.reduced (18, 14);

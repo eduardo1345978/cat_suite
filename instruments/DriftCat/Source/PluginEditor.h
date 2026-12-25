@@ -38,7 +38,7 @@ private:
     DriftLaf laf;
     cat::PresetBar presetBar { processor.presetManager, "" };
     OrbitView orbits { processor };
-    juce::TextButton diceButton { "DICE" };
+    juce::TextButton diceButton { "SURPRISE" };
     std::unique_ptr<cat::ParamToggle> genToggle;
     juce::OwnedArray<cat::Knob> knobs;
     juce::OwnedArray<cat::ParamCombo> combos;

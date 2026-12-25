@@ -28,7 +28,7 @@ private:
     FreakCatProcessor& processor;
     FreakLaf laf;
     cat::PresetBar presetBar { processor.presetManager, "" };
-    juce::TextButton randomButton { "RANDOM" }, spicyButton { "SPICY" }, setA { "SET A" }, setB { "SET B" }, sendButton { "SEND ALL" };
+    juce::TextButton randomButton { "SURPRISE" }, spicyButton { "SPICY" }, setA { "SET A" }, setB { "SET B" }, sendButton { "SEND ALL" };
     std::unique_ptr<cat::ParamToggle> morphToggle, thruToggle;
     juce::OwnedArray<cat::Knob> knobs;
     juce::OwnedArray<cat::ParamCombo> combos;

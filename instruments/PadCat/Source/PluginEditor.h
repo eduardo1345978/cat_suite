@@ -42,7 +42,7 @@ private:
     PadLaf laf;
     cat::PresetBar presetBar { processor.presetManager, "" };
     AuroraView aurora { processor };
-    juce::TextButton diceButton { "DICE" };
+    juce::TextButton diceButton { "SURPRISE" };
     juce::OwnedArray<cat::Knob> knobs;
     juce::OwnedArray<cat::ParamCombo> combos;
     std::map<juce::String, juce::Component*> byId;
