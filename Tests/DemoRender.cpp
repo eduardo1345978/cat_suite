@@ -303,6 +303,9 @@ int main (int argc, char** argv)
                 if ((in == hit1 || in == hit2) && t < notesEnd) { for (int k : jazz[c]) m.addEvent (MidiMessage::noteOn (1, k, (uint8) (in == hit1 ? 100 : 82)), i); heldJazz.assign (jazz[c], jazz[c] + 4); }
                 if (in == off1 || in == off2) { for (int k : heldJazz) m.addEvent (MidiMessage::noteOff (1, k), i); heldJazz.clear(); }
             }
+        // DEMO_PRESSURE=1: aftertouch rises from 0 to full over the render (tests the instruments' aftertouch)
+        if (SystemStats::getEnvironmentVariable ("DEMO_PRESSURE", "") == "1")
+            m.addEvent (MidiMessage::channelPressureChange (1, jlimit (0, 127, (int) (127.0 * pos / jmax (1.0, (double) notesEnd)))), 0);
         p->processBlock (buf, m);
         AudioBuffer<float> sound (2, n); sound.clear();
         if (mode == "midi" || mode == "drums")

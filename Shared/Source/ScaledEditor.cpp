@@ -77,6 +77,14 @@ ScaledEditor::ScaledEditor (juce::AudioProcessor& p, std::unique_ptr<juce::Compo
         bendButton.onClick = [this] { showBendMenu(); };
         addAndMakeVisible (bendButton);
     }
+    if (auto* host = dynamic_cast<AftertouchHost*> (&p))
+    {
+        at = &host->aftertouch();
+        atButton.setAlpha (0.7f);
+        atButton.setTooltip ("Aftertouch: press harder on a held key and the sound reacts (MicroFreak, Keystep ...). Click to choose what it does and how much.");
+        atButton.onClick = [this] { showAtMenu(); };
+        addAndMakeVisible (atButton);
+    }
     aButton.onClick = [this] { switchAB (0); };
     bButton.onClick = [this] { switchAB (1); };
 
@@ -88,7 +96,7 @@ ScaledEditor::ScaledEditor (juce::AudioProcessor& p, std::unique_ptr<juce::Compo
     content->addMouseListener (this, true);
     addKeyListener (this);
     content->addKeyListener (this);
-    startTimer (200);
+    startTimer (60);
 }
 
 void ScaledEditor::captureNow()
@@ -169,6 +177,13 @@ bool ScaledEditor::keyPressed (const juce::KeyPress& k, juce::Component*)
 
 void ScaledEditor::timerCallback()
 {
+    if (at != nullptr)
+    {
+        const auto txt = "AT " + Aftertouch::destNames()[juce::jlimit (0, 4, at->dest.load())].upToFirstOccurrenceOf (" ", false, false);
+        if (atButton.getButtonText() != txt) atButton.setButtonText (txt);
+        const float pr = at->pressureNow.load();
+        if (std::abs (pr - shownPressure) > 0.01f) { shownPressure = pr; repaint (atMeter); }
+    }
     // keep the snapshot a moment after the last click / drag / key - not while a knob is still being turned
     if (pending && ! juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()
         && juce::Time::getMillisecondCounter() - lastAction > 250)
@@ -226,6 +241,14 @@ void ScaledEditor::paint (juce::Graphics& g)
     g.fillRect (foot);
     g.setColour (juce::Colour (0xffff8a3d).withAlpha (0.35f));
     g.fillRect (foot.removeFromTop (1));
+    // how hard the key is pressed right now
+    if (at != nullptr && ! atMeter.isEmpty())
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.12f));
+        g.fillRect (atMeter);
+        g.setColour (juce::Colour (0xffff8a3d));
+        g.fillRect (atMeter.withWidth (juce::roundToInt ((float) atMeter.getWidth() * juce::jlimit (0.0f, 1.0f, shownPressure))));
+    }
 }
 
 void ScaledEditor::resized()
@@ -246,6 +269,12 @@ void ScaledEditor::resized()
     {
         bendButton.setButtonText ("Bend " + bendParam->getCurrentValueAsText().upToFirstOccurrenceOf (" ", false, false));
         bendButton.setBounds (160, fy, 52, 16); bendButton.toFront (false);
+    }
+    if (at != nullptr)
+    {
+        const int ax = bendParam != nullptr ? 216 : 162;
+        atButton.setBounds (ax, fy, 72, 16); atButton.toFront (false);
+        atMeter = { ax + 76, fy + 5, 40, 6 };
     }
     content->setTransform (juce::AffineTransform::scale (currentScale));
     if (keyboardBar != nullptr)
@@ -287,6 +316,25 @@ void ScaledEditor::showSizeMenu()
             safe->setScale (juce::jmin ((float) area.getWidth() / (float) safe->designWidth,
                                         (float) area.getHeight() / (float) (safe->designHeight + safe->barHeight)));
         }
+    });
+}
+
+void ScaledEditor::showAtMenu()
+{
+    if (at == nullptr) return;
+    juce::PopupMenu m, amt;
+    m.addSectionHeader ("Aftertouch does");
+    const juce::StringArray tips { "nothing", "opens the sound", "the pitch shivers", "the note gets louder", "the mod wheel (CC 1)" };
+    for (int i = 0; i < 5; ++i)
+        m.addItem (1 + i, Aftertouch::destNames()[i] + "  -  " + tips[i], true, at->dest.load() == i);
+    for (int i = 1; i <= 4; ++i)
+        amt.addItem (10 + i, juce::String (i * 25) + " %", true, juce::roundToInt (at->amount.load() * 4.0f) == i);
+    m.addSubMenu ("How much", amt);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&atButton), [this] (int r)
+    {
+        if (r >= 1 && r <= 5) at->dest = r - 1;
+        else if (r >= 11 && r <= 14) at->amount = (float) (r - 10) * 0.25f;
+        timerCallback();
     });
 }
 

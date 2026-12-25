@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Aftertouch.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "CatLookAndFeel.h"
 #include "ComputerKeyboard.h"
@@ -109,6 +111,12 @@ private:
     juce::TextButton bendButton;
     juce::RangedAudioParameter* bendParam = nullptr;
     void showBendMenu();
+    // "AT Bright": what aftertouch (pressing harder on a held key) does in this Cat, with a little pressure meter
+    juce::TextButton atButton;
+    Aftertouch* at = nullptr;
+    float shownPressure = -1.0f;
+    juce::Rectangle<int> atMeter;
+    void showAtMenu();
 };
 
 /** ↶ ↷ for a plug-in's top bar: they work through the ScaledEditor the plug-in sits in. */

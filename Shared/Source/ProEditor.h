@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Aftertouch.h"
+
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
 
@@ -116,10 +118,16 @@ public:
 template <class P>
 juce::AudioProcessor* makePlugin()
 {
-   #if defined (CAT_PRO) && CAT_PRO
-    return new ProProcessor<P>();
+    // instruments (the ones that make sound from notes) also answer aftertouch, see Aftertouch.h
+   #if defined (JucePlugin_IsSynth) && JucePlugin_IsSynth
+    using Plug = WithAftertouch<P>;
    #else
-    return new P();
+    using Plug = P;
+   #endif
+   #if defined (CAT_PRO) && CAT_PRO
+    return new ProProcessor<Plug>();
+   #else
+    return new Plug();
    #endif
 }
 } // namespace cat

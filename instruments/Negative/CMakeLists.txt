@@ -38,6 +38,7 @@ foreach(_t IN LISTS _variants)
         EDITOR_WANTS_KEYBOARD_FOCUS FALSE
         VST3_CATEGORIES            Instrument Synth
         COPY_PLUGIN_AFTER_BUILD    ${CAT_COPY_AFTER_BUILD})
+    _cat_snapshot(${_t} "${_name}" ${_code})   # its picture in Cubase's browser (snapshots/Negative.png)
 
     target_sources(${_t} PRIVATE Source/NegativeCore.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
     target_include_directories(${_t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
