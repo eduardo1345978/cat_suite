@@ -61,6 +61,7 @@ public:
     void copyPicture (Picture&);
     std::atomic<int> pictureVersion { 0 };
     std::atomic<bool> editorOpen { false };
+    std::atomic<int> wantWidth { 960 };   // how many real pixels wide the picture is on the screen (4K, window size)
     std::atomic<float> scanNow { 0.5f }, pulse { 0.0f };
     std::atomic<int> moodChord { 0 };
     std::atomic<float> moodBright { 0.5f }, moodColourful { 0.5f };
@@ -77,6 +78,8 @@ private:
     juce::SpinLock customLock, pictureLock;
     Picture picture;
     juce::Random random;
+    juce::ThreadPool pool { juce::jmax (1, juce::SystemStats::getNumCpus() - 1) };
+    void paintParallel (const canvas::Look&, int w, int h, std::vector<canvas::Rgb>&);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynesthesiaProcessor)
 };

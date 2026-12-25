@@ -407,13 +407,18 @@ std::array<Rgb, 5> randomPalette (juce::Random& r)
              hsl (wrap (h + (r.nextBool() ? 180 + d : 360 - d * 2.2f)), 0.8f, 0.6f), hsl (wrap (h + 200), 0.7f, 0.92f) };
 }
 
+void renderRows (const Look& L, int w, int h, int y0, int y1, Rgb* out)
+{
+    const Ctx c { L, (uint32_t) L.shape, L.time, L.warp, L.detail, L.light, L.c };
+    for (int y = y0; y < y1; ++y)
+        for (int x = 0; x < w; ++x)
+            out[(size_t) (y * w + x)] = c.pixel ((float) x + 0.5f, (float) (h - y) - 0.5f, (float) w, (float) h);
+}
+
 void render (const Look& L, int w, int h, std::vector<Rgb>& rgb)
 {
     rgb.resize ((size_t) (w * h));
-    const Ctx c { L, (uint32_t) L.shape, L.time, L.warp, L.detail, L.light, L.c };
-    for (int y = 0; y < h; ++y)
-        for (int x = 0; x < w; ++x)
-            rgb[(size_t) (y * w + x)] = c.pixel ((float) x + 0.5f, (float) (h - y) - 0.5f, (float) w, (float) h);
+    renderRows (L, w, h, 0, h, rgb.data());
 }
 
 void renderRow (const Look& L, float y, int n, std::vector<Rgb>& out)

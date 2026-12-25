@@ -141,7 +141,7 @@ void SynesthesiaProcessor::run()
     std::vector<canvas::Rgb> row, img;
     canvas::Look last; last.style = -1;
     float lastScan = -1;
-    int lastPaintedVersion = -1, paintedLookHash = 0, frame = 0;
+    int lastPaintedVersion = -1, paintedLookHash = 0, frame = 0, sharpW = 0, stillFrames = 0;
     auto lookHash = [] (const canvas::Look& L) {
         int64 h = L.style * 7919 + L.shape * 104729;
         for (float f : { L.warp, L.detail, L.light, L.time }) h = h * 31 + roundToInt (f * 10000.0f);
@@ -162,7 +162,7 @@ void SynesthesiaProcessor::run()
 
         canvas::Look L;
         L.style = roundToInt (p ("style")); L.shape = roundToInt (p ("shape"));
-        L.warp = p ("warp"); L.detail = p ("detail"); L.light = p ("light") * (1.0f + 0.35f * breath); L.time = time;
+        L.warp = p ("warp"); L.detail = p ("detail"); L.light = p ("light");   // (the breathing glow is drawn on top by the screen, so a still picture stays sharp) L.time = time;
         { const SpinLock::ScopedLockType sl (customLock); L.c = canvas::paletteColours (roundToInt (p ("palette")), L.style, custom); }
         const auto mood = canvas::moodOf (L.c);
         moodChord.store (mood.chord); moodBright.store (mood.bright); moodColourful.store (mood.colourful);
@@ -180,29 +180,59 @@ void SynesthesiaProcessor::run()
             maker.make (row, engine.tableToFill(), sr);
             engine.publish();
             last = L; lastScan = scanY; lastSr = sr;
-            if (editorOpen.load())
-            {
-                // the screen is painted at most 15 times a second (the sound line 30 times)
-                if ((h != paintedLookHash && (++frame % 2) == 0) || lastPaintedVersion < 0)
-                {
-                    canvas::render (L, 480, 210, img);
-                    paintedLookHash = h;
-                }
-                const SpinLock::ScopedLockType sl (pictureLock);
-                picture.rgb = img; picture.row = row; picture.scanY = scanY;
-                lastPaintedVersion = ++pictureVersion;
-            }
         }
-        else if (editorOpen.load() && lastPaintedVersion < 0)
+
+        // the screen: while the picture changes, a quick version (half the monitor's pixels, 15 times a second);
+        // as soon as it stands still, once more at the full sharpness of the monitor (4K too)
+        if (editorOpen.load())
         {
-            canvas::render (L, 480, 210, img); paintedLookHash = h;
-            const SpinLock::ScopedLockType sl (pictureLock);
-            picture.rgb = img; picture.row = row; picture.scanY = scanY;
-            lastPaintedVersion = ++pictureVersion;
+            const int fullW = jlimit (480, 3200, wantWidth.load()), quickW = jlimit (480, 1200, fullW / 2);
+            auto publishPicture = [&] (const std::vector<canvas::Rgb>& src, int w)
+            {
+                const SpinLock::ScopedLockType sl (pictureLock);
+                picture.w = w; picture.h = roundToInt ((float) w * 210.0f / 480.0f);
+                picture.rgb = src; picture.row = row; picture.scanY = scanY;
+                lastPaintedVersion = ++pictureVersion;
+            };
+            if (h != paintedLookHash || lastPaintedVersion < 0)
+            {
+                if ((++frame % 2) == 0 || lastPaintedVersion < 0)
+                {
+                    paintParallel (L, quickW, roundToInt ((float) quickW * 210.0f / 480.0f), img);
+                    paintedLookHash = h; sharpW = quickW; stillFrames = 0;
+                    publishPicture (img, quickW);
+                }
+            }
+            else if (sharpW < fullW && ++stillFrames >= 6)   // still for 0.2 s: paint it sharp
+            {
+                paintParallel (L, fullW, roundToInt ((float) fullW * 210.0f / 480.0f), img);
+                sharpW = fullW;
+                publishPicture (img, fullW);
+            }
         }
         if (! editorOpen.load()) lastPaintedVersion = -1;   // when it opens again, paint at once
         wait (33);
     }
+}
+
+// one picture, painted by several threads at once (each paints a band of rows)
+void SynesthesiaProcessor::paintParallel (const canvas::Look& L, int w, int h, std::vector<canvas::Rgb>& out)
+{
+    out.resize ((size_t) (w * h));
+    const int bands = jmax (1, pool.getNumThreads() * 3), step = (h + bands - 1) / bands;
+    std::atomic<int> left { 0 };
+    for (int y0 = 0; y0 < h; y0 += step)
+    {
+        const int y1 = jmin (h, y0 + step);
+        ++left;
+        pool.addJob (std::function<void()> ([&L, w, h, y0, y1, &out, &left]
+        {
+            canvas::renderRows (L, w, h, y0, y1, out.data());
+            --left;
+        }));
+    }
+    while (left.load() > 0 && ! threadShouldExit()) Thread::sleep (1);
+    while (left.load() > 0) Thread::sleep (1);   // never leave while a helper still paints into out
 }
 
 void SynesthesiaProcessor::copyPicture (Picture& out)

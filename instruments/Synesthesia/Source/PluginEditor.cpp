@@ -19,6 +19,11 @@ CanvasView::CanvasView (SynesthesiaProcessor& p) : processor (p)
 void CanvasView::update()
 {
     pulse = processor.pulse.load();
+    // how many REAL pixels the picture covers: window size x the Windows display scale (150 %, 200 % on 4K ...)
+    float scale = Component::getApproximateScaleFactorForComponent (this);
+    if (isShowing())
+        if (auto* d = Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds())) scale *= (float) d->scale;
+    processor.wantWidth.store (roundToInt ((float) getWidth() * scale));
     const int v = processor.pictureVersion.load();
     if (v != seen)
     {
@@ -26,6 +31,7 @@ void CanvasView::update()
         processor.copyPicture (pic);
         if ((int) pic.rgb.size() == pic.w * pic.h)
         {
+            if (image.getWidth() != pic.w || image.getHeight() != pic.h) image = Image (Image::RGB, pic.w, pic.h, false);
             Image::BitmapData bd (image, Image::BitmapData::writeOnly);
             for (int y = 0; y < pic.h; ++y)
                 for (int x = 0; x < pic.w; ++x)
@@ -53,7 +59,7 @@ void CanvasView::mouseUp (const MouseEvent&)
 void CanvasView::paint (Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setImageResamplingQuality (Graphics::highResamplingQuality);
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);   // when it is drawn 1 : 1 nothing is blurred
     g.drawImage (image, b, RectanglePlacement::stretchToFit);
     // REACT: the picture breathes - a soft glow with the loudness
     if (pulse > 0.01f) { g.setColour (Colours::white.withAlpha (jmin (0.18f, pulse * 0.22f))); g.fillRect (b); }

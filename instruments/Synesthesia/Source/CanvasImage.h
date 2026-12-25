@@ -27,6 +27,8 @@ std::array<Rgb, 5> randomPalette (juce::Random&);
 
 /** Paints the picture into rgb (w * h, row 0 = top). */
 void render (const Look&, int w, int h, std::vector<Rgb>& rgb);
+/** Only rows y0 .. y1-1 of a w x h picture, into out (which holds the whole picture). */
+void renderRows (const Look&, int w, int h, int y0, int y1, Rgb* out);
 /** One line of the picture at height y (0 = top, 1 = bottom), n points from left to right. */
 void renderRow (const Look&, float y, int n, std::vector<Rgb>& out);
 
